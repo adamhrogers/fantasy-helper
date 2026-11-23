@@ -171,22 +171,28 @@ def _project(sheet: WeeklySheet, team: TeamWeek, points: bool) -> WeekProjection
     slots = sheet.rules.roster_slots
     if sheet.rules.lineup_mode is not LineupMode.LOCK_IN:
         return project_week(_weeks(team.active, points), slots)
-    # Lock-in: each starter counts one game, the one optimal locking would keep.
+    # Lock-in: each starter counts one game, the one optimal locking would keep, or the one the
+    # user says they locked (ADR 0034): that score is known, so it carries no spread.
     values = {
-        p.player_id: week_value(
+        p.player_id: (p.locked_points, 0.0)
+        if p.locked_points is not None
+        else week_value(
             [d for _, d in p.week.games], latest=p.lockable_points, seed=p.player_id.int % 2**31
         )
         for p in team.active
     }
     chosen = fill_day(
         [(p.player_id, p.positions, values[p.player_id][0]) for p in team.active
-         if p.week.games or p.lockable_points is not None],
+         if p.week.games or p.lockable_points is not None or p.locked_points is not None],
         expand_slots(slots),
     )  # fmt: skip
     by_id = {p.player_id: p for p in team.active}
     return WeekProjection(
         started={
-            pid: by_id[pid].week.games[0][:1] if by_id[pid].week.games else () for pid in chosen
+            pid: by_id[pid].week.games[0][:1]
+            if by_id[pid].week.games and by_id[pid].locked_points is None
+            else ()
+            for pid in chosen
         },
         points=sum(values[pid][0] for pid in chosen),
         variance=sum(values[pid][1] for pid in chosen),

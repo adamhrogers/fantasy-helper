@@ -10,6 +10,7 @@ import {
   fail,
   fakeApi,
   fakeAuth,
+  card,
   ok,
   report,
   reports,
@@ -228,5 +229,57 @@ describe('notifications', () => {
     send({ type: 'OPEN' });
     expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
     expect(api.me).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('locking a player from a card', () => {
+  const PLAYER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const GAME = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const lockReport = () =>
+    report(LEAGUE_B, {
+      cards: [{ ...card(), id: 'lock-1', kind: 'lock_or_pass', title: 'Lock A Player: 52.0', data: { player_id: PLAYER, game_id: GAME } }],
+    });
+  const daily = () => ok(reports('2026-11-16', [report(LEAGUE_A), lockReport()]));
+
+  it('shows the answer after a tap, and undoes it', async () => {
+    const api = fakeApi({ reports: vi.fn(async () => daily()) });
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    const section = await screen.findByRole('region', { name: 'Test League B' });
+    await userEvent.click(within(section).getByRole('button', { name: 'I locked this' }));
+    expect(api.lock).toHaveBeenCalledWith({ league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME });
+    expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Undo' }));
+    expect(api.unlock).toHaveBeenCalledWith({ league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME });
+    expect(await within(section).findByRole('button', { name: 'I locked this' })).toBeInTheDocument();
+  });
+
+  it('shows a card as locked when the API already has the lock, after a reload', async () => {
+    const api = fakeApi({
+      reports: vi.fn(async () => daily()),
+      locks: vi.fn(async () => ok({ locks: [{ league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME, locked_at: '2026-11-16T14:00:00Z' }] })),
+    });
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    const section = await screen.findByRole('region', { name: 'Test League B' });
+    expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: 'I locked this' })).toBeNull();
+  });
+
+  it('still shows the button when the locks could not be loaded, and never hides the reports', async () => {
+    const api = fakeApi({ reports: vi.fn(async () => daily()), locks: vi.fn(async () => fail('server', 'The server had a problem (status 500).')) });
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    const section = await screen.findByRole('region', { name: 'Test League B' });
+    expect(within(section).getByRole('button', { name: 'I locked this' })).toBeInTheDocument();
+    expect(await screen.findByText('Card for Test League A')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('has no lock buttons on This Week', async () => {
+    const api = fakeApi({ reports: vi.fn(async () => daily()) });
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    await screen.findByRole('button', { name: 'I locked this' });
+    await userEvent.click(screen.getByRole('link', { name: 'This Week' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'This Week' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'I locked this' })).toBeNull();
   });
 });

@@ -55,3 +55,11 @@ def list_for_user(session: Session, user_id: UUID) -> list[League]:
         .order_by(LeagueRow.platform, LeagueRow.name)
     )
     return [_to_domain(row) for row in rows]
+
+
+def get_for_user(session: Session, user_id: UUID, league_id: UUID) -> League | None:
+    """One of this user's leagues, or None: someone else's league is never found."""
+    row = session.scalar(
+        select(LeagueRow).where(LeagueRow.id == league_id, LeagueRow.user_id == user_id)
+    )
+    return _to_domain(row) if row is not None else None

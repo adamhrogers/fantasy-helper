@@ -27,6 +27,12 @@ class CallType(StrEnum):
     MATCHUP_ODDS = "matchup_odds"
 
 
+def lock_or_pass_key(player_id: UUID, game_id: UUID) -> str:
+    """The registry's dedupe key for a lock-or-pass call: one call per player per lockable game.
+    The lock a user records (ADR 0034) is matched to its call by this key."""
+    return f"lock_or_pass:{player_id}:{game_id}"
+
+
 class Action(StrEnum):
     ADD = "add"
     DROP = "drop"

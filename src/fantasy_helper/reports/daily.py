@@ -1,15 +1,18 @@
 """The daily report, engine-only until M4: one ReportDocument per league, cards written by code.
 
 For a lock-in league: one lock-or-pass card per open decision, read from the registry entry so
-the card says exactly what was logged, plus a recap. The app can't see locks yet (Sleeper's
-numbers don't show them), so the recap says to skip anyone already locked. Every league, lock-in
-or not, also gets the "what happened" cards (`reports.recap`), after any decisions.
+the card says exactly what was logged, plus a recap. Sleeper's numbers don't show locks, so the
+user taps "I locked" on a card (ADR 0034); a player locked this week gets no card and the recap
+lists him. Not tapping is the pass. Every league, lock-in or not, also gets the "what happened"
+cards (`reports.recap`), after any decisions.
 """
 
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
+
+from pydantic import JsonValue
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.recommendations import Action, Recommendation
@@ -121,6 +124,10 @@ def _lock_card(starter: StarterWeek, rec: Recommendation) -> Card:
         f"{'Locking' if action is Action.LOCK else 'Waiting'} is ahead by {edge:.1f} points; "
         f"this call comes out ahead in {rec.confidence:.0%} of simulated weeks."
     )
+    data: dict[str, JsonValue] = {k: v for k, v in d.items() if k != "prior_cv"}
+    if starter.latest is not None:
+        # What the app sends back when the user taps "I locked" (ADR 0034).
+        data |= {"player_id": str(starter.player_id), "game_id": str(starter.latest.game_id)}
     return Card(
         id=f"lock-{starter.player_id}",
         kind=CardKind.LOCK_OR_PASS,
@@ -129,7 +136,7 @@ def _lock_card(starter: StarterWeek, rec: Recommendation) -> Card:
         items=bullets(items),
         reason=reason,
         recommendation_id=rec.id,
-        data={k: v for k, v in d.items() if k != "prior_cv"},
+        data=data,
     )
 
 
@@ -137,7 +144,10 @@ def _day(iso: str) -> str:
     return datetime.fromisoformat(iso).strftime("%a")
 
 
-LOCKS_NOTE = "The app can't see your locks yet: skip any player you've already locked."
+LOCKS_NOTE = (
+    "Sleeper doesn't show locks, so tap I locked on a card once you've locked that player and "
+    "the app stops asking about him this week. Not tapping means you're still deciding."
+)
 
 
 def _recap(sheet: LockInSheet, decided: set[UUID]) -> Card | None:
@@ -148,12 +158,18 @@ def _recap(sheet: LockInSheet, decided: set[UUID]) -> Card | None:
     if quiet:
         lines.append(
             "Nothing to decide for these starters (no game yet this week, sat out, next game "
-            "already started, or no games left):"
+            "already started, no games left, or already locked):"
         )
     return Card(
         id="lock-in-recap",
         kind=CardKind.RECAP,
         title=f"Week {sheet.week}: {len(decided)} to decide",
         body=" ".join(lines)[:1000],
-        items=bullets(s.name for s in quiet),
+        items=bullets(_quiet_line(s) for s in quiet),
     )
+
+
+def _quiet_line(starter: StarterWeek) -> str:
+    if starter.locked is None:
+        return starter.name
+    return f"{starter.name}: locked at {starter.locked.points:.1f}"

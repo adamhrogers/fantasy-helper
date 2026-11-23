@@ -182,6 +182,85 @@
         "title": "LeagueOut",
         "type": "object"
       },
+      "LockIn": {
+        "additionalProperties": false,
+        "description": "One player's game in one league. What the app sends to say it was locked, or to undo that.",
+        "properties": {
+          "game_id": {
+            "format": "uuid",
+            "title": "Game Id",
+            "type": "string"
+          },
+          "league_id": {
+            "format": "uuid",
+            "title": "League Id",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "league_id",
+          "player_id",
+          "game_id"
+        ],
+        "title": "LockIn",
+        "type": "object"
+      },
+      "LockOut": {
+        "additionalProperties": false,
+        "properties": {
+          "game_id": {
+            "format": "uuid",
+            "title": "Game Id",
+            "type": "string"
+          },
+          "league_id": {
+            "format": "uuid",
+            "title": "League Id",
+            "type": "string"
+          },
+          "locked_at": {
+            "format": "date-time",
+            "title": "Locked At",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "league_id",
+          "player_id",
+          "game_id",
+          "locked_at"
+        ],
+        "title": "LockOut",
+        "type": "object"
+      },
+      "LocksOut": {
+        "additionalProperties": false,
+        "description": "The user's recent locks, so a card can show that it was answered.",
+        "properties": {
+          "locks": {
+            "items": {
+              "$ref": "#/components/schemas/LockOut"
+            },
+            "title": "Locks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "locks"
+        ],
+        "title": "LocksOut",
+        "type": "object"
+      },
       "Me": {
         "additionalProperties": false,
         "properties": {
@@ -474,6 +553,116 @@
         "summary": "Livez",
         "tags": [
           "ops"
+        ]
+      }
+    },
+    "/v1/locks": {
+      "delete": {
+        "description": "Undo a tap. Nothing to undo is not an error, and another user's lock is never touched.",
+        "operationId": "remove_lock_v1_locks_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Lock",
+        "tags": [
+          "locks"
+        ]
+      },
+      "get": {
+        "description": "This user's locks from the last two weeks: how the app shows a card as answered.",
+        "operationId": "recent_locks_v1_locks_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocksOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recent Locks",
+        "tags": [
+          "locks"
+        ]
+      },
+      "put": {
+        "description": "The user says they locked this player's game (ADR 0034). Idempotent. Not tapping is the\npass, so there is no route for that.",
+        "operationId": "record_lock_v1_locks_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LockIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LockOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record Lock",
+        "tags": [
+          "locks"
         ]
       }
     },

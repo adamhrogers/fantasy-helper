@@ -160,7 +160,7 @@ The lanes as built and planned (the first version of this table had a magic link
 | Lane | Work |
 |---|---|
 | A — API + auth | FastAPI on Cloud Run in **`us-east4`** with one pooled database engine per process, **Supabase Auth** (a password for Adam, who is user one, and a 6-digit email code for the beta; the API checks each token against Supabase's public keys), reports and push-subscription routes, Supabase prod project in **`us-east-1`** (ADR 0020) |
-| B — PWA | **The app is live (2026-11-22); push is built (2026-11-22; PR open, not merged; ADR 0030).** Vite + React shell, sign-in, Today and This Week tabs rendering `ReportDocument` cards (the daily lock-or-pass cards and the weekly overview), Web Push (VAPID), hosted on Cloudflare Workers (static assets; Pages was ADR 0009's first plan), iOS Home Screen install |
+| B — PWA | **The app is live (2026-11-22); push is live (merged 2026-11-23, PR #38; a real push reached his iPhone; ADR 0030).** Vite + React shell, sign-in, Today and This Week tabs rendering `ReportDocument` cards (the daily lock-or-pass cards and the weekly overview), Web Push (VAPID), hosted on Cloudflare Workers (static assets; Pages was ADR 0009's first plan), iOS Home Screen install |
 | C — Scheduling + ops | **Built:** timed jobs on Cloud Run, started by Cloud Scheduler and chained (ADRs 0025, 0028); the raw store on R2; **run events via ntfy**; the missed-run and late-report watchdog (Healthchecks); the database size warning. **Left:** a **nightly backup** of the tables that can't be rebuilt (ADR 0021), a lock on the raw history, the exit test |
 
 **Done when:**
@@ -193,7 +193,7 @@ The lanes as built and planned (the first version of this table had a magic link
 |---|---|
 | A — Takes | API and PWA form: player search, direction, horizon, conviction, one-line take, in under 10 seconds on a phone |
 | B — Signals | `engine/signals.py`, signal cards in the daily report, registry call types `pick_up_signal` and `buy_low` |
-| C — Lock-in v2 | Version 1 shipped in M2. Version 2 adds: decisions across the whole roster (bench a player after a pass so a bench player's game counts), matchup-aware risk (chase variance when behind), an **evening alert** from the 17:17 snapshot when a player is ruled out before his last game, and the one-tap "I locked / passed" button in the PWA: Sleeper doesn't reliably show locks mid-week, so this is how the app learns them |
+| C — Lock-in v2 | Version 1 shipped in M2. Version 2 adds: decisions across the whole roster (bench a player after a pass so a bench player's game counts), matchup-aware risk (chase variance when behind), an **evening alert** from the 17:17 snapshot when a player is ruled out before his last game, and the opponent's locks (see "Direction: lock-in v2"). The one-tap lock button moved up and is built (M3, ADR 0034): Sleeper doesn't show locks, so this is how the app learns them |
 
 **Done when** (spec): signals and lock calls appear in the report and in the registry. **Plus:** the lock-in v2 property tests are green.
 
@@ -264,7 +264,7 @@ What keeps the door open, so it isn't rebuilt later:
 - **The matchup:** the points he scored that day, the points his opponent scored, and the matchup total so far.
 - **Lock-in leagues, on top of that:** the lock-or-pass calls stay the core. They also need to weigh what the **opponent** has locked, which the app can't see (the matchup response carries weekly points per player and no lock flags, session-handoff §5). The engine should treat the unseen part as uncertainty and not guess, and where the matchup stands should shape how much risk a call takes (this is lock-in v2's matchup-aware risk, M5 lane C). Whether the opponent's displayed points count only locked games is checkable with real data once a week has games; check before relying on it.
 
-**Telling the app a player is locked.** Locks can't be read from the platform, so the app learns them from the user: the one-tap "I locked" and "I passed" button on a lock card, planned in M5 lane C. Until it exists, a card can recommend a player Adam already locked. It needs a small table, an API route and the button, so it follows the API and the app (M3 parts 3 and 4).
+**Telling the app a player is locked (built 2026-11-23, PR open; [ADR 0034](decisions/0034-locks-come-from-the-user.md)).** Locks can't be read from the platform, so the app learns them from the user: a one-tap "I locked this" on a lock card. **There is no pass button** (Adam, 2026-11-23): not tapping means still deciding. A tap goes in its own table (`game_locks`), never the registry. From then on that player gets no card and no logged call for the rest of the Sleeper week, and the weekly overview counts him at that game's score.
 
 **Principles, unchanged:** code computes every number (points, ranks, expected against actual); the brain (M4) only writes the narrative around them. An engine-only version of these cards, plain facts with no model, is useful on its own and can come first. Each kind of card is a block the customizable-reports direction can switch on and off.
 
@@ -277,13 +277,23 @@ What keeps the door open, so it isn't rebuilt later:
 - **his team:** who beat or missed the projection, who didn't play, and a bench player with a good game;
 - **the league's standouts**, **recent pickups that did well**, and **what was expected against what wasn't** (the projection pulled before the games, blended with each player's own games, so nothing reads the future).
 
-Every number is valued by the league's own rules (a categories league, which has no points, gets an index in standard deviations). **Checked against the platform:** ESPN's own daily points for points leagues and its running category totals for categories leagues; the run reports a disagreement as a warning. A lock-in league gets the same cards, with the matchup card showing last night's game scores before locks next to the platform's own week score: it gives no total of ours and guesses no locks. **Not built, and still open:** the opponent-aware part of lock-in v2, the "I locked / I passed" button (needs the API and the app), and the raw per-stat running totals ESPN sends for points leagues as a further check on box scores.
+Every number is valued by the league's own rules (a categories league, which has no points, gets an index in standard deviations). **Checked against the platform:** ESPN's own daily points for points leagues and its running category totals for categories leagues; the run reports a disagreement as a warning. A lock-in league gets the same cards, with the matchup card showing last night's game scores before locks next to the platform's own week score: it gives no total of ours and guesses no locks. **Not built, and still open:** the opponent-aware part of lock-in v2 (the next direction below), and the raw per-stat running totals ESPN sends for points leagues as a further check on box scores.
+
+## Direction: lock-in v2: the opponent's locks, a head-to-head view, and calls that know the matchup (stated 2026-11-23)
+
+**Adam's point, 2026-11-23,** on reading the lock button's first design: a lock decision isn't made in a vacuum. It depends on what the opponent has locked and what they haven't, so the app needs to know. Three things he asked for, in the order they build on each other:
+
+1. **Ask him which of the opponent's players are locked.** The platform doesn't show it (the matchup response has per-player weekly points and no lock flags), so, like his own locks, it comes from a tap. Knowing it gives **the opponent's total for the week**, and that goes into the win probability, so a lock-in league gets a real mid-week win chance instead of "rest of the week". `game_locks` is keyed on the player and game, not on whose team he is on, so the same table holds it; what's open is how it is asked (a card listing the opponent's players with a tap each is the likely shape) and which game's score counts when only "he locked" is told (the player's game scores this week against what the matchup shows is checkable with real data; check before relying on it).
+2. **A head-to-head view:** both teams' best players ranked by average score in the league's own scoring, set side by side (best against best, and so on down the lineup), so each of his players has a counterpart on the other team. Code computes every number (rule 1); the ranking and the pairing are engine work.
+3. **Calls that weigh the matchup.** A lock call should consider the counterpart: if the opponent's comparable player has locked a low score, a high game of his own is more worth locking; if the counterpart is still unlocked with room to grow, it may be worth waiting. Under the hood this is maximizing the chance to win the matchup, not the player's expected points, which is lock-in v2's matchup-aware risk (M5 lane C). The unseen part stays uncertainty, never a guess.
+
+**Where it lands:** after the lock button, as its own piece with its own ADR; it touches the engine, the facts, the daily report and the app, and needs one look at real data first (what the opponent's displayed points mean once locks are known). Not started.
 
 ## Direction: reports that read well on the phone (stated 2026-11-22, after the first week of reading them there)
 
 **Adam's point, 2026-11-22:** having read the live reports on his iPhone, he asked for four batches of changes, in this order. The first two are built; the other two are next and are recorded here so they aren't lost.
 
-**A. Fixes (built 2026-11-22, PR #39; ADR 0033 and ADR 0029 Updates):**
+**A. Fixes (built 2026-11-22, merged and deployed 2026-11-23, PR #39; ADR 0033 and ADR 0029 Updates):**
 1. **A pickup that paid off must still have been on the team that added him** for the game he played, judged by the lineup stored for that day (on Sleeper, which keeps no lineup per day, the morning's roster and the day's moves up to his tip); with no roster stored, none is listed. The card used to credit a team for a player it had dropped before the game. Rosters weren't stale (ingest replaces them every morning); the check was missing.
 4. **Matches are silent, mismatches are loud** (Adam, 2026-11-23): nothing says our totals agree with the platform's; when they don't, it's a card of its own with both numbers for each total.
 2. **When today's games start, once at the top of the Today tab:** the first tip-off in the user's own time zone, or "No NBA games today". Only the time: Adam was explicit that he doesn't want a note about how the day's count changes after it.

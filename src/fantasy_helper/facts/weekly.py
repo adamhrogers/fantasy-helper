@@ -38,7 +38,7 @@ from fantasy_helper.engine.scoring import game_points
 from fantasy_helper.facts.availability import sitting
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
-from fantasy_helper.storage.repositories import league_data, nba, players
+from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
 from fantasy_helper.storage.tables import PlayerGameStatRow, stat_line
 
 FREE_AGENT = "FA"
@@ -58,6 +58,9 @@ class WeekPlayer:
     # Lock-in leagues: his latest game's score while it can still be locked (his next game
     # hasn't tipped). None otherwise.
     lockable_points: float | None = None
+    # Lock-in leagues: the score of the game the user says they locked this week (ADR 0034). His
+    # week is settled: it counts at this score, whatever he does after.
+    locked_points: float | None = None
     # Days his team plays that no provider projects him for: those games can't count, and the
     # report says so. None: not known (a hand-built player).
     no_projection_days: tuple[date, ...] = ()
@@ -135,7 +138,11 @@ def load_weekly(
     games_by_team: dict[str, list[tuple[datetime, date]]] = defaultdict(list)
     team_week: dict[str, list[tuple[datetime, date]]] = defaultdict(list)
     future_tips: list[datetime] = []
-    for _, tip, day, home, away in nba.games_between(session, league.season, week_start, week_end):
+    day_of_game: dict[UUID, date] = {}
+    for game_id, tip, day, home, away in nba.games_between(
+        session, league.season, week_start, week_end
+    ):
+        day_of_game[game_id] = day
         for team_code in (home, away):
             team_week[team_code].append((tip, day))
             if day >= from_day:
@@ -154,6 +161,7 @@ def load_weekly(
     profiles = players.profiles(session, ids)
     book = ProjectionBook(session, snapshots, ids, sitting(session, ids))
     history, prior_cv, by_day = _scored_history(session, league, rules, box_scores)
+    locked_points = _locked_points(session, league, lock_in, week_start, day_of_game, by_day)
 
     def week_player(pid: UUID, slot: str) -> WeekPlayer | None:
         if pid not in profiles:
@@ -186,6 +194,7 @@ def load_weekly(
         )
         return WeekPlayer(
             pid, name, team, pos, slot, PlayerWeek(pid, pos, tuple(games)), season, lockable,
+            locked_points=locked_points.get(pid),
             no_projection_days=tuple(no_projection),
             team_games_this_week=len(team_week.get(team or "", [])),
         )  # fmt: skip
@@ -233,6 +242,29 @@ def load_weekly(
         my_banked=my_banked, their_banked=their_banked, my_banked_reported=reported,
         period_mismatch=mismatch,
     )  # fmt: skip
+
+
+def _locked_points(
+    session: Session,
+    league: League,
+    lock_in: bool,
+    week_start: date,
+    day_of_game: dict[UUID, date],
+    by_day: dict[tuple[UUID, date], float],
+) -> dict[UUID, float]:
+    """Each player's locked game's score this week, from what the user told the app (ADR 0034),
+    counted from our box scores in this league's scoring: the first game tapped, only if it is a
+    game of this week and its box score is in."""
+    if not lock_in:
+        return {}
+    out: dict[UUID, float] = {}
+    since = datetime.combine(week_start, time(0), NBA_TIMEZONE)
+    for lock in game_locks.for_league_since(session, league.id, since):
+        day = day_of_game.get(lock.game_id)
+        points = by_day.get((lock.player_id, day)) if day is not None else None
+        if points is not None:
+            out.setdefault(lock.player_id, points)
+    return out
 
 
 def _scored_history(

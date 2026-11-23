@@ -225,11 +225,12 @@ def _recap_broke(out: LeagueDaily, league: League, kind: FailureKind, lock_in: b
 
 def open_decisions(starters: Sequence[StarterWeek]) -> list[StarterWeek]:
     """Starters with a game they can still lock: played, his next game not yet tipped, games
-    still to come. The app can't see locks yet, so a player already locked still gets a card:
-    a missed decision costs points, a card for a locked player costs a glance."""
+    still to come, and not already locked this week (the user taps "I locked", ADR 0034). A
+    player locked in Sleeper but never tapped still gets a card: a missed decision costs points,
+    a card for a locked player costs a glance."""
     return [
         s for s in starters
-        if not s.window_closed
+        if not s.window_closed and s.locked is None
         and s.latest is not None and s.latest.played and s.upcoming
     ]  # fmt: skip
 

@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { Me, PushKey, ReportKind, ReportsOut, SubscriptionBody } from './types';
+import type { LockOut, LockTarget, LocksOut, Me, PushKey, ReportKind, ReportsOut, SubscriptionBody } from './types';
 
 export type ApiErrorKind = 'unauthorized' | 'forbidden' | 'network' | 'server';
 
@@ -14,6 +14,12 @@ export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError 
 export interface Api {
   me(): Promise<ApiResult<Me>>;
   reports(kind: ReportKind): Promise<ApiResult<ReportsOut>>;
+  /** The user's locks from the last two weeks: how a lock-or-pass card shows it was answered. */
+  locks(): Promise<ApiResult<LocksOut>>;
+  /** "I locked this": saves it (idempotent). Not tapping is the pass, so there is nothing else to send. */
+  lock(target: LockTarget): Promise<ApiResult<LockOut>>;
+  /** Undo a tap; there is no body to read in the answer. */
+  unlock(target: LockTarget): Promise<ApiResult<null>>;
   /** The server's public push key, which the browser needs to make a subscription. */
   pushPublicKey(): Promise<ApiResult<PushKey>>;
   /** Saves this device's subscription (idempotent: the same address replaces itself). */
@@ -37,6 +43,7 @@ function failureFor(status: number): { ok: false; error: ApiError } {
   if (status === 401) return failure('unauthorized', 'Your sign-in expired.');
   if (status === 403) return failure('forbidden', 'This sign-in isn’t set up for this app.');
   // Trying again won't change a refusal (for push: a browser whose push service isn't on the list).
+  if (status === 404) return failure('server', 'The server couldn’t find that (status 404).');
   if (status === 422) return failure('server', 'The server didn’t accept this request (status 422).');
   return failure('server', `The server had a problem (status ${status}). Try again in a minute.`);
 }
@@ -78,6 +85,10 @@ export function createApi({ baseUrl, getToken, fetch: fetchImpl }: ApiOptions): 
     me: () => call((headers) => client.GET('/v1/me', { headers })),
     reports: (kind) =>
       call((headers) => client.GET('/v1/reports/{kind}', { params: { path: { kind } }, headers })),
+    locks: () => call((headers) => client.GET('/v1/locks', { headers })),
+    lock: (target) => call((headers) => client.PUT('/v1/locks', { body: target, headers })),
+    unlock: (target) =>
+      call<null>((headers) => client.DELETE('/v1/locks', { body: target, headers }), null),
     pushPublicKey: () => call((headers) => client.GET('/v1/push/public-key', { headers })),
     saveSubscription: (subscription) =>
       call((headers) => client.PUT('/v1/push/subscriptions', { body: subscription, headers })),
