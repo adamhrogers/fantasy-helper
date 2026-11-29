@@ -81,6 +81,16 @@ class Settings(BaseSettings):
     r2_secret_access_key: SecretStr | None = Field(default=None, alias="FH_R2_SECRET_ACCESS_KEY")
     r2_bucket: str = Field(default="fantasy-helper-raw", alias="FH_R2_BUCKET")
 
+    # The backup bucket (ADR 0031): its own bucket and its own token, so the jobs that read the
+    # public internet can't reach it. The endpoint is the same account's (FH_R2_ENDPOINT).
+    backup_bucket: str = Field(default="fantasy-helper-backups", alias="FH_BACKUP_BUCKET")
+    backup_r2_access_key_id: SecretStr | None = Field(
+        default=None, alias="FH_BACKUP_R2_ACCESS_KEY_ID"
+    )
+    backup_r2_secret_access_key: SecretStr | None = Field(
+        default=None, alias="FH_BACKUP_R2_SECRET_ACCESS_KEY"
+    )
+
     # Used from M4. Deliberately not ANTHROPIC_API_KEY (spec: Cost and tokens).
     anthropic_api_key: SecretStr | None = Field(default=None, alias="FH_ANTHROPIC_API_KEY")
 

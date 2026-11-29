@@ -592,6 +592,11 @@ def phone_summary(report: IngestReport, attempts: int) -> tuple[str, list[str]]:
         problems.append(
             f"{report.game_logs_unknown_game} box score rows name a game missing from the schedule"
         )
-    if share >= DATABASE_WARN_AT[0]:
+    if share >= DATABASE_WARN_AT[1]:
+        problems.append(
+            f"database at {share:.0%} of the free plan, past the second warning line "
+            "(ADR 0021: pull the next storage lever now)"
+        )
+    elif share >= DATABASE_WARN_AT[0]:
         problems.append(f"database at {share:.0%} of the free plan (ADR 0021: next storage lever)")
     return detail, problems

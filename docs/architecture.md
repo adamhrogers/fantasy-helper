@@ -187,7 +187,7 @@ There are two kinds of reads, and they're stored differently:
 - After each season (P11, then every April), its tables are exported to Parquet in R2 (`archive/season=YYYY/<table>.parquet`, about 13 MB for a season of projections). They stay queryable with DuckDB for multi-year work: projection accuracy by provider, aging curves, our own call history. The season's bulky rows then leave Postgres. Small, high-value tables (players and the crosswalk, game logs, registry, takes, grades) stay.
 - Every season-scoped table carries a season, directly or through its league.
 
-**Backups:** a nightly job (M3) copies the tables that can't be rebuilt from raw (users, leagues, credential ciphertext, takes, recommendations, grades, feedback, FactSheets, reports) to R2. Everything else can be rebuilt with `fh ingest`.
+**Backups (ADR 0031):** a `backup` job at 09:17 Eastern copies every table that can't be rebuilt from raw, and the tables those rows point at (users, leagues, credential ciphertext, settings versions, players and games, recommendations, fact sheets, reports, locks, runs, push subscriptions; takes, grades and feedback join when they exist), one gzipped JSON-lines file per table plus a manifest, to a **separate R2 bucket** with its own token, a 30-day lock and a 35-day lifecycle rule. A test fails on a table that isn't classified as backed up or rebuildable. `scripts/backup-drill.sh` restores the newest into a throwaway Postgres and compares every table with the manifest. Everything else is rebuilt with `fh ingest`.
 
 ---
 
