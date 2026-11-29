@@ -40,6 +40,14 @@ def test_the_most_specific_slot_fills_first() -> None:
     assert fill_day([(g1, PG, 30.0), (g2, PG, 20.0)], starting_slots(SLOTS)) == {g1}
 
 
+def test_players_named_first_are_placed_before_better_players() -> None:
+    slots = starting_slots(SLOTS)
+    low, high, center = uuid4(), uuid4(), uuid4()
+    candidates = [(high, PG, 40.0), (center, C, 30.0), (low, PG, 10.0)]  # one UTIL, one C
+    assert fill_day(candidates, slots) == {high, center}  # unchanged without `first`
+    assert fill_day(candidates, slots, first=[low]) == {low, center}  # then by value
+
+
 def test_a_flexible_player_moves_so_a_full_lineup_fits() -> None:
     # Slots: PG, SG, SF, PF, C, G, F and three UTIL, the shape of a common league. Ten players
     # have a game. The forward who is also center-eligible must go to C, not PF: otherwise the

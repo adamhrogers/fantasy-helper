@@ -15,12 +15,22 @@ from fantasy_helper.domain.league import League, Platform
 from fantasy_helper.domain.recommendations import lock_or_pass_key
 from fantasy_helper.domain.reports import CardKind
 from fantasy_helper.domain.users import User
+from fantasy_helper.facts.lock_in import load_lock_in
+from fantasy_helper.facts.weekly import load_weekly
 from fantasy_helper.pipeline.daily import run_daily
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.storage.repositories import game_locks, league_data, leagues
-from fantasy_helper.storage.tables import GameLockRow, NbaGameRow, PlayerRow, RecommendationRow
+from fantasy_helper.storage.tables import (
+    GameLockRow,
+    NbaGameRow,
+    PlayerGameStatRow,
+    PlayerRow,
+    RecommendationRow,
+)
 from tests.contract.conftest import recorded
 from tests.integration.test_daily import call
+from tests.integration.test_daily_recap import MON, TUE, build_world
+from tests.integration.test_daily_recap import NOW as RECAP_NOW
 from tests.integration.test_ingest import (
     KEY,
     NOW,
@@ -216,3 +226,87 @@ def test_a_lock_for_a_game_that_isnt_one_of_his_this_week_changes_nothing(
     again = run_daily(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
     (daily_again,) = [lg for lg in again.leagues if lg.lock_in]
     assert daily_again.calls == daily.calls
+
+
+def test_a_repeated_tap_keeps_the_first_time_and_the_call_it_answered(session: Session) -> None:
+    owner = setup_owner(session)
+    league = sleeper_league(session, owner)
+    player, game = player_and_game(session)
+    rec, _ = log_call(session, call(league.id, owner.id), lock_or_pass_key(player, game), now=NOW)
+    game_locks.lock(session, owner.id, league, player, game, at=NOW)
+    # A later tap changes nothing: not the time, not the call it answered.
+    later = game_locks.lock(session, owner.id, league, player, game, at=NOW + timedelta(hours=5))
+    assert later.locked_at == NOW
+    row = session.scalars(select(GameLockRow)).one()
+    assert (row.locked_at, row.recommendation_id) == (NOW, rec.id)
+    # After an undo, the next tap is a new lock with its own time.
+    game_locks.unlock(session, owner.id, league.id, player, game)
+    fresh = game_locks.lock(session, owner.id, league, player, game, at=NOW + timedelta(hours=9))
+    assert fresh.locked_at == NOW + timedelta(hours=9)
+
+
+def test_a_tap_for_an_earlier_weeks_game_made_this_week_changes_nothing(
+    session: Session, tmp_path: Path
+) -> None:
+    owner = setup_owner(session)
+    for lg in leagues.list_for_user(session, owner.id):
+        team = "1" if lg.platform is Platform.SLEEPER else "13"
+        leagues.upsert(session, lg.model_copy(update={"my_team_external_id": team}))
+    store = seed_snapshots(tmp_path / "raw")
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+    first = run_daily(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+    (daily,) = [lg for lg in first.leagues if lg.lock_in]
+    assert daily.report is not None
+    card = next(c for c in daily.report.cards if c.kind is CardKind.LOCK_OR_PASS)
+    pid = UUID(str(card.data["player_id"]))
+    (league,) = [
+        lg for lg in leagues.list_for_user(session, owner.id) if lg.platform.value == "sleeper"
+    ]
+    # A game of his own, but from last week, tapped this week: it must still be refused because
+    # it is not one of this week's games (the tap is recent, so only game matching can drop it).
+    last_week = NOW - timedelta(days=9)
+    old_game = NbaGameRow(
+        id=uuid4(), season=league.season, espn_game_id=uuid4().hex, scoring_period=1,
+        tip_utc=last_week, home_team="DEN", away_team="BOS",
+    )  # fmt: skip
+    session.add(old_game)
+    session.add(PlayerGameStatRow(
+        player_id=pid, game_id=old_game.id, season=league.season,
+        game_date=last_week.date(), scoring_period=1, team="DEN", played=True, pts=50.0,
+    ))  # fmt: skip
+    session.flush()
+    game_locks.lock(session, owner.id, league, pid, old_game.id, at=NOW - timedelta(hours=1))
+    again = run_daily(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+    (daily_again,) = [lg for lg in again.leagues if lg.lock_in]
+    assert daily_again.calls == daily.calls
+
+
+def test_daily_and_weekly_use_the_same_locked_game_when_taps_come_out_of_order(
+    session: Session,
+) -> None:
+    """Two taps for one player: the later game was tapped first, so it wins (ADR 0034). Also
+    tapped, even earlier: a game he wasn't in (another game the same day). Both reports read the
+    saved locks and the box scores, and must land on the same game and the same score."""
+    world = build_world(session, lock_in=True)
+    a = world.players["A"]
+    user_id = world.league.user_id
+    stranger_game = NbaGameRow(
+        id=uuid4(), season=2027, espn_game_id=uuid4().hex, scoring_period=1,
+        tip_utc=datetime(2026, 11, 3, 0, 30, tzinfo=UTC), home_team="LAL", away_team="DEN",
+    )  # fmt: skip
+    session.add(stranger_game)
+    session.flush()
+    base = RECAP_NOW - timedelta(days=2)
+    for step, game in enumerate((stranger_game.id, world.game_ids[TUE], world.game_ids[MON])):
+        game_locks.lock(session, user_id, world.league, a, game, at=base + timedelta(hours=step))
+
+    starters = load_lock_in(session, world.league, now=RECAP_NOW).starters
+    daily = next(s for s in starters if s.player_id == a).locked
+    weekly = next(
+        p for p in load_weekly(session, world.league, now=RECAP_NOW).mine.active
+        if p.player_id == a
+    )  # fmt: skip
+    assert daily is not None
+    assert daily.game_id == world.game_ids[TUE]  # the first tap that qualifies, not the earliest
+    assert daily.points == pytest.approx(38.0)
+    assert weekly.locked_points == pytest.approx(daily.points)

@@ -5,7 +5,7 @@ game are placed into the league's starting slots: the best set that can all fill
 moving players between the slots they're eligible for to make room (see `fill_day`).
 """
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
@@ -43,6 +43,7 @@ def starting_slots(slots: Sequence[RosterSlot]) -> list[tuple[Position, ...]]:
 def fill_day(
     candidates: Sequence[tuple[UUID, tuple[Position, ...], float]],
     slots: Sequence[tuple[Position, ...]],
+    first: Collection[UUID] = (),
 ) -> set[UUID]:
     """Who starts on one day: the set of players with the most expected points that can all
     fill a slot at once.
@@ -52,8 +53,11 @@ def fill_day(
     room, which is what a person does with a lineup (the center-eligible forward goes to C so the
     other forwards have somewhere to play). Placing each player into the first slot that fits,
     without moving anyone, leaves a slot empty and a player on the bench when a full lineup
-    exists. Because the sets that can start together form a matroid, taking players best first
-    and keeping each one that fits gives the best possible set, not just a good one."""
+    exists. `first` names players placed before everyone else (value breaks ties within each
+    group): a player already placed may move slots but is never removed, so a `first` player
+    who fits at all keeps a slot, whoever is worth more. Because the sets that can start
+    together form a matroid, taking players best first and keeping each one that fits gives the
+    best possible set, not just a good one."""
     eligible = [set(e) for e in slots]
     owner: list[int | None] = [None] * len(slots)  # the candidate index in each slot
 
@@ -69,7 +73,10 @@ def fill_day(
         return False
 
     started: set[UUID] = set()
-    for index in sorted(range(len(candidates)), key=lambda i: -candidates[i][2]):
+    order = sorted(
+        range(len(candidates)), key=lambda i: (candidates[i][0] not in first, -candidates[i][2])
+    )
+    for index in order:
         if place(index, set()):
             started.add(candidates[index][0])
     return started

@@ -54,13 +54,16 @@ export function useDashboard(api: Api): Dashboard {
   const [refreshing, setRefreshing] = useState(true); // the first load starts as the app opens
   const generation = useRef(0);
   const lastLoad = useRef(0);
+  // How many taps (lock or undo) have succeeded. A load whose count changed while it was running
+  // may have read the locks before a tap: its locks answer is old, and the tap is newer.
+  const taps = useRef(0);
 
-  const keep = useCallback(([meResult, dailyResult, weeklyResult, locksResult]: Awaited<ReturnType<typeof fetchAll>>) => {
+  const keep = useCallback(([meResult, dailyResult, weeklyResult, locksResult]: Awaited<ReturnType<typeof fetchAll>>, locksAreCurrent: boolean) => {
     setMe((before) => merge(before, meResult));
     setDaily((before) => merge(before, dailyResult));
     setWeekly((before) => merge(before, weeklyResult));
     // The locks only decide whether a card shows "Locked": a load that fails keeps what was known.
-    if (locksResult.ok) setLocks(locksResult.data);
+    if (locksResult.ok && locksAreCurrent) setLocks(locksResult.data);
     // Only a load that fully worked counts as fresh: after a failed one, coming back to the app
     // tries again at once.
     if ([meResult, dailyResult, weeklyResult].every((result) => result.ok)) lastLoad.current = Date.now();
@@ -69,8 +72,10 @@ export function useDashboard(api: Api): Dashboard {
 
   const start = useCallback(() => {
     const mine = ++generation.current;
+    const tapsAtStart = taps.current;
     void fetchAll(api).then((answers) => {
-      if (mine === generation.current) keep(answers); // a newer load started: this answer is old
+      // A newer load started: this answer is old. A tap succeeded meanwhile: only its locks are.
+      if (mine === generation.current) keep(answers, tapsAtStart === taps.current);
     });
   }, [api, keep]);
 
@@ -78,6 +83,7 @@ export function useDashboard(api: Api): Dashboard {
     async (target: LockTarget) => {
       const result = await api.lock(target);
       if (result.ok) {
+        taps.current += 1;
         setLocks((before) => ({ locks: [...withoutTarget(before, target), result.data] }));
       }
       return result;
@@ -88,7 +94,10 @@ export function useDashboard(api: Api): Dashboard {
   const unlock = useCallback(
     async (target: LockTarget) => {
       const result = await api.unlock(target);
-      if (result.ok) setLocks((before) => ({ locks: withoutTarget(before, target) }));
+      if (result.ok) {
+        taps.current += 1;
+        setLocks((before) => ({ locks: withoutTarget(before, target) }));
+      }
       return result;
     },
     [api],

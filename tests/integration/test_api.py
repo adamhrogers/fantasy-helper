@@ -17,7 +17,8 @@ from fantasy_helper.adapters.sleeper import mapper as sleeper
 from fantasy_helper.api.app import create_app
 from fantasy_helper.api.auth import TokenVerifier
 from fantasy_helper.config import Settings
-from fantasy_helper.domain.league import League, Platform
+from fantasy_helper.domain.league import League, LineupMode, Platform
+from fantasy_helper.domain.records import RulesRecord
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind
 from fantasy_helper.domain.users import Role, User
 from fantasy_helper.storage.repositories import league_data, leagues, push_subscriptions, users
@@ -397,6 +398,26 @@ def test_a_league_that_isnt_lock_in_has_no_locks(
     with make_client(engine) as client:
         body = lock_body(a, lock_world, league_id=other.id)
         assert client.put("/v1/locks", headers=a.headers(), json=body).status_code == 422
+
+
+def test_a_league_with_rules_that_plays_daily_lineups_has_no_locks(
+    engine: Engine, people: tuple[Person, Person], lock_world: dict[str, UUID]
+) -> None:
+    a, _ = people
+    daily_rules = sleeper.map_rules(recorded("sleeper_points/league.json")).rules.model_copy(
+        update={"lineup_mode": LineupMode.DAILY}
+    )
+    with Session(engine) as session, session.begin():  # rules are loaded, and say daily lineups
+        other, _ = leagues.upsert(
+            session,
+            League(user_id=a.user.id, platform=Platform.ESPN, external_id=uuid4().hex[:10],
+                   season=2027, name="Daily"),
+        )  # fmt: skip
+        league_data.save_rules(session, other.id, RulesRecord(rules=daily_rules), NOW)
+    with make_client(engine) as client:
+        body = lock_body(a, lock_world, league_id=other.id)
+        assert client.put("/v1/locks", headers=a.headers(), json=body).status_code == 422
+        assert client.get("/v1/locks", headers=a.headers()).json() == {"locks": []}
 
 
 def test_only_the_last_two_weeks_of_locks_come_back(

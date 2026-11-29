@@ -27,6 +27,7 @@ from fantasy_helper.domain.calendar import (
     sleeper_week_of,
 )
 from fantasy_helper.domain.league import NON_STARTING_SLOTS, League, LeagueRules
+from fantasy_helper.domain.locks import first_locked_game
 from fantasy_helper.domain.projections import ProjectionScope, Provider
 from fantasy_helper.domain.stats import Stat
 from fantasy_helper.engine.distributions import (
@@ -180,7 +181,10 @@ def load_lock_in(
             if week_start <= row.game_date < today
         ]
         latest = week_games[-1] if week_games else None  # box scores come in date order
-        locked = next((g for g in week_games if g.game_id in taps.get(pid, ())), None)
+        # Only finished games he played can be locked (the same rule the weekly overview uses).
+        by_game = {g.game_id: g for g in week_games if g.played}
+        locked_id = first_locked_game(taps.get(pid, ()), by_game)
+        locked = by_game[locked_id] if locked_id is not None else None
         earlier = tuple(week_games[:-1])
         history = [pts for row, pts in games if row.played]
         after = latest.game_date if latest else week_start - timedelta(days=1)

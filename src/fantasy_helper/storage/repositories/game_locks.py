@@ -44,27 +44,30 @@ def lock(
             RecommendationRow.dedupe_key == lock_or_pass_key(player_id, game_id),
         )
     )
-    session.execute(
-        pg_insert(GameLockRow)
-        .values(
-            id=uuid4(),
-            user_id=user_id,
-            league_id=league.id,
-            player_id=player_id,
-            game_id=game_id,
-            recommendation_id=call_id,
-            locked_at=at,
-        )
-        .on_conflict_do_nothing(index_elements=["league_id", "player_id", "game_id"])
+    # One statement: a repeated tap changes nothing (league_id is set to itself) but still
+    # returns the existing row, so a concurrent undo can't leave the re-read empty. The columns
+    # come back as values, not through the session, so no stale copy is returned.
+    insert = pg_insert(GameLockRow).values(
+        id=uuid4(),
+        user_id=user_id,
+        league_id=league.id,
+        player_id=player_id,
+        game_id=game_id,
+        recommendation_id=call_id,
+        locked_at=at,
     )
-    row = session.scalars(
-        select(GameLockRow).where(
-            GameLockRow.league_id == league.id,
-            GameLockRow.player_id == player_id,
-            GameLockRow.game_id == game_id,
+    row = session.execute(
+        insert.on_conflict_do_update(
+            index_elements=["league_id", "player_id", "game_id"],
+            set_={"league_id": insert.excluded.league_id},
+        ).returning(
+            GameLockRow.league_id, GameLockRow.player_id, GameLockRow.game_id, GameLockRow.locked_at
         )
     ).one()
-    return _to_domain(row)
+    return GameLock(
+        league_id=row.league_id, player_id=row.player_id, game_id=row.game_id,
+        locked_at=row.locked_at,
+    )  # fmt: skip
 
 
 def unlock(session: Session, user_id: UUID, league_id: UUID, player_id: UUID, game_id: UUID) -> int:

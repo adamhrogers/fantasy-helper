@@ -185,6 +185,7 @@ def _project(sheet: WeeklySheet, team: TeamWeek, points: bool) -> WeekProjection
         [(p.player_id, p.positions, values[p.player_id][0]) for p in team.active
          if p.week.games or p.lockable_points is not None or p.locked_points is not None],
         expand_slots(slots),
+        first={p.player_id for p in team.active if p.locked_points is not None},
     )  # fmt: skip
     by_id = {p.player_id: p for p in team.active}
     return WeekProjection(
