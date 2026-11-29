@@ -492,6 +492,32 @@ class ReportRow(Base):
     notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+# ------------------------------------------------------------------- M3: locks (ADR 0034)
+
+
+class GameLockRow(Base):
+    """A game the user says they locked in a lock-in league: his own tap in the app, because the
+    platform doesn't show locks. Data the user makes, not a call (the registry is never edited,
+    ADR 0005): it can be undone, and it's backed up. `recommendation_id` is the lock-or-pass call
+    for this player and game, if one was logged, so a later grade can tell a followed call from
+    an ignored one."""
+
+    __tablename__ = "game_locks"
+    __table_args__ = (
+        UniqueConstraint("league_id", "player_id", "game_id"),
+        Index("ix_game_locks_user_id_locked_at", "user_id", "locked_at"),
+        Index("ix_game_locks_league_id_locked_at", "league_id", "locked_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    league_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leagues.id", ondelete="CASCADE"))
+    player_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("players.id"))
+    game_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("nba_games.id"))
+    recommendation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("recommendations.id"))
+    locked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 # ------------------------------------------------------------- M2: read models (ADR 0020)
 
 

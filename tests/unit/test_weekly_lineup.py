@@ -1,8 +1,13 @@
 """Who the weekly plan counted on each day, and who it left out and why (no database)."""
 
+from dataclasses import replace
 from datetime import UTC, date, datetime
+from types import SimpleNamespace
 from uuid import UUID, uuid4
 
+import pytest
+
+from fantasy_helper.adapters.sleeper import mapper as sleeper
 from fantasy_helper.domain.facts import (
     FactDay,
     FactLeftOut,
@@ -14,10 +19,12 @@ from fantasy_helper.domain.facts import (
 from fantasy_helper.domain.league import RosterSlot
 from fantasy_helper.domain.player import Position
 from fantasy_helper.engine.distributions import GameDistribution
+from fantasy_helper.engine.lock_in import week_value
 from fantasy_helper.engine.schedule import PlayerWeek, project_week
 from fantasy_helper.facts.weekly import WeekPlayer
-from fantasy_helper.pipeline.weekly import MAX_LEFT_OUT_PER_DAY, _days
+from fantasy_helper.pipeline.weekly import MAX_LEFT_OUT_PER_DAY, _days, _project
 from fantasy_helper.reports.weekly import weekly_report
+from tests.contract.conftest import recorded
 
 MON, TUE = date(2026, 11, 2), date(2026, 11, 3)
 NOW = datetime(2026, 11, 2, 12, 0, tzinfo=UTC)
@@ -168,3 +175,62 @@ def test_the_card_only_appears_when_there_is_something_to_say() -> None:
     assert "weekly-lineup" not in card_ids(quiet)
     no_games = sheet((), (FactNoGames(name="Lost", nba_team="XYZ"),))
     assert "weekly-lineup" in card_ids(no_games)
+
+
+def test_a_player_the_user_locked_counts_at_the_score_they_locked_with_no_spread() -> None:
+    """Lock-in leagues (ADR 0034): the app is told which game was locked, so that player's week
+    is a known number. The open player is still valued by optimal locking, and the locked one
+    takes no later game as his week."""
+    rules = sleeper.map_rules(recorded("sleeper_points/league.json")).rules
+    sheet = SimpleNamespace(rules=rules)
+    open_player = player("Open", (MON, PLAYING), (TUE, PLAYING))
+    locked = player("Locked", (TUE, PLAYING))
+    locked = replace(locked, locked_points=41.5)
+    team = SimpleNamespace(active=[open_player, locked])
+
+    projection = _project(sheet, team, True)  # type: ignore[arg-type]
+    mean, variance = week_value(
+        [d for _, d in open_player.week.games], seed=open_player.player_id.int % 2**31
+    )
+    assert projection.points == pytest.approx(41.5 + mean)
+    assert projection.variance == pytest.approx(variance)  # the locked score carries no spread
+    assert projection.started[locked.player_id] == ()  # no later game of his is one that counts
+    assert projection.started[open_player.player_id] == (MON,)
+
+    # With no lock he'd be valued by optimal locking, which is not his locked score.
+    unlocked = SimpleNamespace(active=[open_player, replace(locked, locked_points=None)])
+    assert _project(sheet, unlocked, True).points != projection.points  # type: ignore[arg-type]
+
+    # A locked player with no games left still counts (his lock is the week).
+    done = replace(player("Done"), locked_points=33.0)
+    only = SimpleNamespace(active=[done])
+    assert _project(sheet, only, True).points == pytest.approx(33.0)  # type: ignore[arg-type]
+
+
+def test_a_locked_player_keeps_his_slot_when_a_better_bench_player_could_take_it() -> None:
+    """The lock is a known score, but he is still a starter: with every slot full, a bench player
+    worth more must not push him out, or his lock would be dropped from the week."""
+    rules = sleeper.map_rules(recorded("sleeper_points/league.json")).rules
+    slots = (RosterSlot.named("UTIL", 10), RosterSlot.named("BENCH", 2))
+    rules = rules.model_copy(update={"roster_slots": slots})
+    sheet = SimpleNamespace(rules=rules)
+    starters = [player(f"S{i}", (MON, PLAYING), mean=40.0) for i in range(9)]
+    bench = player("Bench", (MON, PLAYING), mean=30.0, slot="BENCH")
+    locked = replace(player("Locked", (TUE, PLAYING)), locked_points=22.0)
+    team = SimpleNamespace(active=[*starters, bench, locked])
+
+    projection = _project(sheet, team, True)  # type: ignore[arg-type]
+
+    assert locked.player_id in projection.started
+    assert bench.player_id not in projection.started
+    one, _ = week_value([d for _, d in starters[0].week.games], seed=0)
+    assert one == pytest.approx(40.0, abs=0.5)  # a single-game week is worth about the game
+    # Nine starters plus the locked 22, not the 30-point bench player in his place (about 382)
+    assert projection.points == pytest.approx(
+        22.0
+        + sum(
+            week_value([d for _, d in s.week.games], seed=s.player_id.int % 2**31)[0]
+            for s in starters
+        )
+    )
+    assert 22.0 + 9 * 39.5 < projection.points < 22.0 + 9 * 40.5

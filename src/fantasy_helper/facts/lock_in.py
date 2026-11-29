@@ -6,14 +6,16 @@ Everything here is loaded from the database and handed to the engine as plain va
   next game tips off), his earlier games, and his games still to come with their distributions
 - what Sleeper's weekly number shows, kept as a diagnostic only. Tested against Adam's actual
   locks on 2026-11-06 it fits no rule (it flips between pulls minutes apart, for locked, open
-  and bench players alike), so it's never shown and never a filter: every open decision gets a
-  card (docs/spikes/m2-scoring-check.md). Locks have to come from the user.
+  and bench players alike), so it's never shown and never a filter
+  (docs/spikes/m2-scoring-check.md). Locks have to come from the user, who taps "I locked" on a
+  card (ADR 0034): those are the locks read here, and a player already locked this week has
+  nothing left to decide.
 """
 
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from uuid import UUID
 
@@ -25,6 +27,7 @@ from fantasy_helper.domain.calendar import (
     sleeper_week_of,
 )
 from fantasy_helper.domain.league import NON_STARTING_SLOTS, League, LeagueRules
+from fantasy_helper.domain.locks import first_locked_game
 from fantasy_helper.domain.projections import ProjectionScope, Provider
 from fantasy_helper.domain.stats import Stat
 from fantasy_helper.engine.distributions import (
@@ -35,7 +38,7 @@ from fantasy_helper.engine.distributions import (
 )
 from fantasy_helper.engine.scoring import game_points
 from fantasy_helper.facts.availability import season_fallback, sitting
-from fantasy_helper.storage.repositories import league_data, nba, players
+from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
 from fantasy_helper.storage.tables import PlayerGameStatRow, stat_line
 
 MATCH_TOLERANCE = 0.01
@@ -88,6 +91,9 @@ class StarterWeek:
     # His next game has tipped (or finished, box score not in yet): the latest game can't be
     # locked any more, and the next decision comes after that game.
     window_closed: bool = False
+    # The game the user says they locked this week (ADR 0034). Once set there is nothing left to
+    # decide for him until next week: only a locked game counts.
+    locked: GameScore | None = None
 
 
 @dataclass(frozen=True)
@@ -158,6 +164,13 @@ def load_lock_in(
     per_game = _projections(session, game_snapshot, ids, by_date=True)
     season_avg = _projections(session, season_snapshot, ids, by_date=False)
 
+    # What the user told the app this week, by player: his locked game, the first one tapped.
+    # A lock matches by game, so one from an earlier week never counts for this one.
+    taps: dict[UUID, list[UUID]] = defaultdict(list)
+    week_opens = datetime.combine(week_start, time(0), NBA_TIMEZONE)
+    for lock in game_locks.for_league_since(session, league.id, week_opens):
+        taps[lock.player_id].append(lock.game_id)
+
     starters = []
     for pid, slot in lineup:
         name, team = names.get(pid, ("Unknown player", None))
@@ -168,6 +181,10 @@ def load_lock_in(
             if week_start <= row.game_date < today
         ]
         latest = week_games[-1] if week_games else None  # box scores come in date order
+        # Only finished games he played can be locked (the same rule the weekly overview uses).
+        by_game = {g.game_id: g for g in week_games if g.played}
+        locked_id = first_locked_game(taps.get(pid, ()), by_game)
+        locked = by_game[locked_id] if locked_id is not None else None
         earlier = tuple(week_games[:-1])
         history = [pts for row, pts in games if row.played]
         after = latest.game_date if latest else week_start - timedelta(days=1)
@@ -195,6 +212,7 @@ def load_lock_in(
                 reported_points=points,
                 sleeper_shows=sleeper_shows(points, latest, earlier),
                 window_closed=window_closed,
+                locked=locked,
             )
         )
     return LockInSheet(

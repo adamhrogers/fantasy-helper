@@ -1,6 +1,7 @@
 import type { GameDay, League, Me, ReportDocument, ReportsOut } from '../api/types';
 import { formatDay, formatTime, freshness, todayIn } from '../lib/freshness';
 import { CardView } from './CardView';
+import { LockControl, lockTargetOf, type LockActions } from './LockControl';
 import { FreshnessBanner } from './FreshnessBanner';
 
 const PLATFORMS: Record<string, string> = { espn: 'ESPN', sleeper: 'Sleeper' };
@@ -15,9 +16,10 @@ interface SectionProps {
   report: ReportDocument | null;
   forDate: string | null;
   timeZone: string;
+  lockActions?: LockActions;
 }
 
-function LeagueSection({ league, report, forDate, timeZone }: SectionProps) {
+function LeagueSection({ league, report, forDate, timeZone, lockActions }: SectionProps) {
   const name = league?.name ?? 'League';
   const details = [league ? platformLabel(league.platform) : '', report ? `Built ${formatTime(report.generated_at, timeZone)}` : '']
     .filter(Boolean)
@@ -33,7 +35,14 @@ function LeagueSection({ league, report, forDate, timeZone }: SectionProps) {
       ) : report.cards.length === 0 ? (
         <p className="muted">This report has no cards.</p>
       ) : (
-        report.cards.map((card) => <CardView key={card.id} card={card} />)
+        report.cards.map((card) => {
+          const target = lockActions && report ? lockTargetOf(card, report.league_id) : null;
+          return (
+            <CardView key={card.id} card={card}>
+              {target && lockActions && <LockControl target={target} actions={lockActions} />}
+            </CardView>
+          );
+        })
       )}
     </section>
   );
@@ -55,11 +64,14 @@ interface ReportsViewProps {
   reports: ReportsOut;
   me: Me;
   now: Date;
+  /** The user's locks and how to record or undo one. Without it the lock cards have no button
+   *  (the weekly view never has one). */
+  lockActions?: LockActions;
 }
 
 /** One section per league, one card per decision. A league the user has but the report lacks is
  *  still shown, saying no report was built, so a league that failed overnight isn't invisible. */
-export function ReportsView({ reports, me, now }: ReportsViewProps) {
+export function ReportsView({ reports, me, now, lockActions }: ReportsViewProps) {
   const today = todayIn(me.timezone, now);
   const state = freshness(reports.for_date, today);
   const byLeague = new Map(reports.reports.map((report) => [report.league_id, report]));
@@ -77,6 +89,7 @@ export function ReportsView({ reports, me, now }: ReportsViewProps) {
           report={byLeague.get(league.id) ?? null}
           forDate={reports.for_date}
           timeZone={me.timezone}
+          lockActions={lockActions}
         />
       ))}
       {unknown.map((report) => (

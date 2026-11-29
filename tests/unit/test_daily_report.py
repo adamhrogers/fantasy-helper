@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from fantasy_helper.adapters.sleeper import mapper as sleeper
 from fantasy_helper.domain.league import League, Platform
+from fantasy_helper.domain.recommendations import lock_or_pass_key
 from fantasy_helper.domain.reports import Card, CardKind, GameDay, ReportDocument, ReportKind
 from fantasy_helper.engine.distributions import GameDistribution
 from fantasy_helper.engine.lock_in import decide
@@ -19,7 +20,7 @@ from fantasy_helper.facts.lock_in import (
 )
 from fantasy_helper.pipeline.daily import open_decisions
 from fantasy_helper.pipeline.lock_calls import dedupe_key, lock_or_pass_call
-from fantasy_helper.reports.daily import LOCKS_NOTE, lock_in_report
+from fantasy_helper.reports.daily import LOCKS_NOTE, lock_in_cards, lock_in_report
 from fantasy_helper.reports.html import render
 from tests.contract.conftest import recorded
 
@@ -40,11 +41,12 @@ def upcoming(tip: datetime, mean: float) -> UpcomingGame:
 
 def starter(name: str, latest: GameScore | None, earlier: tuple[GameScore, ...] = (),
             games: tuple[UpcomingGame, ...] = (), reported: float | None = None,
-            closed: bool = False) -> StarterWeek:  # fmt: skip
+            closed: bool = False, locked: GameScore | None = None) -> StarterWeek:  # fmt: skip
     return StarterWeek(
         player_id=uuid4(), name=name, team="DEN", slot="UTIL", latest=latest, earlier=earlier,
         upcoming=games, reported_points=reported,
         sleeper_shows=sleeper_shows(reported, latest, earlier), window_closed=closed,
+        locked=locked,
     )  # fmt: skip
 
 
@@ -68,13 +70,39 @@ def test_what_sleeper_shows_is_classified_for_diagnostics() -> None:
     assert sleeper_shows(None, wed, (mon,)) is SleeperShows.NO_MATCH
 
 
-def test_every_open_decision_gets_a_card_because_locks_arent_visible() -> None:
+def test_every_open_decision_gets_a_card_unless_the_user_said_they_locked_him() -> None:
     wed = game(4, 29.5)
     maybe = starter("Maybe Locked", wed, (game(2, 56.5),), (upcoming(SUNDAY, 30),), reported=56.5)
     sat_out = starter("Sat Out", game(4, 0, played=False), games=(upcoming(TONIGHT, 30),))
     closed = starter("Tipped", game(4, 40), games=(upcoming(SUNDAY, 30),), closed=True)
     done = starter("No Games Left", game(5, 33))
+    # Locked in Sleeper but never tapped: still a card (a missed decision costs points).
     assert [s.name for s in open_decisions([maybe, sat_out, closed, done])] == ["Maybe Locked"]
+
+    # Tapped "I locked" (ADR 0034): his week is settled, so he is never asked about again.
+    monday = game(2, 56.5)
+    tapped = starter("Tapped", wed, (monday,), (upcoming(SUNDAY, 30),), locked=monday)
+    assert open_decisions([tapped, maybe]) == [maybe]
+    # Not tapping is the pass: nothing about a player who was only left alone changes his card.
+    assert open_decisions([starter("Waiting", wed, (monday,), (upcoming(SUNDAY, 30),))])
+
+
+def test_a_lock_card_carries_what_the_app_sends_back_and_the_recap_lists_who_is_locked() -> None:
+    open_one = starter("Big Night", game(4, 52.0), games=(upcoming(SUNDAY, 28),))
+    monday = game(2, 56.5)
+    tapped = starter("Tapped", game(4, 29.5), (monday,), (upcoming(SUNDAY, 30),), locked=monday)
+    s = sheet(open_one, tapped)
+    assert open_one.latest is not None
+    decision = decide(open_one.latest.points, [g.distribution for g in open_one.upcoming])
+    assert decision is not None
+    rec = lock_or_pass_call(s, open_one, decision, user_id=s.league.user_id, now=NOW)
+    card, recap = lock_in_cards(s, [(open_one, rec)])
+    assert card.data["player_id"] == str(open_one.player_id)
+    assert card.data["game_id"] == str(open_one.latest.game_id)
+    assert "I locked" in recap.body  # says how the app learns locks, and what not tapping means
+    assert recap.items == ("Tapped: locked at 56.5",)
+    assert recap.title == "Week 3: 1 to decide"
+    assert lock_or_pass_key(open_one.player_id, open_one.latest.game_id) == dedupe_key(open_one)
 
 
 def test_cards_say_what_was_logged_and_when_to_decide() -> None:

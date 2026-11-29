@@ -1,6 +1,6 @@
 import type { AuthClient } from './auth/types';
 import type { Api, ApiError } from './api/client';
-import type { Card, League, Me, ReportDocument, ReportsOut } from './api/types';
+import type { Card, League, LockTarget, Me, ReportDocument, ReportsOut } from './api/types';
 import { vi } from 'vitest';
 
 export const LEAGUE_A: League = { id: '11111111-1111-4111-8111-111111111111', name: 'Test League A', platform: 'espn' };
@@ -69,6 +69,9 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
   return {
     me: vi.fn(async () => ok(ME)),
     reports: vi.fn(async () => ok(reports('2026-11-16', [report(LEAGUE_A), report(LEAGUE_B)]))),
+    locks: vi.fn(async () => ok({ locks: [] })),
+    lock: vi.fn(async (target: LockTarget) => ok({ ...target, locked_at: '2026-11-16T15:00:00Z' })),
+    unlock: vi.fn(async () => ok(null)),
     pushPublicKey: vi.fn(async () => ok({ public_key: PUSH_KEY })),
     saveSubscription: vi.fn(async (body: { endpoint: string }) => ok({ endpoint: body.endpoint })),
     removeSubscription: vi.fn(async () => ok(null)),
@@ -76,6 +79,9 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
   } as unknown as Api & {
     me: ReturnType<typeof vi.fn>;
     reports: ReturnType<typeof vi.fn>;
+    locks: ReturnType<typeof vi.fn>;
+    lock: ReturnType<typeof vi.fn>;
+    unlock: ReturnType<typeof vi.fn>;
     pushPublicKey: ReturnType<typeof vi.fn>;
     saveSubscription: ReturnType<typeof vi.fn>;
     removeSubscription: ReturnType<typeof vi.fn>;

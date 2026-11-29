@@ -2,7 +2,7 @@
 
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
@@ -16,11 +16,20 @@ from fantasy_helper.api import schemas
 from fantasy_helper.api.auth import AuthError, TokenVerifier, supabase_verifier
 from fantasy_helper.config import Settings
 from fantasy_helper.config.settings import origins
+from fantasy_helper.domain._base import utc_now
+from fantasy_helper.domain.league import LineupMode
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.users import User
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.db import make_engine
-from fantasy_helper.storage.repositories import leagues, push_subscriptions, reports, users
+from fantasy_helper.storage.repositories import (
+    game_locks,
+    league_data,
+    leagues,
+    push_subscriptions,
+    reports,
+    users,
+)
 
 log = get_logger(__name__)
 bearer = HTTPBearer(auto_error=False)
@@ -129,6 +138,40 @@ def remove_subscription(
     body: schemas.SubscriptionRemove, user: CurrentUser, session: DbSession
 ) -> None:
     push_subscriptions.delete_for_user(session, user.id, body.endpoint)
+
+
+# A card's game is at most a week old; the app asks for the locks its open cards can refer to.
+RECENT_LOCKS = timedelta(days=14)
+
+
+@router.get("/v1/locks", response_model=schemas.LocksOut, tags=["locks"])
+def recent_locks(user: CurrentUser, session: DbSession) -> schemas.LocksOut:
+    """This user's locks from the last two weeks: how the app shows a card as answered."""
+    found = game_locks.recent_for_user(session, user.id, utc_now() - RECENT_LOCKS)
+    return schemas.LocksOut(locks=[schemas.LockOut(**lock.model_dump()) for lock in found])
+
+
+@router.put("/v1/locks", response_model=schemas.LockOut, tags=["locks"])
+def record_lock(body: schemas.LockIn, user: CurrentUser, session: DbSession) -> schemas.LockOut:
+    """The user says they locked this player's game (ADR 0034). Idempotent. Not tapping is the
+    pass, so there is no route for that."""
+    league = leagues.get_for_user(session, user.id, body.league_id)
+    if league is None:  # someone else's league looks the same as none
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such league")
+    rules = league_data.latest_rules(session, league.id)
+    if rules is None or rules[1].lineup_mode is not LineupMode.LOCK_IN:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "this league has no locks")
+    try:
+        lock = game_locks.lock(session, user.id, league, body.player_id, body.game_id, at=utc_now())
+    except game_locks.UnknownGameOrPlayerError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such player or game") from exc
+    return schemas.LockOut(**lock.model_dump())
+
+
+@router.delete("/v1/locks", status_code=status.HTTP_204_NO_CONTENT, tags=["locks"])
+def remove_lock(body: schemas.LockIn, user: CurrentUser, session: DbSession) -> None:
+    """Undo a tap. Nothing to undo is not an error, and another user's lock is never touched."""
+    game_locks.unlock(session, user.id, body.league_id, body.player_id, body.game_id)
 
 
 def create_app(

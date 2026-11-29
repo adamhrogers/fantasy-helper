@@ -70,7 +70,10 @@ def _matchup(sheet: FactSheet, rec: Recommendation | None, lock_in: bool) -> Car
     else:
         title = f"Week {sheet.week} vs {m.opponent}: {m.win_probability:.0%} to win"
     if lock_in:
-        body += " Each starter counts the game you'd lock, playing the week out optimally."
+        body += (
+            " Each starter counts the game you'd lock, playing the week out optimally; a player "
+            "you've locked counts at the score you locked."
+        )
     return Card(
         id="weekly-matchup",
         kind=CardKind.MATCHUP,

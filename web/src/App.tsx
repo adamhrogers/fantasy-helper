@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api } from './api/client';
 import type { ReportsOut } from './api/types';
 import type { AuthClient } from './auth/types';
@@ -56,6 +56,10 @@ function SignedIn({ api, onExpired, onSignOut, push }: SignedInProps) {
   const now = useNow();
   const [installDismissed, setInstallDismissed] = useState(false);
   const { me, daily, weekly, refresh } = dashboard;
+  const lockActions = useMemo(
+    () => ({ locks: dashboard.locks, lock: dashboard.lock, unlock: dashboard.unlock }),
+    [dashboard.locks, dashboard.lock, dashboard.unlock],
+  );
 
   // Tapping a notification while the app is open: go to its tab, and show the report it announced.
   const openFromNotification = useCallback(
@@ -112,7 +116,7 @@ function SignedIn({ api, onExpired, onSignOut, push }: SignedInProps) {
           </p>
         )}
         {reports.data ? (
-          <ReportsView reports={reports.data} me={me.data} now={now} />
+          <ReportsView reports={reports.data} me={me.data} now={now} lockActions={tab === 'today' ? lockActions : undefined} />
         ) : reports.error ? (
           <LoadProblem error={reports.error} onRetry={dashboard.refresh} />
         ) : (

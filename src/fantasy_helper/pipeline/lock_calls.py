@@ -21,6 +21,7 @@ from fantasy_helper.domain.recommendations import (
     OutcomeWindow,
     Producer,
     Recommendation,
+    lock_or_pass_key,
 )
 from fantasy_helper.engine.lock_in import LockDecision
 from fantasy_helper.facts.lock_in import GameScore, LockInSheet, StarterWeek
@@ -39,7 +40,7 @@ def _latest(starter: StarterWeek) -> GameScore:
 
 
 def dedupe_key(starter: StarterWeek) -> str:
-    return f"lock_or_pass:{starter.player_id}:{_latest(starter).game_id}"
+    return lock_or_pass_key(starter.player_id, _latest(starter).game_id)
 
 
 def lock_or_pass_call(

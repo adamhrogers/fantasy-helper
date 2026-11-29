@@ -137,7 +137,7 @@ All of these live in one Python package, `src/fantasy_helper/`, with strict inte
 
 | Group | Entities |
 |---|---|
-| Identity and tenancy | `users`, `platform_credentials` (one per user and platform, **encrypted**), `push_subscriptions` |
+| Identity and tenancy | `users`, `platform_credentials` (one per user and platform, **encrypted**), `push_subscriptions`, `game_locks` (the games the user says they locked in a lock-in league: his own tap, kept apart from the registry; ADR 0034) |
 | League | `leagues` (platform, format: points / categories / lock-in), `league_settings_versions`, `teams`, `roster_snapshots`, `transactions`, `matchups` |
 | NBA | `players` (canonical), `player_external_ids`, `nba_games` (schedule, tip times), `player_game_stats` (box scores: **the one source of truth for every league**, ADR 0022) |
 | Inputs | `projection_snapshots`, `projection_rows`, `news_items` |
@@ -260,7 +260,7 @@ Recommend ─► Log (frozen, tip-off guard) ─► Wait (window) ─► Grade v
     └──────────────────────────────── replay stored FactSheets (regression / shadow) ◄─────────────────────┘
 ```
 
-- **Follow detection:** from league transactions (adds and drops). For lock actions, if the Sleeper API doesn't expose them (a **spike question**), the PWA card gets a one-tap "I locked / I passed" confirmation.
+- **Follow detection:** from league transactions (adds and drops). Sleeper doesn't expose lock actions (the M1 and M2 spikes), so the PWA's lock-or-pass card has a one-tap "I locked this" button; not tapping is the pass (ADR 0034).
 - **Metrics:** as specified per call type (points lift, Brier score with calibration buckets, MAE, categories won, share of takes backed by the data). **Bootstrap 95% CI** for an A grade. Cells with fewer than 20 graded calls show as Incomplete.
 - **Miss causes:** rules first (projection error = projection vs actual gap; data error = news timestamp after the pull), then an LLM-judge suggestion for reasoning vs variance, with a human confirming in the monthly deep dive. The source of each label is stored.
 - **Slicing:** by platform, format, call type, confidence, user and agent setup. The weekly card names the top and bottom three slices that have enough calls to grade.

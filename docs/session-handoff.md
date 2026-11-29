@@ -27,7 +27,7 @@ The live status table for M3 is the one in [m3-plan.md](m3-plan.md); this is the
 |---|---|
 | M0 Foundation, M1 Data spike, pre-M2 review | **Done, merged** (PRs #1, #2; latency ADR 0020, storage and season archive ADR 0021) |
 | M2 Scoring, weekly overview, Sleeper lock-in | **Done, merged** (PR #3). One box score for every league (ADR 0022); the engine's scoring is checked against both platforms; lock-in v1, the weekly overview with FactSheets, the daily reconciliation |
-| M3 Phone app + delivery | **Phases 0 to 4 done and merged.** Cloud snapshots on Cloud Run (ADR 0025); the morning chain `snapshot` → `daily` → `weekly` (ADRs 0026 to 0028); the API (ADR 0029); the phone app in `web/`, live on Cloudflare Workers and installed on Adam's iPhone (ADR 0009); push, "your report is ready" (PR #38, ADR 0030); the daily "what happened" cards for every league (ADR 0033); report readability A and B (PR #39). **Left: Phase 5**, backups, locks and the exit test, in [m3-plan.md](m3-plan.md) |
+| M3 Phone app + delivery | **Phases 0 to 4 done and merged.** Cloud snapshots on Cloud Run (ADR 0025); the morning chain `snapshot` → `daily` → `weekly` (ADRs 0026 to 0028); the API (ADR 0029); the phone app in `web/`, live on Cloudflare Workers and installed on Adam's iPhone (ADR 0009); push, "your report is ready" (PR #38, ADR 0030; a real push reached Adam's iPhone 2026-11-23); the daily "what happened" cards for every league (ADR 0033); report readability A and B (PR #39). **Phase 5 is in progress, as two PRs:** the one-tap lock button (built, PR open; ADR 0034), then backups, the raw bucket's lock and the exit test (ADR 0031), in [m3-plan.md](m3-plan.md) |
 | M4 to M8, P9 to P12 | See [roadmap.md](roadmap.md) v0.6 (dates re-baselined 2026-11-15, **proposed, waiting on Adam**). Friends beta about **Dec 8**, which depends on running M4's brain work and the chat (M4b) as lanes beside the phone app; hard stop **Dec 15** |
 
 **What runs today, in five lines** (the detail and the exact names are in [reference/as-built.md](reference/as-built.md)):
@@ -35,7 +35,7 @@ The live status table for M3 is the one in [m3-plan.md](m3-plan.md); this is the
 - The API (`fh serve`, Cloud Run) serves saved reports to the signed-in phone app; push is sent by the report jobs after they commit.
 - Dev is the laptop plus a Supabase dev project; prod is reached from the laptop only through `scripts/fh-prod.sh` and the read-only login ([runbooks/read-only-access.md](runbooks/read-only-access.md)).
 - Adam's laptop schedule is gone (2026-11-16): Cloud Run is the only timer, and a missed snapshot can't be recovered (rule 8).
-- Parallel lanes are in their own sessions and branches (Phase 5; lock-in v2 and the "I locked / I passed" button; report lanes C and D). Look at `gh pr list` and `git worktree list` before starting anything that might overlap.
+- Parallel lanes are in their own sessions and branches (Phase 5's two PRs; lock-in v2; report lanes C and D). Look at `gh pr list` and `git worktree list` before starting anything that might overlap.
 
 ## 3. How we work with Adam
 
@@ -61,10 +61,9 @@ The live status table for M3 is the one in [m3-plan.md](m3-plan.md); this is the
 
 **The plan is [m3-plan.md](m3-plan.md).** Start at its status table; read the rest only for the phase you're working on.
 
-1. **Finish M3: Phase 5**, a nightly backup to its own locked bucket with a restore drill, bucket locks on the public raw prefixes, the tabled review items, and the exit test (laptop closed, a deliberately broken run, a restore). In its own session and branch.
-2. **Lanes beside it** (own sessions): lock-in v2 with the "I locked / I passed" button (without it a lock card can recommend a player already locked); report lanes C (a points chart on the weekly overview) and D (a day-by-day planner), both written up in [roadmap.md](roadmap.md), "Direction: reports that read well on the phone".
+1. **Finish M3: Phase 5**, as two PRs. The first, the one-tap lock button (ADR 0034), is built with its PR open; a tap on the real app against the live API is not yet seen. The second is a nightly backup to its own locked bucket with a restore drill, bucket locks on the public raw prefixes, the tabled review items and a size-warning check (ADR 0031); the exit test (laptop closed, a deliberately broken run, a restore) runs after it merges. In its own session and branch.
+2. **Lanes beside it** (own sessions): lock-in v2. The lock button is built (ADR 0034; no pass button, because not tapping is the pass), so v2 is the opponent's locks, a head-to-head view that ranks both teams' best players, and lock calls that weigh what the opponent has locked ([roadmap.md](roadmap.md), "Direction: lock-in v2"; `game_locks` already fits). Report lanes C (a points chart on the weekly overview) and D (a day-by-day planner), both written up in [roadmap.md](roadmap.md), "Direction: reports that read well on the phone".
 3. **M4 and M4b** (the brain, the tool server, the chat buddy): [roadmap.md](roadmap.md). **Before M4's first model call**, the cloud jobs need the Claude key (with a spend limit set in the Console) and the LangSmith key in Secret Manager for `fh-reports`, not in GitHub's `prod` as the old setup runbook says (rule 3: every model call is traced).
-4. **Not yet confirmed when PR #38 merged:** a real push arriving on the iPhone (it was tested against a fake push service only). `fh push test` and the "No notification came" table in [runbooks/phone-app.md](runbooks/phone-app.md) part 3 exist for this; confirm before assuming push works.
 
 **Open items that still stand** (the long version, with context, is "Open items" and "Left from M2" in [archive/handoff-log.md](archive/handoff-log.md)):
 - **ESPN matchup periods:** map `scheduleSettings.matchupPeriods` to scoring days before the All-Star break (February). Until then a period that started before this calendar week is flagged (`period_mismatch`) with no banked points or win probability.

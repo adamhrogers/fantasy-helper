@@ -10,6 +10,7 @@ import {
   fail,
   fakeApi,
   fakeAuth,
+  card,
   ok,
   report,
   reports,
@@ -228,5 +229,126 @@ describe('notifications', () => {
     send({ type: 'OPEN' });
     expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
     expect(api.me).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('locking a player from a card', () => {
+  const PLAYER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  const GAME = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+  const lockReport = () =>
+    report(LEAGUE_B, {
+      cards: [{ ...card(), id: 'lock-1', kind: 'lock_or_pass', title: 'Lock A Player: 52.0', data: { player_id: PLAYER, game_id: GAME } }],
+    });
+  const daily = () => ok(reports('2026-11-16', [report(LEAGUE_A), lockReport()]));
+
+  it('shows the answer after a tap, and undoes it', async () => {
+    const api = fakeApi({ reports: vi.fn(async () => daily()) });
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    const section = await screen.findByRole('region', { name: 'Test League B' });
+    await userEvent.click(within(section).getByRole('button', { name: 'I locked this' }));
+    expect(api.lock).toHaveBeenCalledWith({ league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME });
+    expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
+
+    await userEvent.click(within(section).getByRole('button', { name: 'Undo' }));
+    expect(api.unlock).toHaveBeenCalledWith({ league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME });
+    expect(await within(section).findByRole('button', { name: 'I locked this' })).toBeInTheDocument();
+  });
+
+  it('shows a card as locked when the API already has the lock, after a reload', async () => {
+    const api = fakeApi({
+      reports: vi.fn(async () => daily()),
+      locks: vi.fn(async () => ok({ locks: [{ league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME, locked_at: '2026-11-16T14:00:00Z' }] })),
+    });
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    const section = await screen.findByRole('region', { name: 'Test League B' });
+    expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: 'I locked this' })).toBeNull();
+  });
+
+  it('still shows the button when the locks could not be loaded, and never hides the reports', async () => {
+    const api = fakeApi({ reports: vi.fn(async () => daily()), locks: vi.fn(async () => fail('server', 'The server had a problem (status 500).')) });
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    const section = await screen.findByRole('region', { name: 'Test League B' });
+    expect(within(section).getByRole('button', { name: 'I locked this' })).toBeInTheDocument();
+    expect(await screen.findByText('Card for Test League A')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  describe('when a refresh was reading while the tap happened', () => {
+    const SAVED = { league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME, locked_at: '2026-11-16T14:00:00Z' };
+    const deferred = () => {
+      let resolve: (value: ReturnType<typeof daily>) => void = () => undefined;
+      const promise = new Promise<ReturnType<typeof daily>>((r) => (resolve = r));
+      return { promise, resolve };
+    };
+
+    async function openThenRefresh(api: ReturnType<typeof fakeApi>) {
+      render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+      const section = await screen.findByRole('region', { name: 'Test League B' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+      return section;
+    }
+
+    it('keeps a lock tapped while the refresh was loading, and a later refresh brings the server answer', async () => {
+      const pending = deferred();
+      const api = fakeApi({
+        reports: vi.fn(async () => daily()),
+        locks: vi.fn(async () => ok({ locks: [] })), // the server answered before the tap
+      });
+      // Each load asks daily then weekly: the refresh's daily is the third call, held until the tap is done.
+      api.reports.mockImplementation(async (kind: string) => {
+        if (api.reports.mock.calls.length === 3 && kind === 'daily') return pending.promise;
+        return daily();
+      });
+      const section = await openThenRefresh(api);
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(api.locks).toHaveBeenCalledTimes(2));
+
+      await userEvent.click(within(section).getByRole('button', { name: 'I locked this' }));
+      expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
+      await act(async () => pending.resolve(daily()));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+      expect(within(section).getByText(/Locked\./)).toBeInTheDocument(); // the old answer didn't undo the tap
+
+      // A refresh that starts after the tap does apply what the server says.
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(api.locks).toHaveBeenCalledTimes(3));
+      expect(await within(section).findByRole('button', { name: 'I locked this' })).toBeInTheDocument();
+    });
+
+    it('keeps an undo made while the refresh was loading, and a later refresh brings the server answer', async () => {
+      const pending = deferred();
+      const api = fakeApi({
+        reports: vi.fn(async () => daily()),
+        locks: vi.fn(async () => ok({ locks: [SAVED] })), // the server answered before the undo
+      });
+      api.reports.mockImplementation(async (kind: string) => {
+        if (api.reports.mock.calls.length === 3 && kind === 'daily') return pending.promise;
+        return daily();
+      });
+      const section = await openThenRefresh(api);
+      expect(within(section).getByText(/Locked\./)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(api.locks).toHaveBeenCalledTimes(2));
+
+      await userEvent.click(within(section).getByRole('button', { name: 'Undo' }));
+      expect(await within(section).findByRole('button', { name: 'I locked this' })).toBeInTheDocument();
+      await act(async () => pending.resolve(daily()));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+      expect(within(section).getByRole('button', { name: 'I locked this' })).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+      await waitFor(() => expect(api.locks).toHaveBeenCalledTimes(3));
+      expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
+    });
+  });
+
+  it('has no lock buttons on This Week', async () => {
+    const api = fakeApi({ reports: vi.fn(async () => daily()) });
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    await screen.findByRole('button', { name: 'I locked this' });
+    await userEvent.click(screen.getByRole('link', { name: 'This Week' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'This Week' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'I locked this' })).toBeNull();
   });
 });

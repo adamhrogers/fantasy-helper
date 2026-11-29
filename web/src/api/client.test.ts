@@ -119,3 +119,39 @@ describe('when the sign-in service can’t be reached to get a token', () => {
     expect(result).toMatchObject({ ok: false, error: { kind: 'network' } });
   });
 });
+
+describe('the lock calls', () => {
+  const target = { league_id: 'l1', player_id: 'p1', game_id: 'g1' };
+
+  it('reads the recent locks', async () => {
+    const { client, fetchMock } = api(() => json({ locks: [] }));
+    expect(await client.locks()).toEqual({ ok: true, data: { locks: [] } });
+    expect(fetchMock.mock.calls[0]![0].method).toBe('GET');
+    expect(fetchMock.mock.calls[0]![0].url).toBe('https://api.example.run.app/v1/locks');
+  });
+
+  it('records a lock with exactly the league, player and game', async () => {
+    const { client, fetchMock } = api(() => json({ ...target, locked_at: '2026-11-16T15:00:00Z' }));
+    expect(await client.lock(target)).toMatchObject({ ok: true });
+    const request = fetchMock.mock.calls[0]![0];
+    expect(request.method).toBe('PUT');
+    expect(request.url).toBe('https://api.example.run.app/v1/locks');
+    expect(request.headers.get('Authorization')).toBe('Bearer abc');
+    expect(await request.json()).toEqual(target);
+  });
+
+  it('undoes one, reading the empty answer as success', async () => {
+    const { client, fetchMock } = api(() => new Response(null, { status: 204 }));
+    expect(await client.unlock(target)).toEqual({ ok: true, data: null });
+    const request = fetchMock.mock.calls[0]![0];
+    expect(request.method).toBe('DELETE');
+    expect(await request.json()).toEqual(target);
+  });
+
+  it('says what a refusal means', async () => {
+    const missing = api(() => json({ detail: 'no such league' }, 404));
+    expect(await missing.client.lock(target)).toMatchObject({ ok: false, error: { kind: 'server' } });
+    const refused = api(() => json({ detail: 'this league has no locks' }, 422));
+    expect(await refused.client.lock(target)).toMatchObject({ ok: false, error: { kind: 'server' } });
+  });
+});

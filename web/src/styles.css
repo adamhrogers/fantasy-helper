@@ -236,6 +236,17 @@ input {
   color: var(--muted);
 }
 
+.card-actions {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.card-locked {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
 .card-reason {
   padding-left: 0.6rem;
   border-left: 3px solid var(--line);

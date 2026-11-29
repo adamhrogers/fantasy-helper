@@ -12,3 +12,7 @@ export type ReportKind = 'daily' | 'weekly';
 export type PushKey = components['schemas']['PushKey'];
 /** What the API takes to save a device: only the address and the two keys, nothing else. */
 export type SubscriptionBody = components['schemas']['SubscriptionIn'];
+/** One player's game in one league: what the app sends to say it was locked, or to undo that. */
+export type LockTarget = components['schemas']['LockIn'];
+export type LockOut = components['schemas']['LockOut'];
+export type LocksOut = components['schemas']['LocksOut'];

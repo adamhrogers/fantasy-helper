@@ -82,7 +82,8 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 - **0005:** `fact_sheets` (append-only) and `league_player_values` (replaced each run), the read models (ADR 0020).
 - **0006:** `reports` (one row per league, kind and date; replaced on a rerun with its first id kept; deleted with its league or user; ADR 0026).
 - **0007:** `users.auth_user_id`, `push_subscriptions` (ADR 0029). Prod has it.
-- **0008:** `reports.notified_at`, nullable (ADR 0030): the push has been sent for this report. Prod gets it when the push PR merges (the deploy migrates first).
+- **0008:** `reports.notified_at`, nullable (ADR 0030): the push has been sent for this report. Prod has it.
+- **0009:** `game_locks` (ADR 0034): the games the user says they locked in a lock-in league, from the app's one-tap button. User-made data, kept apart from the registry; prod gets it when the lock-button PR merges (the deploy migrates first).
 
 ## Raw store layout
 `<source>/<dataset>/<YYYY-MM-DD>/<HHMMSSffffff>Z.json.gz` plus a `.meta.json` sidecar, under `data/raw/` on the laptop and at the top of the R2 bucket `fantasy-helper-raw` (the same keys and bytes in both, ADR 0023). League data lives under the dataset `leagues/<league_id>/<name>`. A morning set that saved and passed in full also writes a small marker under `fh/snapshot_complete/` (ADR 0028). Never overwrite.

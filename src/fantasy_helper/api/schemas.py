@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from fantasy_helper.domain._base import UtcDatetime
 from fantasy_helper.domain.push import is_push_service
 from fantasy_helper.domain.reports import GameDay, ReportDocument
 
@@ -72,3 +73,24 @@ class SubscriptionOut(Strict):
 
 class SubscriptionRemove(Strict):
     endpoint: str = Field(min_length=12, max_length=2048)
+
+
+class LockIn(Strict):
+    """One player's game in one league. What the app sends to say it was locked, or to undo that."""
+
+    league_id: UUID
+    player_id: UUID
+    game_id: UUID
+
+
+class LockOut(Strict):
+    league_id: UUID
+    player_id: UUID
+    game_id: UUID
+    locked_at: UtcDatetime
+
+
+class LocksOut(Strict):
+    """The user's recent locks, so a card can show that it was answered."""
+
+    locks: list[LockOut]

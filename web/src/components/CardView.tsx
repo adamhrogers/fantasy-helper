@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Card } from '../api/types';
 
 // A small label for the kinds the app knows. A kind it doesn't know (the API may add some before
@@ -29,7 +30,9 @@ export function itemsOf(card: Card): string[] {
   return Array.isArray(items) ? items.filter((item): item is string => typeof item === 'string' && item !== '') : [];
 }
 
-export function CardView({ card }: { card: Card }) {
+/** `children` is whatever the screen wants under the card (a button, say): the card itself stays
+ *  a plain rendering of its content, and nothing here knows which cards have something under them. */
+export function CardView({ card, children }: { card: Card; children?: ReactNode }) {
   const label = kindLabel(card.kind);
   const items = itemsOf(card);
   return (
@@ -45,6 +48,7 @@ export function CardView({ card }: { card: Card }) {
         </ul>
       )}
       {card.reason && <p className="card-reason">{card.reason}</p>}
+      {children}
     </article>
   );
 }
