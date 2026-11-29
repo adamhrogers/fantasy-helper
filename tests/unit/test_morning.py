@@ -80,3 +80,20 @@ def test_a_reused_dataset_we_cant_read_back_is_not_trusted(tmp_path: Path) -> No
                          reused=True)  # fmt: skip
     why = incompleteness(result(saved("a"), gone), LocalRawStore(tmp_path))
     assert why == "sleeper.players was saved earlier today and flagged"
+
+
+def test_a_reused_dataset_keeps_the_time_it_was_saved_so_the_run_record_has_its_freshness(
+    tmp_path: Path,
+) -> None:
+    """Tabled item 9 (PR #4's review): a once-a-day result saved by an earlier run used to leave
+    the run's freshness without that source. Item 8, hiding a flagged payload, is the test above."""
+    from fantasy_helper.pipeline.snapshot import DATASETS, _saved_today
+
+    store = LocalRawStore(tmp_path)
+    reused(store, "ok")
+    (players,) = [d for d in DATASETS if d.label == "sleeper.players"]
+    again = _saved_today(players, store, NOW.date())
+    assert again is not None
+    assert again.reused
+    assert again.fetched_at == NOW
+    assert again.items == 0  # this run loaded none of its rows

@@ -129,7 +129,7 @@ Dependabot opens grouped PRs (security fixes as they land; version updates Monda
 
 ### Tabled from the PR #4 review (2026-11-07)
 - **4, shared crash guard: done in part 2** (`cli/_common.py`: `watched`, `crash_guard`, `REPORTED_EXIT`; `cli/_runs.py`).
-- **8 and 9, a reused once-a-day result** hides a flagged payload and drops freshness. Revisit in **part 5**, with the stale-source check.
+- **8 and 9, a reused once-a-day result: closed 2026-11-23 (ADR 0031).** 8 (hides a flagged payload) was already answered by ADR 0028's saved-validity check (`pipeline/morning.py`, tested); 9 (drops freshness) is fixed: a reused result keeps the time it was saved.
 - **6, R2's `BadDigest` is treated as permanent.** Revisit if one shows up in the run log, or with other R2 hardening in part 5.
 - **7, a 409 `ConditionalRequestConflict` reads as "already exists".** Each key has one writer; revisit if two writers can ever target the same key.
 - **10 and 12, `fh raw upload` efficiency** (re-HEADs listed objects; orphans checked against a list). Fold into the next change to `raw_upload.py`.

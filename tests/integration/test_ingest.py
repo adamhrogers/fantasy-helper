@@ -11,7 +11,7 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters import _http
@@ -31,6 +31,7 @@ from fantasy_helper.storage.tables import (
     PlayerGameStatRow,
     PlayerRow,
     ProjectionValueRow,
+    RawLoadRow,
     RosterEntryRow,
     TransactionRow,
 )
@@ -248,6 +249,35 @@ def test_ingest_loads_everything_and_is_idempotent(
         count(session, ProjectionValueRow.id), count(session, InjuryObservationRow.id),
         count(session, LeagueSettingsVersionRow.id), count(session, NbaGameRow.id),
     ) == rows  # fmt: skip
+
+
+def test_a_projection_pull_with_no_rows_is_read_once(session: Session, tmp_path: Path) -> None:
+    """A pull that holds nothing (a week not yet projected) is marked loaded, so ingest doesn't
+    read it from the raw store again every run. Pulls loaded before the marks existed count as
+    loaded when they have rows (ADR 0031)."""
+    owner = setup_owner(session)
+    store = seed_snapshots(tmp_path / "raw")
+    store.put(
+        source="sleeper", dataset="projections_week",
+        fetched_at=SNAPSHOT_AT.replace(minute=45), body=b"[]",
+        meta={"url": "https://api.sleeper.com/projections/nba/2026/4"},
+    )  # fmt: skip
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+
+    def ingest() -> tuple[int, int]:
+        report = run_ingest(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+        assert report.errors == []
+        return report.projection_snapshots, report.projection_rows
+
+    snapshots, rows = ingest()
+    assert snapshots == 3  # ESPN's season, Sleeper's week, and the empty week
+    assert rows > 0
+    assert ingest() == (0, 0)
+
+    # Without the marks, the pulls with rows are still done; only the empty one is read again.
+    session.execute(delete(RawLoadRow).where(RawLoadRow.dataset.like("%projections%")))
+    assert ingest() == (1, 0)
+    assert ingest() == (0, 0)
 
 
 def test_one_league_failing_never_stops_the_others(session: Session, tmp_path: Path) -> None:

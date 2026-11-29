@@ -53,7 +53,13 @@ API_SECRETS=(fh-api-database-url fh-supabase-url fh-app-origins fh-vapid-public-
 # is the VAPID subject (the app's own address; one source, so it can't drift from the CORS list).
 # Both VAPID secrets are made by scripts/vapid-setup.sh, never typed.
 PUSH_SECRETS=(fh-vapid-private-key)
-SECRETS=("${SNAPSHOT_SECRETS[@]}" "${DATABASE_SECRETS[@]}" "${API_SECRETS[@]}" "${PUSH_SECRETS[@]}")
+# The backup job's own R2 token, for the locked backup bucket (ADR 0031). Only fh-backup reads it,
+# so the jobs that fetch from the public internet can never reach, change or delete a backup.
+BACKUP_SECRETS=(fh-backup-r2-access-key-id fh-backup-r2-secret-access-key)
+# What fh-backup reads: its token, the database (it copies the ciphertext as it is, so NO encryption
+# key), the shared R2 endpoint, and the two ops channels. Nothing else.
+BACKUP_READS=(fh-database-url fh-r2-endpoint fh-ntfy-topic fh-healthchecks-ping-key "${BACKUP_SECRETS[@]}")
+SECRETS=("${SNAPSHOT_SECRETS[@]}" "${DATABASE_SECRETS[@]}" "${API_SECRETS[@]}" "${PUSH_SECRETS[@]}" "${BACKUP_SECRETS[@]}")
 # Public sample images, only until the first deploy replaces them.
 PLACEHOLDER=us-docker.pkg.dev/cloudrun/container/job:latest
 PLACEHOLDER_SERVICE=us-docker.pkg.dev/cloudrun/container/hello:latest
@@ -64,6 +70,7 @@ NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 SA_JOBS="fh-jobs@$PROJECT.iam.gserviceaccount.com"          # the snapshot jobs
 SA_REPORTS="fh-reports@$PROJECT.iam.gserviceaccount.com"    # the report jobs and the migration
 SA_API="fh-api@$PROJECT.iam.gserviceaccount.com"            # the phone app's API
+SA_BACKUP="fh-backup@$PROJECT.iam.gserviceaccount.com"      # the backup job
 SA_SCHEDULER="fh-scheduler@$PROJECT.iam.gserviceaccount.com"
 SA_DEPLOYER="fh-deployer@$PROJECT.iam.gserviceaccount.com"
 POOL=github
@@ -76,6 +83,7 @@ quiet() { "$@" >/dev/null; }  # IAM commands print whole policies
 account_for() {
   case "$1" in
     snapshot-*) echo "$SA_JOBS" ;;
+    backup) echo "$SA_BACKUP" ;;
     *) echo "$SA_REPORTS" ;;
   esac
 }
@@ -107,6 +115,7 @@ JSON
   for sa in fh-jobs:"Runs the snapshot jobs (public data only)" \
             fh-reports:"Runs the report jobs and the migration (database access)" \
             fh-api:"Runs the phone app's API (its own database URL, no encryption key)" \
+            fh-backup:"Runs the backup job (database and the backup bucket's token only)" \
             fh-scheduler:"Starts the scheduled jobs" fh-deployer:"GitHub Actions deploys"; do
     name="${sa%%:*}"
     gcloud iam service-accounts describe "$name@$PROJECT.iam.gserviceaccount.com" >/dev/null 2>&1 ||
@@ -135,6 +144,10 @@ JSON
     quiet gcloud secrets add-iam-policy-binding "$secret" \
       --member "serviceAccount:$SA_API" --role roles/secretmanager.secretAccessor
   done
+  for secret in "${BACKUP_READS[@]}"; do
+    quiet gcloud secrets add-iam-policy-binding "$secret" \
+      --member "serviceAccount:$SA_BACKUP" --role roles/secretmanager.secretAccessor
+  done
 
   step "Keyless deploys: only deploy.yml on $GITHUB_REPO's main branch can act as fh-deployer"
   repo_id="$(gh api "repos/$GITHUB_REPO" --jq .id)"
@@ -161,10 +174,10 @@ JSON
   quiet gcloud iam service-accounts add-iam-policy-binding "$SA_DEPLOYER" \
     --member "$principals" --role roles/iam.workloadIdentityUser
 
-  step "fh-deployer: push images to $REPO, and run the jobs and the API as fh-jobs, fh-reports and fh-api"
+  step "fh-deployer: push images to $REPO, and run the jobs and the API as fh-jobs, fh-reports, fh-api and fh-backup"
   quiet gcloud artifacts repositories add-iam-policy-binding "$REPO" --location "$REGION" \
     --member "serviceAccount:$SA_DEPLOYER" --role roles/artifactregistry.writer
-  for account in "$SA_JOBS" "$SA_REPORTS" "$SA_API"; do
+  for account in "$SA_JOBS" "$SA_REPORTS" "$SA_API" "$SA_BACKUP"; do
     quiet gcloud iam service-accounts add-iam-policy-binding "$account" \
       --member "serviceAccount:$SA_DEPLOYER" --role roles/iam.serviceAccountUser
   done

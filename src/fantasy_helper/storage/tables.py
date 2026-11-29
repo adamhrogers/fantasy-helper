@@ -338,7 +338,8 @@ class TransactionRow(Base):
 
 class ProjectionSnapshotRow(Base):
     """One provider's projections as pulled at one moment. `raw_key` points at the raw
-    payload it was loaded from, and makes loading the same snapshot twice a no-op."""
+    payload it was loaded from: one snapshot per payload. Backed up, because calls and fact
+    sheets name snapshots by id; its rows are not, and reload under the same id (ADR 0031)."""
 
     __tablename__ = "projection_snapshots"
     __table_args__ = (
@@ -418,8 +419,8 @@ class PlayerGameStatRow(StatColumns, Base):
 
 
 class RawLoadRow(Base):
-    """Raw payloads already loaded into tables that don't keep their own raw key, so ingest
-    loads each payload once (box scores today)."""
+    """Raw payloads already loaded, so ingest loads each payload once: box scores, whose rows
+    don't keep their raw key, and projection pulls, including ones that held no rows (ADR 0031)."""
 
     __tablename__ = "raw_loads"
 

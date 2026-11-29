@@ -395,9 +395,14 @@ _PROJECTION_DATASETS: dict[
 def _load_projections(
     session: Session, store: RawStore, resolver: Resolver, report: IngestReport
 ) -> None:
+    # A key is done once it is marked loaded, or (loaded before the marks) its snapshot has rows.
+    # After a restore neither holds: the snapshots are back (ADR 0031), their rows are reloaded.
+    with_rows = nba.snapshot_keys_with_rows(session)
     for (source, dataset), (provider, scope, to_records) in _PROJECTION_DATASETS.items():
+        name = f"{source}/{dataset}"
+        done = raw_loads.loaded_keys(session, name) | with_rows
         for key in store.keys(source, dataset):
-            if nba.snapshot_loaded(session, key):
+            if key in done:
                 continue
             meta = store.meta(key)
             pulled_at = datetime.fromisoformat(meta["fetched_at"])
@@ -407,7 +412,7 @@ def _load_projections(
                 if scope is ProjectionScope.WEEK
                 else None
             )
-            report.projection_rows += nba.load_projections(
+            written = nba.load_projections(
                 session,
                 provider=provider,
                 scope=scope,
@@ -417,6 +422,8 @@ def _load_projections(
                 raw_key=key,
                 rows=_resolved(resolver, to_records(json.loads(store.get(key)), season)),
             )
+            raw_loads.mark_loaded(session, key, dataset=name, rows=written)
+            report.projection_rows += written
             report.projection_snapshots += 1
 
 
@@ -592,6 +599,11 @@ def phone_summary(report: IngestReport, attempts: int) -> tuple[str, list[str]]:
         problems.append(
             f"{report.game_logs_unknown_game} box score rows name a game missing from the schedule"
         )
-    if share >= DATABASE_WARN_AT[0]:
+    if share >= DATABASE_WARN_AT[1]:
+        problems.append(
+            f"database at {share:.0%} of the free plan, past the second warning line "
+            "(ADR 0021: pull the next storage lever now)"
+        )
+    elif share >= DATABASE_WARN_AT[0]:
         problems.append(f"database at {share:.0%} of the free plan (ADR 0021: next storage lever)")
     return detail, problems

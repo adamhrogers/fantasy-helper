@@ -3,11 +3,12 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select, update
-from sqlalchemy.orm import Session
+from sqlalchemy import Exists, delete, exists, insert, select, update
+from sqlalchemy.orm import Session, aliased
 
 from fantasy_helper.domain.records import PlayerKey, SourcePlayer
 from fantasy_helper.storage.tables import (
+    GameLockRow,
     InjuryObservationRow,
     LeaguePlayerValueRow,
     PlayerExternalIdRow,
@@ -68,6 +69,7 @@ def merge(session: Session, from_id: UUID, into_id: UUID, *, key: PlayerKey, met
     # league_player_values is a cache (rebuilt every weekly run): drop his rows rather than move
     # them, which could collide with the real player's rows (same league, same player key).
     session.execute(delete(LeaguePlayerValueRow).where(LeaguePlayerValueRow.player_id == from_id))
+    _move_locks(session, from_id, into_id)
     session.execute(
         update(PlayerExternalIdRow)
         .where(PlayerExternalIdRow.player_id == from_id)
@@ -75,6 +77,40 @@ def merge(session: Session, from_id: UUID, into_id: UUID, *, key: PlayerKey, met
     )
     session.flush()
     session.execute(delete(PlayerRow).where(PlayerRow.id == from_id))
+
+
+def _move_locks(session: Session, from_id: UUID, into_id: UUID) -> None:
+    """Locks are the user's own taps (ADR 0034), so they move with the player, never vanish. Both
+    players locked on the same league and game is one lock tapped twice: keep the earlier tap,
+    as a repeated tap does (ties keep the real player's)."""
+    other = aliased(GameLockRow)
+
+    def same_game_locked(by: UUID, earlier: bool) -> Exists:
+        when = (
+            other.locked_at < GameLockRow.locked_at
+            if earlier
+            else other.locked_at <= GameLockRow.locked_at
+        )
+        return exists().where(
+            other.player_id == by,
+            other.league_id == GameLockRow.league_id,
+            other.game_id == GameLockRow.game_id,
+            when,
+        )
+
+    session.execute(
+        delete(GameLockRow).where(
+            GameLockRow.player_id == from_id, same_game_locked(into_id, earlier=False)
+        )
+    )
+    session.execute(
+        delete(GameLockRow).where(
+            GameLockRow.player_id == into_id, same_game_locked(from_id, earlier=True)
+        )
+    )
+    session.execute(
+        update(GameLockRow).where(GameLockRow.player_id == from_id).values(player_id=into_id)
+    )
 
 
 def names_and_teams(session: Session, player_ids: list[UUID]) -> dict[UUID, tuple[str, str | None]]:

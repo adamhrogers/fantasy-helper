@@ -16,6 +16,7 @@ class RunKind(StrEnum):
     DAILY = "daily"
     WEEKLY = "weekly"
     GRADE = "grade"
+    BACKUP = "backup"
 
 
 class RunStatus(StrEnum):

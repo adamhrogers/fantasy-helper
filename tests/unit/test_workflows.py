@@ -125,6 +125,7 @@ def test_deployed_secrets_match_the_setup_script_and_the_settings() -> None:
         | set(_bash_array(SETUP, "DATABASE_SECRETS"))
         | set(_bash_array(SETUP, "API_SECRETS"))
         | set(_bash_array(SETUP, "PUSH_SECRETS"))
+        | set(_bash_array(SETUP, "BACKUP_SECRETS"))
     )
     assert {secret for _, secret in mounted} == in_setup
     # The prompts in gcp-secrets.sh cover every secret a person types. The two push keys are made
@@ -163,6 +164,7 @@ EXPECTED_ARGS = {
     "migrate": "migrate",
     "daily": "run,daily,--require-snapshot-today",
     "weekly": "run,weekly,--require-snapshot-today",
+    "backup": "backup,run",
 }
 
 
@@ -187,6 +189,7 @@ def test_the_database_is_migrated_before_the_jobs_that_need_it_move() -> None:
             "gcloud run jobs execute migrate",
             "deploy daily",
             "deploy weekly",
+            "deploy backup",
         )
     ]
     assert order == sorted(order)
@@ -200,6 +203,8 @@ def test_the_snapshot_jobs_never_get_the_database_or_the_key() -> None:
     for job, (account, secrets, *_rest) in deployed.items():
         if job.startswith("snapshot-"):
             assert (account, secrets) == ("JOBS_SA", '"$SNAPSHOT_SECRETS"')
+        elif job == "backup":
+            assert account == "BACKUP_SA", job
         else:
             assert account == "REPORTS_SA", job
     text = DEPLOY.read_text()
@@ -311,7 +316,7 @@ def test_the_api_moves_after_the_migration_and_nothing_makes_it_public_but_the_o
 def test_the_job_table_is_what_cloud_scheduler_and_healthchecks_both_read() -> None:
     rows = _jobs_conf()
     assert [job for job, *_ in rows] == [
-        "snapshot-morning", "snapshot-evening", "daily", "weekly"
+        "snapshot-morning", "snapshot-evening", "daily", "weekly", "backup"
     ]  # fmt: skip
     for job, cron, grace, _trigger in rows:
         assert len(cron.split()) == 5, job
@@ -329,6 +334,10 @@ def test_the_job_table_is_what_cloud_scheduler_and_healthchecks_both_read() -> N
     assert deadline("daily") == "07:45"
     assert deadline("weekly") == "08:00"
     assert by_job["daily"][0] == by_job["snapshot-morning"][0]
+    # The backup runs on its own clock after the morning's calls are logged, started by the
+    # scheduler and not by the chain, and alerts within the hour (ADR 0031).
+    assert by_job["backup"] == ("17 9 * * *", 3600)
+    assert dict((job, trigger) for job, *_, trigger in rows)["backup"] == "scheduler"
     setup = SETUP.read_text()
     assert 'done <"$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/jobs.conf"' in setup
     assert (
@@ -371,7 +380,8 @@ def test_the_morning_chain_is_the_same_in_the_job_table_the_workflow_and_the_set
     chain = {job: t.removeprefix("after ") for job, t in triggers.items() if t.startswith("after ")}
     assert chain == {"daily": "snapshot-morning", "weekly": "daily"}
     scheduled = {job for job, t in triggers.items() if t == "scheduler"}
-    assert scheduled == {"snapshot-morning", "snapshot-evening"}  # nothing else runs on a clock
+    # Nothing else runs on a clock; the backup is not part of the chain (ADR 0031).
+    assert scheduled == {"snapshot-morning", "snapshot-evening", "backup"}
 
     nxt = {job: call[5] for job, call in _deploy_calls().items()}
     downstream = {
@@ -467,3 +477,39 @@ def test_the_phone_app_names_no_project_or_address() -> None:
         text = path.read_text()
         assert "supabase.co" not in text, path
         assert ".run.app" not in text, path
+
+
+def test_the_backup_job_has_its_own_account_and_can_never_decrypt_a_league_login() -> None:
+    """The backup copies the credentials table as the ciphertext it is, so its account holds the
+    database and the backup bucket's token and no encryption key. And nobody else reads that
+    token: the jobs that fetch from the public internet must not be able to reach a backup
+    (ADR 0031)."""
+    text = DEPLOY.read_text()
+    backup = text.split("BACKUP_SECRETS: >-\n", 1)[1].split("\n", 1)[0]
+    assert re.findall(r"(\w+)=", backup) == [
+        "DATABASE_URL",
+        "FH_R2_ENDPOINT",
+        "FH_BACKUP_R2_ACCESS_KEY_ID",
+        "FH_BACKUP_R2_SECRET_ACCESS_KEY",
+        "FH_NTFY_TOPIC",
+        "FH_HEALTHCHECKS_PING_KEY",
+    ]
+    for forbidden in ("ENCRYPTION", "VAPID", "APP_ORIGINS", "SUPABASE", "FH_R2_ACCESS_KEY_ID"):
+        assert forbidden not in backup
+    # No other job is given the backup token.
+    for job, (_account, secrets, *_rest) in _deploy_calls().items():
+        assert ("$BACKUP_SECRETS" in secrets) == (job == "backup"), job
+    for group in ("SNAPSHOT_SECRETS", "DATABASE_SECRETS", "API_SECRETS", "PUSH_SECRETS"):
+        assert "BACKUP_R2" not in text.split(f"{group}: >-\n", 1)[1].split("\n", 1)[0]
+    setup = SETUP.read_text()
+    assert _bash_array(SETUP, "BACKUP_SECRETS") == [
+        "fh-backup-r2-access-key-id",
+        "fh-backup-r2-secret-access-key",
+    ]
+    reads = _bash_array(SETUP, "BACKUP_READS")
+    assert "fh-encryption-key" not in reads
+    assert 'for secret in "${BACKUP_READS[@]}"; do' in setup
+    assert '--member "serviceAccount:$SA_BACKUP"' in setup
+    # The token is bound to fh-backup alone: no other loop mentions BACKUP_SECRETS.
+    assert setup.count("${BACKUP_SECRETS[@]}") == 2  # BACKUP_READS, and the list of all secrets
+    assert 'backup) echo "$SA_BACKUP" ;;' in setup
