@@ -60,7 +60,9 @@ Adam asked for the opponent's week total and a real mid-week chance (2026-11-23)
 
 **Known limit:** the bullets use two lines per pair and a card holds 30, so past 15 pairs they stop while the phone's table doesn't. The recorded lock-in league has 10 starters a side.
 
-## The plan for stage 3 (approved by Adam, 2026-11-29; nothing built yet)
+## The plan for stage 3 (approved by Adam, 2026-11-29; tabled the same day; nothing merged)
+
+**Tabled (Adam, 2026-11-29):** it isn't needed for M3, and M4 comes first. The plan stays as approved, for whenever Adam picks it up. A first try at 3B's engine code failed its review and was never committed, so nothing should be built on it.
 
 **Why it's split:** a lock also uses up a slot, so the best call for one player can be wrong for the team. Lock calls and start/sit calls affect each other, so both have to come from one simulation of the whole roster. The rules it must follow are in [reference/lock-in-rules.md](../reference/lock-in-rules.md).
 

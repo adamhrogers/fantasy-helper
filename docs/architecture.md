@@ -21,7 +21,7 @@ These are ranked. When two of them pull in different directions, the higher one 
 | 1 | **Evidence over opinion** | Grading rules, the recommendation registry, "same snapshot" | Inputs are stored append-only and versioned. Calls are frozen before tip-off. Grading reads the exact inputs each call saw. |
 | 2 | **Code computes, models argue** | The brain, working rules | A hard boundary between the deterministic engine and the LLM brain, enforced by checks rather than left to convention |
 | 3 | **Platform independence** | Data and platforms, the 6-layer diagram | Ports and adapters. Nothing above the adapter layer knows which platform a league lives on. |
-| 4 | **Deadline: friends beta by Nov 15** (Dec 15 at the latest) | Roadmap | Boring technology, one backend language, simplest hosting that works, no speculative abstractions |
+| 4 | **Deadline: friends beta by Nov 15** (Dec 15 at the latest). This shaped the design; since 2026-11-29 it's no longer a deadline | Roadmap | Boring technology, one backend language, simplest hosting that works, no speculative abstractions |
 | 5 | **Observable from the first commit** | Observability | Tracing, a run log, alerts and preflight checks are part of the skeleton, not added later |
 | 6 | **Portfolio story** | Portfolio goal | A decision log (ADRs), metric snapshots and trace artifacts are kept as first-class repo content |
 | 7 | **About $0 of infrastructure** | Hosting | Free tiers only. The only real spend is LLM tokens, with a Console spend limit. |

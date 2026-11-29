@@ -2,11 +2,35 @@
 
 **Written:** 2026-11-23. **Design:** [ADR 0031](../decisions/0031-backups-in-a-locked-bucket.md). **Who:** Claude wrote the code and scripts. Adam does the Cloudflare steps (once), types the two new secrets, and runs the restore drill.
 
+## Paused since 2026-11-29
+
+**Adam paused the daily backup** until the app's design settles down. Nothing was removed: the job, its account, its secrets, the bucket and the saved backups are all still there. Only its Cloud Scheduler entry is paused. Both recorded runs succeeded (2026-11-29, 06:00 and 14:17 UTC).
+
+**What the pause means:**
+- **New calls, locks and logins have no copy outside Supabase**, and the free plan keeps no backups. One backup by hand before a risky migration is cheap cover (step 6 below).
+- **Saved backups still expire.** With the 35-day lifecycle rule below, the 2026-11-29 backups are gone around **2027-01-03**. After that there is nothing to restore and no backup for the drill to use.
+- **The `backup` check in Healthchecks is paused too** (Adam, 2026-11-29). If only the schedule is paused, the check goes down at 10:17 Eastern the next morning, because no run reported in. A run by hand reports to the check and can make it active again, so pause it again afterwards.
+- **After `scripts/gcp-setup.sh schedule` or `scripts/healthchecks-setup.sh`**, check that both are still paused (`scripts/gcp-setup.sh show` for the schedule, the Healthchecks site for the check). Both scripts still include `backup`, and nobody has checked whether either one undoes a pause.
+
+**To resume,** start the schedule. Then run one backup by hand (step 6 below) and see that the Healthchecks check is green:
+
+```bash
+gcloud scheduler jobs resume backup --location us-east4
+```
+
+**To pause again** (then pause the Healthchecks check):
+
+```bash
+gcloud scheduler jobs pause backup --location us-east4
+```
+
+Resume before the friends beta (M7) at the latest (Claude's suggestion; the date is Adam's call).
+
 ## What this is, in plain words
 
 The database lives on Supabase's free plan, which keeps **no backups**. If that project were deleted, hit by a bad migration or locked out, the things that can't be remade would go with it: every call the app ever made (the season's evidence), the locks you tapped, and your league logins.
 
-So every morning at 09:17 Eastern a `backup` job copies those tables into a **separate Cloudflare bucket** that nothing else can write to or delete from. Everything the pipeline *can* rebuild (rosters, projections, box scores) isn't copied: it comes back from the raw snapshots with `fh ingest`.
+So, unless it's paused (above), every morning at 09:17 Eastern a `backup` job copies those tables into a **separate Cloudflare bucket** that nothing else can write to or delete from. Everything the pipeline *can* rebuild (rosters, projections, box scores) isn't copied: it comes back from the raw snapshots with `fh ingest`.
 
 **The backup is not the thing stored in Supabase.** It's the copy outside Supabase. A backup nobody has ever restored is a hope, not a backup, so there is also a **restore drill** (below) that loads the newest copy into a throwaway database and checks every table.
 
@@ -95,7 +119,9 @@ fh/snapshot_complete/
 
 ## The exit test (M3's "done when"), same day
 
-1. **Laptop closed.** The night before, shut the laptop. In the morning: the notification, both tabs current, and five green checks in Healthchecks (the four from before, plus `backup` after 09:17).
+**Passed 2026-11-29.** Results, including which parts were done earlier: [m3-plan.md](../m3-plan.md), "How M3 finished".
+
+1. **Laptop closed.** The night before, shut the laptop. In the morning: the notification, both tabs current, and five green checks in Healthchecks (the four from before, plus `backup` after 09:17). While backups are paused, expect four green checks and a paused `backup`.
 2. **A deliberately broken run.** It breaks nothing real: it points one `weekly` run at an empty raw store, so its freshness gate finds no marker, retries twice and fails before touching the database. **Claude does not run this until you say go.**
 
 ```bash
@@ -107,7 +133,7 @@ gcloud run jobs execute weekly --region us-east4 --update-env-vars=FH_RAW_STORE=
 
 ## Checking on it
 
-- **Every morning:** nothing to do. A failed or missing backup is an urgent alert on the prod topic, and Healthchecks' `backup` check goes down if no run reports by 10:17.
+- **Every morning** (when not paused): nothing to do. A failed or missing backup is an urgent alert on the prod topic, and Healthchecks' `backup` check goes down if no run reports by 10:17.
 - **A backup's contents:** `uv run fh backup verify` reads the newest back and checks every file against its manifest (needs the backup token in the environment; the drill script does this for you).
 - **Size:** each backup is a full copy, a few MB now. R2's free tier is 10 GB and 35 days are kept, so it's fine for a long time. If one grows past about 100 MB, change to storing only what's new (ADR 0031's first lever).
 

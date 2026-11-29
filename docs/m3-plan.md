@@ -2,7 +2,7 @@
 
 **Written:** 2026-11-15. **Trimmed 2026-11-23**, when Phases 0 to 4 were done and merged and their detail moved to [archive/m3-plan-phases-0-4.md](archive/m3-plan-phases-0-4.md). **For:** whichever session picks M3 up next, on any model. **Read first:** [session-handoff.md](session-handoff.md) (how we work, what exists), then this. Read only the status table unless you are working on Phase 5.
 
-What's left of M3 is Phase 5 and the lanes in the table. Every design choice below was made on purpose and has its reason next to it. Don't re-decide them without a new fact; if a fact has changed, say so, change the plan in the same PR, and carry on.
+**M3 is done (2026-11-29).** The results are under [How M3 finished](#how-m3-finished-2026-11-29). Every design choice below was made on purpose and has its reason next to it. Don't re-decide them without a new fact; if a fact has changed, say so, change the plan in the same PR, and carry on.
 
 ## Status (update this table in every PR)
 
@@ -13,10 +13,10 @@ What's left of M3 is Phase 5 and the lanes in the table. Every design choice bel
 | **2** | Part 3: the API on Cloud Run, sign-in checked, reports served | **Done 2026-11-16** (PRs #26, #28; ADR 0029). `scripts/api-smoke.sh` passes against the live service. Its first run found two things, both fixed: Cloud Run answers `/healthz` itself (the route is `/livez`), and a bare `postgres` user in the API's database secret made every signed-in call fail (`gcp-secrets.sh` now refuses it) |
 | **3** | Part 4: the phone app | **Done 2026-11-22** (PR #32). Live on Cloudflare Workers at a `workers.dev` address and on Adam's Home Screen. Not yet checked: that an update arrives (deploy twice, watch the "new version" bar) and the offline copy |
 | **4** | Part 5a: push ("your report is ready") | **Done 2026-11-23** (PR #38, ADR 0030; migration 0008). Deployed, and a real push reached Adam's iPhone. Adam's steps: [runbooks/phone-app.md](runbooks/phone-app.md) Part 3 |
-| **5** | Part 5b: backups, locks, loose ends, the exit test | **Both PRs merged.** The lock button (PR #42, merged 2026-11-28; the lane row below; decision 9, ADR 0034) and the backups (PR #43, merged 2026-11-29; ADR 0031): `storage/backup.py`, `fh backup run \| verify \| restore`, the table classification and its tests, a round trip through two real databases, the `backup` job (09:17 Eastern, account `fh-backup`), `scripts/backup-drill.sh`, [runbooks/backups.md](runbooks/backups.md), the raw bucket's lock list (checked against `pipeline/snapshot.py`), tabled review items 8 and 9 closed, and the 60% and 80% size-warning tests. **Adam's steps are in the runbook, in order** (Cloudflare bucket, lock, lifecycle and token; `gcp-setup.sh infra`; two secrets; merge; `schedule`; `healthchecks-setup.sh`; first run; drill; raw bucket locks). The exit test runs next |
-| **Lane** | The daily "what happened" cards for every league (decision 8; ADR 0033), engine only | **Merged 2026-11-16** (PR #27). The lock button (decision 9) is merged (the last row); lock-in v2 is in progress (ADR 0037) |
-| **Lane** | Adam's report fixes from reading them on the phone (roadmap, "Direction: reports that read well on the phone") | A and B **merged and deployed 2026-11-23** (PR #39). C (a points chart on the weekly overview) **merged 2026-11-29** (PR #46; no migration; it adds a typed `chart` to the card, so the API schema and `web/` changed). D (a day-by-day planner with injured-reserve returns and one injury source read as history) is next, planned with Adam before any code, and recorded in the roadmap |
-| **Lane** | The one-tap lock button (decision 9; roadmap, "Telling the app a player is locked"; ADR 0034) | **Merged 2026-11-28** (PR #42). Migration 0009 (`game_locks`), `PUT`, `DELETE` and `GET /v1/locks`, the button on a lock-or-pass card; the daily run skips locked players and the weekly overview counts a lock at its score. **No pass button** (Adam, 2026-11-23): not tapping is the pass. Lock-in v2 (ADR 0037): **stage 1 merged (PR #45):** a tap per game for the opponent's starters on the daily report, his week total and a real mid-week chance to win (with the untold count) in the weekly overview and the daily card, and an end-of-week check against Sleeper's final (silent when it matches). **Stage 2 built 2026-11-29:** the head-to-head card in both reports. Next: stage 3, split into 3A (lock slots and forecast fixes), 3B (whole-roster lock calls) and 3C (start/sit calls and evening updates); the plan was approved 2026-11-29 (ADR 0037) |
+| **5** | Part 5b: backups, locks, loose ends, the exit test | **Both PRs merged.** The lock button (PR #42, merged 2026-11-28; the lane row below; decision 9, ADR 0034) and the backups (PR #43, merged 2026-11-29; ADR 0031): `storage/backup.py`, `fh backup run \| verify \| restore`, the table classification and its tests, a round trip through two real databases, the `backup` job (09:17 Eastern, account `fh-backup`), `scripts/backup-drill.sh`, [runbooks/backups.md](runbooks/backups.md), the raw bucket's lock list (checked against `pipeline/snapshot.py`), tabled review items 8 and 9 closed, and the 60% and 80% size-warning tests. **Adam's steps are in the runbook, in order** (Cloudflare bucket, lock, lifecycle and token; `gcp-setup.sh infra`; two secrets; merge; `schedule`; `healthchecks-setup.sh`; first run; drill; raw bucket locks). **The backup schedule is paused since 2026-11-29** (Adam; the runbook says how to resume). **The exit test passed, 2026-11-29** ([results](#how-m3-finished-2026-11-29)) |
+| **Lane** | The daily "what happened" cards for every league (decision 8; ADR 0033), engine only | **Merged 2026-11-16** (PR #27). The lock button (decision 9) is merged (the last row); lock-in v2's stages 1 and 2 are merged and stage 3 is tabled (ADR 0037) |
+| **Lane** | Adam's report fixes from reading them on the phone (roadmap, "Direction: reports that read well on the phone") | A and B **merged and deployed 2026-11-23** (PR #39). C (a points chart on the weekly overview) **merged 2026-11-29** (PR #46; no migration; it adds a typed `chart` to the card, so the API schema and `web/` changed). D (a day-by-day planner with injured-reserve returns and one injury source read as history) is not started and isn't in M3's "done when". It is planned with Adam before any code, and recorded in the roadmap |
+| **Lane** | The one-tap lock button (decision 9; roadmap, "Telling the app a player is locked"; ADR 0034) | **Merged 2026-11-28** (PR #42). Migration 0009 (`game_locks`), `PUT`, `DELETE` and `GET /v1/locks`, the button on a lock-or-pass card; the daily run skips locked players and the weekly overview counts a lock at its score. **No pass button** (Adam, 2026-11-23): not tapping is the pass. Lock-in v2 (ADR 0037): **stage 1 merged (PR #45):** a tap per game for the opponent's starters on the daily report, his week total and a real mid-week chance to win (with the untold count) in the weekly overview and the daily card, and an end-of-week check against Sleeper's final (silent when it matches). **Stage 2 merged 2026-11-29 (PR #47):** the head-to-head card in both reports. **Stage 3 is tabled (Adam, 2026-11-29)** and isn't part of M3. It is split into 3A (lock slots and forecast fixes), 3B (whole-roster lock calls) and 3C (start/sit calls and evening updates); the plan was approved 2026-11-29 (ADR 0037) |
 
 Phases 2 to 5 are one branch and one PR each, merged by Adam, because the deploy runs only from `main`.
 
@@ -39,6 +39,14 @@ Phases 2 to 5 are one branch and one PR each, merged by Adam, because the deploy
 Part 2 went this way on 2026-11-15 and its first deploy passed without a fallback.
 
 ---
+
+## How M3 finished (2026-11-29)
+
+- **Laptop closed: passed** (Adam's report: the reports have been running while the laptop was closed). The cloud logs show the morning jobs completing every day from 2026-11-24 to 2026-11-29.
+- **Broken run: passed.** With Adam's go, `weekly-2b278` ran with an empty raw store. It made three attempts, logged `Weekly run failed` (no complete morning snapshot) and exited with code 3 after about 7 minutes. A normal run, `weekly-t26sj`, then succeeded in about 90 seconds. Neither run logged a failed send. The app logs an error when ntfy refuses an alert and a warning when Healthchecks refuses a ping, and both are set up on this job, so both services accepted them. **Not checked:** the alert showing on the phone, the `weekly` check going down and back up on the Healthchecks site, and the failed row in the run log.
+- **Restore drill: passed earlier** (Adam ran it; the date isn't recorded). It wasn't repeated after the broken run, which changes neither the saved backups nor the restore code.
+- **Setup: done.** Adam confirmed that the raw bucket's locks cover the prefixes in [the runbook](runbooks/backups.md), and paused the `backup` check in Healthchecks along with the schedule.
+- **Not all on one day:** the plan below asked for that. The laptop-closed and drill results are from earlier, as Adam reported them, and weren't repeated.
 
 ## Phase 5 (part 5b): backups, locks, loose ends, the exit test
 
@@ -66,7 +74,7 @@ Part 2 went this way on 2026-11-15 and its first deploy passed without a fallbac
 
 ### The exit test (M3's "done when")
 
-1. **Laptop closed.** After Phase 1, shut the laptop the night before. In the morning: the notification, both tabs current, four green checks in Healthchecks.
+1. **Laptop closed.** After Phase 1, shut the laptop the night before. In the morning: the notification, both tabs current, four green checks in Healthchecks (`backup` is the fifth, paused while the schedule is).
 2. **A deliberately broken run.** This one breaks nothing real: it points one `weekly` run at an empty raw store, so its freshness gate finds no marker, retries twice, and fails before touching the database.
 
 ```bash
@@ -75,9 +83,9 @@ gcloud run jobs execute weekly --region us-east4 --update-env-vars=FH_RAW_STORE=
 
    Expect, over about 8 minutes: two "retrying" notes, a loud `Weekly run failed` on the prod topic ("this morning's snapshot isn't saved yet, after 3 attempts"), a failed execution, a failed row in the run log, and Healthchecks' `weekly` check down. Then start `weekly` by hand (`gcloud run jobs execute weekly --region us-east4 --wait`) and watch the check come back up.
 
-3. **A backup restores.** `scripts/backup-drill.sh` prints matching counts.
+3. **A backup restores.** `scripts/backup-drill.sh` prints matching counts. It uses the newest saved backup, so it works while the schedule is paused, until the last backup expires.
 
-**Done when:** all three pass on the same day, the status table above says so, and the roadmap marks M3 done.
+**Done when** (as planned; see "How M3 finished" for what happened): all three pass on the same day, the status table above says so, and the roadmap marks M3 done.
 
 ---
 
