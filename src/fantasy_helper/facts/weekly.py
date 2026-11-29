@@ -113,7 +113,14 @@ class WeeklySheet:
     # unknown (a lock-in league, or a finished game day without a stored lineup).
     my_banked: float | None = None
     their_banked: float | None = None
-    my_banked_reported: float | None = None  # ESPN's own daily totals, summed: a check only
+    # The same points day by day (they sum to the totals above): the solid line of the chart. A
+    # day with no game isn't listed. None exactly when the total above is.
+    my_banked_by_day: dict[date, float] | None = None
+    their_banked_by_day: dict[date, float] | None = None
+    # ESPN's own daily totals for the same days, summed: a check only. None unless ESPN reported
+    # every finished game day (a missing day is unknown, not zero), or the league isn't ESPN.
+    my_banked_reported: float | None = None
+    their_banked_reported: float | None = None
     # ESPN's matchup for this week began in an earlier calendar week (a multi-week period, like
     # the All-Star break): the opponent and banked points can't be read by calendar week, so
     # the matchup forecast is skipped rather than guessed.
@@ -216,7 +223,7 @@ def load_weekly(
 
     def team(team_id: str) -> TeamWeek:
         members = [week_player(pid, slot) for t, pid, slot in rosters if t == team_id]
-        name = names.get(team_id, team_id).strip()
+        name = names.get(team_id, "").strip() or team_id
         return TeamWeek(team_id, name, tuple(p for p in members if p))
 
     opp_id = league_data.opponent(session, league.id, week, league.my_team_external_id)
@@ -225,7 +232,8 @@ def load_weekly(
         for p in (week_player(pid, FREE_AGENT) for pid in fa_ids)
         if p is not None and p.week.games
     )
-    my_banked = their_banked = reported = None
+    my_daily = their_daily = None
+    reported = their_reported = None
     mismatch = False
     if league.platform is Platform.ESPN:
         reported_by_day = league_data.reported_team_points(
@@ -236,11 +244,14 @@ def load_weekly(
             opp_id = None
     if not mismatch and rules.lineup_mode is LineupMode.DAILY and rules.scoring.weights:
         days = _game_days(session, league.season, week_start, today)
-        my_banked = _banked(session, league.id, league.my_team_external_id, days, by_day)
+        my_daily = _banked_by_day(session, league.id, league.my_team_external_id, days, by_day)
         if opp_id:
-            their_banked = _banked(session, league.id, opp_id, days, by_day)
+            their_daily = _banked_by_day(session, league.id, opp_id, days, by_day)
         if league.platform is Platform.ESPN:
-            reported = sum(reported_by_day.get(scoring_period_of(d, opening), 0.0) for d in days)
+            reported = _reported_through(reported_by_day, days, opening)
+            if opp_id:
+                their_by_day = league_data.reported_team_points(session, league.id, week, opp_id)
+                their_reported = _reported_through(their_by_day, days, opening)
     adds_left, adds_allowed = _add_budget(session, league, rules, week_start, week_end)
     return WeeklySheet(
         league=league, rules=rules, settings_version=version, week=week,
@@ -252,7 +263,9 @@ def load_weekly(
         adds_allowed=adds_allowed,
         projection_snapshot_ids=tuple(s for s in snapshots.values() if s),
         first_tip_utc=min(future_tips) if future_tips else None,
-        my_banked=my_banked, their_banked=their_banked, my_banked_reported=reported,
+        my_banked=_total(my_daily), their_banked=_total(their_daily),
+        my_banked_by_day=my_daily, their_banked_by_day=their_daily,
+        my_banked_reported=reported, their_banked_reported=their_reported,
         period_mismatch=mismatch,
     )  # fmt: skip
 
@@ -320,22 +333,40 @@ def _game_days(session: Session, season: int, week_start: date, today: date) -> 
     return sorted({day for _, _, day, _, _ in nba.games_between(session, season, week_start, last)})
 
 
-def _banked(
+def _banked_by_day(
     session: Session,
     league_id: UUID,
     team_id: str,
     days: Sequence[date],
     by_day: dict[tuple[UUID, date], float],
-) -> float | None:
-    """A team's points on finished days: each day's starters times their box score points."""
-    total = 0.0
+) -> dict[date, float] | None:
+    """A team's points on each finished day: that day's starters times their box score points."""
+    banked: dict[date, float] = {}
     for day in days:
         lineup = [(pid, slot) for team, pid, slot in league_data.roster_on(session, league_id, day)
                   if team == team_id]  # fmt: skip
         if not lineup:
             return None  # no lineup stored for a game day: unknown, not zero
-        total += sum(by_day.get((pid, day), 0.0) for pid, slot in lineup if slot not in BENCHED)
-    return round(total, 2)
+        banked[day] = sum(
+            by_day.get((pid, day), 0.0) for pid, slot in lineup if slot not in BENCHED
+        )
+    return banked
+
+
+def _total(banked: dict[date, float] | None) -> float | None:
+    return None if banked is None else round(sum(banked.values()), 2)
+
+
+def _reported_through(
+    reported_by_period: dict[int, float], days: Sequence[date], opening: date
+) -> float | None:
+    """What the platform reports for the same days, summed, only when it reports EVERY one of
+    them (ESPN sends an explicit zero for a day with nothing, so a missing day is unknown, not
+    zero). None otherwise, or with no days: no check."""
+    periods = [scoring_period_of(d, opening) for d in days]
+    if not periods or any(p not in reported_by_period for p in periods):
+        return None
+    return sum(reported_by_period[p] for p in periods)
 
 
 def matchup_add_limit(limits: AcquisitionLimits, days: int) -> int | None:

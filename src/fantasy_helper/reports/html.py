@@ -1,5 +1,6 @@
 """Render ReportDocuments as one local HTML page: what `fh report open` shows, drawn like the
-phone app's cards (title, body, bullets, reason), with the day's first game at the top."""
+phone app's cards (title, body, bullets, reason), with the day's first game at the top. A card's
+chart is shown as the table of its numbers (the phone app draws the lines)."""
 
 import html
 from collections.abc import Sequence
@@ -7,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.reports import CardKind, GameDay, ReportDocument
+from fantasy_helper.domain.totals import RunningTotals
 
 _STYLE = """
 :root { --bg: #f6f6f4; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --lock: #1f7a4d;
@@ -28,6 +30,8 @@ h2 { font-size: 15px; color: var(--muted); text-transform: uppercase; letter-spa
 .card p { margin: 0 0 6px; } .why { color: var(--muted); font-size: 14px; margin: 0; }
 .card ul { margin: 0 0 6px; padding-left: 20px; } .card li { margin: 0 0 2px; }
 .games { margin: 0 0 20px; font-weight: 600; }
+.card table { border-collapse: collapse; font-size: 14px; margin: 0 0 6px; }
+.card th, .card td { padding: 2px 10px 2px 0; text-align: left; border-top: 1px solid var(--line); }
 """
 
 
@@ -43,6 +47,27 @@ def first_game(games: GameDay, time_zone: str) -> str:
         zone = NBA_TIMEZONE
     local = games.first_tip_utc.astimezone(zone)
     return f"First game on {day}: {local.strftime('%I:%M %p').lstrip('0')} {local:%Z}"
+
+
+def chart_table(chart: RunningTotals) -> str:
+    """The chart's numbers as a table: running points at the end of each day, banked or (marked)
+    projected. The origin row is the day before the week, at zero."""
+    me, them = chart.teams
+    rows = []
+    for mine, theirs in zip(me.points, them.points, strict=True):
+
+        def cell(actual: float | None, projected: float | None) -> str:
+            if actual is not None:
+                return f"{actual:.1f}"
+            return f"{projected:.1f} (projected)" if projected is not None else "-"
+
+        rows.append(
+            f"<tr><td>{mine.day:%a %b} {mine.day.day}</td>"
+            f"<td>{cell(mine.actual, mine.projected)}</td>"
+            f"<td>{cell(theirs.actual, theirs.projected)}</td></tr>"
+        )
+    head = f"<tr><th>Day</th><th>{html.escape(me.name)}</th><th>{html.escape(them.name)}</th></tr>"
+    return f"<table>{head}{''.join(rows)}</table>"
 
 
 def render(
@@ -66,9 +91,10 @@ def render(
                 if card.items
                 else ""
             )
+            chart = chart_table(card.chart) if card.chart else ""
             why = f'<p class="why">{html.escape(card.reason)}</p>' if card.reason else ""
             heading = f"<h3>{html.escape(card.title)}</h3>"
-            cards.append(f'<div class="card{tone}">{heading}{body}{items}{why}</div>')
+            cards.append(f'<div class="card{tone}">{heading}{body}{items}{chart}{why}</div>')
         name = league_names.get(str(report.league_id), "League")
         sections.append(f"<h2>{html.escape(name)}</h2>" + "".join(cards))
     first = reports[0] if reports else None

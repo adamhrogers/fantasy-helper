@@ -131,6 +131,7 @@ export interface components {
         Card: {
             /** Body */
             body: string;
+            chart?: components["schemas"]["RunningTotals"] | null;
             /** Data */
             data?: {
                 [key: string]: components["schemas"]["JsonValue"];
@@ -321,6 +322,17 @@ export interface components {
             /** Reports */
             reports: components["schemas"]["ReportDocument"][];
         };
+        /** RunningTotals */
+        RunningTotals: {
+            /**
+             * Measure
+             * @default points
+             * @constant
+             */
+            measure: "points";
+            /** Teams */
+            teams: components["schemas"]["TeamTotals"][];
+        };
         /**
          * SubscriptionIn
          * @description The shape a browser's `PushSubscription.toJSON()` gives.
@@ -339,6 +351,30 @@ export interface components {
         SubscriptionRemove: {
             /** Endpoint */
             endpoint: string;
+        };
+        /** TeamTotals */
+        TeamTotals: {
+            /** Mine */
+            mine: boolean;
+            /** Name */
+            name: string;
+            /** Points */
+            points: components["schemas"]["TotalsPoint"][];
+        };
+        /**
+         * TotalsPoint
+         * @description A team's running total at the end of one day.
+         */
+        TotalsPoint: {
+            /** Actual */
+            actual?: number | null;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Projected */
+            projected?: number | null;
         };
         /** ValidationError */
         ValidationError: {

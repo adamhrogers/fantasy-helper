@@ -50,3 +50,4 @@ TCP only, because long scratch paths exceed the 103-byte Unix socket limit. `LC_
     - **One synthetic season:** 720,000 projection rows. At JSONB's real size (about 380 bytes a row) that's about 275 MB; typed columns cut it to 173 bytes a row.
     - **Five seasons:** 2 GB, so past seasons go to Parquet in R2 (about 13 MB a season of projections).
     - **Bloat:** a bulk insert that fails and rolls back leaves dead rows that inflate table size until `VACUUM FULL`. Measure sizes on a clean load.
+14. **The web tests need Node 24 (2026-11-23).** `web/.node-version` says 24, and Node 23.5 on the laptop can't start Vitest's jsdom environment. Don't `brew upgrade` for it (it compiles from source here): use a standalone build from nodejs.org, checksum verified against its `SHASUMS256.txt`, kept outside the repo, and put its `bin/` first on `PATH` for the `npm` commands.

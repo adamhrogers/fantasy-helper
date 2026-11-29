@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Card } from '../api/types';
+import { PointsChart } from './PointsChart';
 
 // A small label for the kinds the app knows. A kind it doesn't know (the API may add some before
 // this app is updated) renders as a plain card: same title, body, bullets and reason, no label.
@@ -48,6 +49,7 @@ export function CardView({ card, children }: { card: Card; children?: ReactNode 
           ))}
         </ul>
       )}
+      {card.chart && <PointsChart chart={card.chart} />}
       {card.reason && <p className="card-reason">{card.reason}</p>}
       {children}
     </article>

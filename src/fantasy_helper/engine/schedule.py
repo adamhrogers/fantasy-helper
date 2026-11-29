@@ -6,7 +6,7 @@ moving players between the slots they're eligible for to make room (see `fill_da
 """
 
 from collections.abc import Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from uuid import UUID
 
@@ -29,6 +29,9 @@ class WeekProjection:
     variance: float  # sum of started games' variances (games treated as independent)
     games: int  # games on the roster this week that his player is expected to play
     startable: int  # of those, games that fit in a starting slot
+    # The same expected points, day by day (they sum to `points`): what a running total over the
+    # days left is built from. Empty where there are no daily lineups (lock-in leagues).
+    points_by_day: dict[date, float] = field(default_factory=dict)
 
     def started_games(self, player_id: UUID) -> int:
         return len(self.started.get(player_id, ()))
@@ -92,16 +95,19 @@ def project_week(players: Sequence[PlayerWeek], slots: Sequence[RosterSlot]) -> 
     started: dict[UUID, list[date]] = {}
     points = variance = 0.0
     startable = 0
+    points_by_day: dict[date, float] = {}
     for day in sorted(by_day):
         entries = by_day[day]
         # A player who isn't expected to play (play probability 0) can't fill a slot: he'd score
         # nothing, and counting him would inflate the startable games.
         playing = [(pid, pos, ev) for pid, pos, ev, dist in entries if dist.play_probability > 0]
         chosen = fill_day(playing, day_slots)
+        points_by_day[day] = 0.0
         for pid, _, _, dist in entries:
             if pid in chosen:
                 started.setdefault(pid, []).append(day)
                 points += dist.expected
+                points_by_day[day] += dist.expected
                 prob = dist.play_probability
                 # variance of a 0-or-Normal game: p * (sd^2 + mean^2) - (p * mean)^2
                 variance += prob * (dist.sd**2 + dist.mean**2) - (prob * dist.mean) ** 2
@@ -112,4 +118,5 @@ def project_week(players: Sequence[PlayerWeek], slots: Sequence[RosterSlot]) -> 
         variance=variance,
         games=sum(1 for pw in players for _, dist in pw.games if dist.play_probability > 0),
         startable=startable,
+        points_by_day=points_by_day,
     )

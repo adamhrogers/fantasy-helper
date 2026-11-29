@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import Field, JsonValue, StringConstraints, model_validator
 
 from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id
+from fantasy_helper.domain.totals import RunningTotals
 
 
 class ReportKind(StrEnum):
@@ -49,6 +50,9 @@ class Card(DomainModel):
     # One line per player or fact, drawn as bullets. Empty for a card that is one statement, and
     # in every report saved before the field existed (2026-11-22).
     items: tuple[Item, ...] = Field(default=(), max_length=MAX_ITEMS)
+    # A chart the app draws under the text: running points over the week, every point computed by
+    # code. Only the weekly overview's matchup card has one, and only where the totals are real.
+    chart: RunningTotals | None = None
     reason: str | None = None
     recommendation_id: UUID | None = None
     data: dict[str, JsonValue] = Field(default_factory=dict)

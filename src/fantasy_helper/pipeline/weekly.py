@@ -33,6 +33,7 @@ from fantasy_helper.domain.facts import (
     FactNoGames,
     FactPlayer,
     FactSheet,
+    FactTotalCheck,
     LeftOut,
     SheetKind,
 )
@@ -49,10 +50,13 @@ from fantasy_helper.domain.recommendations import (
 )
 from fantasy_helper.domain.reports import ReportDocument
 from fantasy_helper.domain.runs import FailureKind
+from fantasy_helper.domain.totals import RunningTotals, TeamTotals
 from fantasy_helper.domain.users import User
 from fantasy_helper.engine.baselines import top_projected_free_agent
 from fantasy_helper.engine.distributions import normal_cdf
 from fantasy_helper.engine.lock_in import week_value
+from fantasy_helper.engine.recap import DAY_TOLERANCE
+from fantasy_helper.engine.running_totals import running_totals
 from fantasy_helper.engine.schedule import PlayerWeek, WeekProjection, fill_day, project_week
 from fantasy_helper.engine.schedule import starting_slots as expand_slots
 from fantasy_helper.engine.streaming import StreamMove, plan_streams
@@ -81,8 +85,9 @@ from fantasy_helper.storage.tables import PlayerGameStatRow
 log = get_logger(__name__)
 FREE_AGENTS_IN_SHEET = 12
 # Our banked points should match ESPN's daily totals exactly (same box scores, same lineups);
-# a gap past this means a lineup or box score is off.
-BANKED_TOLERANCE = 1.0
+# a gap past this means a lineup or box score is off. The daily recap's tolerance, so the two
+# reports never disagree about whether a total matches.
+BANKED_TOLERANCE = DAY_TOLERANCE
 
 
 @dataclass
@@ -93,7 +98,9 @@ class LeagueWeekly:
     calls: int = 0
     new_calls: int = 0
     failure: FailureKind | None = None
-    banked_gap: float | None = None  # our banked points minus the platform's (a check only)
+    # The signed, unrounded gap (ours minus the platform's) of the banked-points check that is
+    # furthest off, either team's; None with no checks (so the warning fires when the card does).
+    banked_gap: float | None = None
     period_mismatch: bool = False  # ESPN's matchup spans several calendar weeks: no forecast
 
 
@@ -219,6 +226,58 @@ def lock_in_value(p: WeekPlayer, *, untold_spread: bool = False) -> tuple[float,
             [d for _, d in p.week.games], latest=p.lockable_points, seed=p.player_id.int % 2**31
         )
     return (p.played_points[-1], 0.0) if p.played_points else (0.0, 0.0)
+
+
+def _running_totals(
+    ws: WeeklySheet, mine: WeekProjection, theirs: WeekProjection | None
+) -> RunningTotals | None:
+    """Both teams' running points over the week for the chart: banked so far (solid), then the
+    projection for the days left (dotted). Only where the totals are real: a points league with
+    daily lineups, an opponent, and a stored lineup for every finished day. A lock-in league
+    counts one locked game per starter, not daily points, so it has none (ADR 0033, 0037)."""
+    if ws.rules.lineup_mode is not LineupMode.DAILY or ws.opponent is None or theirs is None:
+        return None
+    whole_week = ws.from_day == ws.week_start  # nothing banked yet
+    mine_banked = {} if whole_week else ws.my_banked_by_day
+    theirs_banked = {} if whole_week else ws.their_banked_by_day
+    if mine_banked is None or theirs_banked is None:
+        return None
+    every_value = (
+        *mine_banked.values(), *theirs_banked.values(),
+        *mine.points_by_day.values(), *theirs.points_by_day.values(),
+    )  # fmt: skip
+    if not any(v != 0 for v in every_value):
+        return None  # all zeros (days with nothing count as 0.0): a flat line says nothing
+
+    def team(
+        name: str, is_mine: bool, banked: dict[date, float], rest: WeekProjection
+    ) -> TeamTotals:
+        points = running_totals(ws.week_start, ws.week_end, ws.from_day, banked, rest.points_by_day)
+        return TeamTotals(name=name, mine=is_mine, points=points)
+
+    return RunningTotals(
+        teams=(
+            team(ws.mine.name, True, mine_banked, mine),
+            team(ws.opponent.name, False, theirs_banked, theirs),
+        )
+    )
+
+
+def _banked_checks(ws: WeeklySheet) -> tuple[FactTotalCheck, ...]:
+    """Each team's banked points next to ESPN's own, where both are known."""
+    platform = PLATFORM_NAMES[ws.league.platform]
+    checks = []
+    if ws.my_banked is not None and ws.my_banked_reported is not None:
+        checks.append(FactTotalCheck(
+            name=ws.mine.name, mine=True, ours=ws.my_banked, reported=ws.my_banked_reported,
+            platform=platform,
+        ))  # fmt: skip
+    if ws.opponent and ws.their_banked is not None and ws.their_banked_reported is not None:
+        checks.append(FactTotalCheck(
+            name=ws.opponent.name, mine=False, ours=ws.their_banked,
+            reported=ws.their_banked_reported, platform=platform,
+        ))  # fmt: skip
+    return tuple(checks)
 
 
 MAX_LEFT_OUT_PER_DAY = 8
@@ -373,6 +432,8 @@ def _league_week(
             for p in ws.mine.active if p.team_games_this_week == 0
         ),
         matchup=matchup,
+        running_totals=_running_totals(ws, mine, theirs) if points else None,
+        banked_checks=_banked_checks(ws),
         adds=(
             FactAdds(allowed=ws.adds_allowed, left=ws.adds_left)
             if ws.adds_allowed is not None and ws.adds_left is not None
@@ -415,9 +476,7 @@ def _league_week(
     # Saved inside this league's savepoint, with its calls. A rerun keeps the first saved id, so
     # the report handed on carries the id that's actually stored.
     report = report.model_copy(update={"id": saved_reports.save(session, report)})
-    gap = None
-    if fact_sheet.matchup and fact_sheet.matchup.my_banked is not None and ws.my_banked_reported:
-        gap = round(fact_sheet.matchup.my_banked - ws.my_banked_reported, 1)
+    gap = max((c.ours - c.reported for c in fact_sheet.banked_checks), key=abs, default=None)
     return LeagueWeekly(
         league, sheet=fact_sheet, report=report, calls=len(logged), new_calls=new,
         banked_gap=gap, period_mismatch=ws.period_mismatch,
@@ -539,7 +598,7 @@ def weekly_summary(result: WeeklyResult, attempts: int) -> tuple[str, list[str]]
     if off:
         problems.append(
             f"points banked this week differ from the platform's in {len(off)} league"
-            f"{'s' if len(off) > 1 else ''} (largest {_largest_gap(off):.1f}):"
+            f"{'s' if len(off) > 1 else ''} (largest gap {_largest_gap(off):.1f}):"
             " check the stored lineups and box scores (ADR 0022)"
         )
     return detail, problems

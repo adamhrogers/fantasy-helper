@@ -1,6 +1,14 @@
 import type { AuthClient } from './auth/types';
 import type { Api, ApiError } from './api/client';
-import type { Card, League, LockTarget, Me, ReportDocument, ReportsOut } from './api/types';
+import type {
+  Card,
+  League,
+  LockTarget,
+  Me,
+  ReportDocument,
+  ReportsOut,
+  RunningTotals,
+} from './api/types';
 import { vi } from 'vitest';
 
 export const LEAGUE_A: League = { id: '11111111-1111-4111-8111-111111111111', name: 'Test League A', platform: 'espn' };
@@ -103,4 +111,24 @@ export function fakeAuth(signedIn: boolean) {
     signOut: vi.fn(async () => undefined),
   };
   return Object.assign(auth as unknown as AuthClient & typeof auth, { emit: (value: boolean) => emit(value) });
+}
+
+/** The week of 2026-11-02 (a Monday) built on the Thursday morning: Monday to Wednesday banked,
+ *  Thursday to Sunday projected. Every line starts at 0 on the Sunday before. */
+export function runningTotals(overrides: Partial<RunningTotals> = {}): RunningTotals {
+  const days = ['2026-11-01', '2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06', '2026-11-07', '2026-11-08'];
+  const line = (name: string, mine: boolean, banked: number[], ahead: number[]) => ({
+    name,
+    mine,
+    points: days.map((day, i) => ({
+      day,
+      actual: i <= banked.length ? (i === 0 ? 0 : banked[i - 1]) : null,
+      projected: i < banked.length ? null : i === banked.length ? (banked[i - 1] ?? 0) : ahead[i - banked.length - 1],
+    })),
+  });
+  return {
+    measure: 'points',
+    teams: [line('Me', true, [44, 82, 150], [187, 224, 224, 224]), line('Rivals', false, [44, 111, 133], [172, 211, 211, 211])],
+    ...overrides,
+  };
 }

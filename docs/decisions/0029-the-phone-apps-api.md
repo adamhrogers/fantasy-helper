@@ -46,3 +46,7 @@ The app needs somewhere to read reports and save a push subscription, and friend
 ## Update, 2026-11-23: three routes for locks
 
 `PUT /v1/locks`, `DELETE /v1/locks` and `GET /v1/locks` record, undo and list the games the user says they locked in a lock-in league (ADR 0034). They follow the rules above: the signed-in user only, a league that isn't theirs is a 404, and the tenancy test covers them (one user can neither write to, undo nor read another's). CORS already allows `PUT` and `DELETE`. The reports route is unchanged and still one query.
+
+## Update, 2026-11-23: a card can carry a chart
+
+`Card` (inside the reports `GET /v1/reports/{daily,weekly}` send) gains `chart`, a typed `RunningTotals | None` (`TeamTotals`, `TotalsPoint`; ADR 0033's 2026-11-23 Update): both teams' running points over the matchup week, banked then projected. It is an optional field on a schema the API already sends, so there is no new route and no migration, and a report saved before it existed reads back with `chart: null`. `web/openapi.json` and the app's generated types change with it; the app reads the field defensively and shows a card's text alone when the chart is missing or isn't one it can draw.
