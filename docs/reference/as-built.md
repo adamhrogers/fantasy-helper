@@ -66,6 +66,15 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `web/` | Vite 8, React 19, TypeScript, `vite-plugin-pwa` (`injectManifest`). `src/config.ts` (the three build variables, checked), `src/api/` (`schema.d.ts` generated from the committed `web/openapi.json`; `client.ts`: the token goes in a header, nothing is called without one, errors are `unauthorized \| forbidden \| network \| server`), `src/auth/` (password sign-in; the emailed code behind `VITE_SIGN_IN_WITH_CODE`), `src/lib/freshness.ts` (is the newest report from today in the user's time zone), `src/components/` (cards render by a generic shape: an unknown kind is a plain card), `src/sw.ts` (the service worker: precache and navigation only, no runtime caching, so nothing signed-in is stored). `public/_headers` (CSP by pattern, cache rules), `wrangler.jsonc` (an assets-only Worker named `fantasy-helper`), `.node-version` (24), `build-id.ts` (the footer's build code is a hash of the app's sources). 82 tests (Vitest, jsdom). ADR 0009, Update 2026-11-16. |
 | `.github/workflows/web.yml` | PR-only, for `web/**`: install, regenerate the API types and fail on drift, typecheck, lint, test, build, check `dist/`, dry-run the Worker deploy. Not a required check. Dependabot's npm PRs for `/web` merge themselves once this check passes (ADR 0024, Update 2026-11-23). |
 
+**Report lane C, the weekly points chart (built 2026-11-23; not on `main` until its PR merges):**
+
+| Area | What exists |
+|---|---|
+| `domain/` | `totals.py`: `RunningTotals` → `TeamTotals` → `TotalsPoint(day, actual, projected)`, validated (actual before projected, the same days for both teams, exactly one team the user's). `Card.chart` (only the weekly matchup card has one), `FactSheet.running_totals`, `FactSheet.banked_checks` (`FactTotalCheck`: our banked points next to the platform's). |
+| `engine/` | `running_totals.py` (pure: the series from banked and projected points per day, starting at 0 the day before the week); `schedule.WeekProjection.points_by_day`. |
+| `facts/`, `pipeline/`, `reports/` | `facts/weekly._banked_by_day`; `pipeline/weekly._running_totals` (no chart for lock-in, categories, a finished day with no stored lineup, or every value zero); `reports/weekly`: the `weekly-mismatch` card, only when a banked total differs from the platform's by more than `DAY_TOLERANCE`; `reports/html.py` draws the chart's numbers for `fh report open`. |
+| `web/` | `src/components/PointsChart.tsx` and `src/lib/chart.ts` (plain SVG, no chart library; `--series-me` blue, `--series-them` red; the day buttons are the x axis). |
+
 ## Database (Supabase Postgres; every table has RLS on with no policies)
 - **0001:** `users`, `leagues`, `platform_credentials` (encrypted), `runs` (run log).
 - **0002:**

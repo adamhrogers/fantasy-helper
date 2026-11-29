@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Card } from '../api/types';
-import { card } from '../test-fixtures';
+import { card, runningTotals } from '../test-fixtures';
 import { CardView } from './CardView';
 
 describe('CardView', () => {
@@ -79,5 +79,29 @@ describe('CardView', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByRole('listitem').textContent).toBe('<img src=y onerror=alert(2)>');
     expect(screen.getByRole('heading').textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+
+  it('draws a card’s chart between its bullets and its reason', () => {
+    const { container } = render(<CardView card={card({ items: ['So far: you 150, Rivals 133'], chart: runningTotals() })} />);
+    const chart = container.querySelector('figure.chart');
+    expect(chart).not.toBeNull();
+    const order = Array.from(container.querySelectorAll('.card-items, figure.chart, .card-reason'));
+    expect(order.map((element) => element.className.split(' ')[0])).toEqual(['card-items', 'chart', 'card-reason']);
+  });
+
+  it('shows no chart for a card without one, which is every card of every report before the chart existed', () => {
+    const { container } = render(<CardView card={card()} />);
+    expect(container.querySelector('figure.chart')).toBeNull();
+    const old = { ...card() } as Record<string, unknown>;
+    delete old.chart;
+    const { container: second } = render(<CardView card={old as unknown as Card} />);
+    expect(second.querySelector('figure.chart')).toBeNull();
+  });
+
+  it('keeps the card’s text when its chart is one this app cannot read', () => {
+    const broken = card({ chart: { measure: 'points', teams: [] } });
+    const { container } = render(<CardView card={broken} />);
+    expect(screen.getByRole('heading', { name: 'Add a player, drop another' })).toBeInTheDocument();
+    expect(container.querySelector('figure.chart')).toBeNull();
   });
 });

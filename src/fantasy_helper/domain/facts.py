@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import Field, computed_field
 
 from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id
+from fantasy_helper.domain.totals import RunningTotals
 
 TOKEN_BUDGET = 12_000  # a FactSheet must fit a prompt comfortably (tested)
 
@@ -93,6 +94,17 @@ class FactMatchup(DomainModel):
     win_probability: float | None = Field(default=None, ge=0, le=1)
 
 
+class FactTotalCheck(DomainModel):
+    """One team's points banked this week, counted by us, next to the platform's own total for the
+    same days. A check only (ADR 0022): the weekly overview shows it only when they differ."""
+
+    name: str
+    mine: bool
+    ours: float
+    reported: float  # the platform's own number for the same days
+    platform: str  # who reported it ("ESPN")
+
+
 class FactSheet(DomainModel):
     id: UUID = Field(default_factory=new_id)
     league_id: UUID
@@ -109,6 +121,11 @@ class FactSheet(DomainModel):
     without_games: tuple[FactNoGames, ...] = ()
     matchup: FactMatchup | None = None
     adds: FactAdds | None = None  # None: the league doesn't limit adds
+    # Points leagues with daily lineups only: both teams' running points over the week, banked so
+    # far then projected (the chart). None where the totals aren't real (lock-in, categories,
+    # a finished day with no stored lineup).
+    running_totals: RunningTotals | None = None
+    banked_checks: tuple[FactTotalCheck, ...] = ()  # each team's banked points against ESPN's own
     my_players: tuple[FactPlayer, ...]
     free_agents: tuple[FactPlayer, ...] = ()  # the best few, for context
     moves: tuple[FactMove, ...] = ()

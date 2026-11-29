@@ -16,3 +16,5 @@ export type SubscriptionBody = components['schemas']['SubscriptionIn'];
 export type LockTarget = components['schemas']['LockIn'];
 export type LockOut = components['schemas']['LockOut'];
 export type LocksOut = components['schemas']['LocksOut'];
+/** A weekly overview's chart: both teams' running points, banked then projected. */
+export type RunningTotals = components['schemas']['RunningTotals'];

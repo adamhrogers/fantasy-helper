@@ -9,6 +9,16 @@
             "title": "Body",
             "type": "string"
           },
+          "chart": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunningTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "data": {
             "additionalProperties": {
               "$ref": "#/components/schemas/JsonValue"
@@ -429,6 +439,31 @@
         "title": "ReportsOut",
         "type": "object"
       },
+      "RunningTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "measure": {
+            "const": "points",
+            "default": "points",
+            "title": "Measure",
+            "type": "string"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/TeamTotals"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Teams",
+            "type": "array"
+          }
+        },
+        "required": [
+          "teams"
+        ],
+        "title": "RunningTotals",
+        "type": "object"
+      },
       "SubscriptionIn": {
         "additionalProperties": false,
         "description": "The shape a browser's `PushSubscription.toJSON()` gives.",
@@ -479,6 +514,73 @@
           "endpoint"
         ],
         "title": "SubscriptionRemove",
+        "type": "object"
+      },
+      "TeamTotals": {
+        "additionalProperties": false,
+        "properties": {
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/TotalsPoint"
+            },
+            "minItems": 1,
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "mine",
+          "points"
+        ],
+        "title": "TeamTotals",
+        "type": "object"
+      },
+      "TotalsPoint": {
+        "additionalProperties": false,
+        "description": "A team's running total at the end of one day.",
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "projected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projected"
+          }
+        },
+        "required": [
+          "day"
+        ],
+        "title": "TotalsPoint",
         "type": "object"
       },
       "ValidationError": {
