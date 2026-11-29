@@ -34,6 +34,7 @@ class CardKind(StrEnum):
     SELF_REVIEW = "self_review"
     REPORT_CARD = "report_card"
     OPPONENT_LOCKS = "opponent_locks"  # which opponent starters locked (ADR 0037)
+    HEAD_TO_HEAD = "head_to_head"  # both teams' starters paired by rank (lock-in stage 2)
 
 
 MAX_ITEMS = 30

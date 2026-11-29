@@ -8,9 +8,10 @@ import hashlib
 import json
 from datetime import date
 from enum import StrEnum
+from typing import Self
 from uuid import UUID
 
-from pydantic import Field, computed_field
+from pydantic import Field, computed_field, model_validator
 
 from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id
 from fantasy_helper.domain.totals import RunningTotals
@@ -99,6 +100,82 @@ class FactMatchup(DomainModel):
     their_starters: int | None = Field(default=None, ge=0)
 
 
+class HeadToHeadStatus(StrEnum):
+    """Where one starter's lock stands this week. The two teams are not alike: my untapped player
+    who has played is `not_locked` (I would have tapped him), the opponent's is `not_known`."""
+
+    LOCKED = "locked"  # a lock is tapped: his week is settled
+    NOT_LOCKED = "not_locked"  # mine only: played, no lock tapped
+    NOT_KNOWN = "not_known"  # his only: played, no lock tapped, so nobody knows
+    # No game before today this week. Today's game is not counted as played, even if it has
+    # started or finished: scores run through the day before the report.
+    NOT_PLAYED = "not_played"
+
+
+class FactPlayedGame(DomainModel):
+    day: date | None = None  # None: not known (hand-built data)
+    points: float
+
+
+class FactHeadToHeadPlayer(DomainModel):
+    """One starter in the head-to-head view: his season average, his lock state this week, and
+    the engine's estimate of the game that counts (the one the win forecast uses)."""
+
+    player_id: UUID
+    name: str
+    slot: str
+    season_average: float | None = None  # rounded to 1; None under 3 games this season
+    status: HeadToHeadStatus
+    locked_points: float | None = None
+    locked_day: date | None = None
+    played: tuple[FactPlayedGame, ...] = ()  # games played this week before today, in order
+    # Games the engine projects him for, from today on (today's game counts even if it has
+    # started), including any he is ruled out of.
+    games_left: int = Field(ge=0)
+    games_ruled_out: int = Field(default=0, ge=0)  # of those, games with no chance of playing
+    games_without_projection: int = Field(default=0, ge=0)  # games left no provider projects
+    expected: float  # rounded to 1
+    sd: float = Field(ge=0)  # rounded to 1
+
+    @model_validator(mode="after")
+    def _ruled_out_are_among_the_games(self) -> Self:
+        if self.games_ruled_out > self.games_left:
+            raise ValueError("games ruled out are among the games from today on")
+        return self
+
+    @model_validator(mode="after")
+    def _locked_exactly_when_there_is_a_locked_score(self) -> Self:
+        if (self.status is HeadToHeadStatus.LOCKED) != (self.locked_points is not None):
+            raise ValueError("a player is locked exactly when he has a locked score")
+        if self.locked_day is not None and self.locked_points is None:
+            raise ValueError("a locked day needs a locked score")
+        return self
+
+
+class FactHeadToHeadRow(DomainModel):
+    rank: int = Field(ge=1)
+    mine: FactHeadToHeadPlayer | None = None
+    theirs: FactHeadToHeadPlayer | None = None
+
+    @model_validator(mode="after")
+    def _sides(self) -> Self:
+        if self.mine is None and self.theirs is None:
+            raise ValueError("a row needs at least one player")
+        if self.mine is not None and self.mine.status is HeadToHeadStatus.NOT_KNOWN:
+            raise ValueError("my player is never 'not known': untapped means not locked")
+        if self.theirs is not None and self.theirs.status is HeadToHeadStatus.NOT_LOCKED:
+            raise ValueError("the opponent's player is never 'not locked': untapped is not known")
+        return self
+
+
+class FactHeadToHead(DomainModel):
+    """Both teams' current starters paired by season-average rank (lock-in leagues). Not advice,
+    and the rows need not add up to the forecast, which picks each team's best lineup."""
+
+    opponent: str
+    rows: tuple[FactHeadToHeadRow, ...]
+
+
 class FactTotalCheck(DomainModel):
     """One team's points banked this week, counted by us, next to the platform's own total for the
     same days. A check only (ADR 0022): the weekly overview shows it only when they differ."""
@@ -125,6 +202,9 @@ class FactSheet(DomainModel):
     days: tuple[FactDay, ...] = ()
     without_games: tuple[FactNoGames, ...] = ()
     matchup: FactMatchup | None = None
+    # Lock-in leagues with an opponent: both teams' starters paired by rank (stage 2). None
+    # otherwise, and in every sheet saved before the field existed (2026-11-29).
+    head_to_head: FactHeadToHead | None = None
     adds: FactAdds | None = None  # None: the league doesn't limit adds
     # Points leagues with daily lineups only: both teams' running points over the week, banked so
     # far then projected (the chart). None where the totals aren't real (lock-in, categories,

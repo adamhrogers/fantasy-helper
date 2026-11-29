@@ -1,6 +1,6 @@
 # Session handoff: what a new session needs, and nothing more
 
-**Last updated:** 2026-11-23. Every session reads this file, so it stays short (aim for under 15 KB): where things stand, how we work with Adam, what's next, and where to look for the rest. The 72 KB version (dated findings, the architecture map, data-source facts, engineering gotchas, session history) was split on 2026-11-23; nothing was deleted, it moved ([the index below](#5-where-to-look-for-the-rest)).
+**Last updated:** 2026-11-29. Every session reads this file, so it stays short (aim for under 15 KB): where things stand, how we work with Adam, what's next, and where to look for the rest. The 72 KB version (dated findings, the architecture map, data-source facts, engineering gotchas, session history) was split on 2026-11-23; nothing was deleted, it moved ([the index below](#5-where-to-look-for-the-rest)).
 
 The repo is **public**, so nothing here is secret or personal. League names and IDs, the owner's email, the Supabase project ID and the ntfy topic live in `.env` and the database. `uv run fh league list` shows the leagues. Keep specific players and leagues out of the docs; record the general idea.
 
@@ -62,7 +62,7 @@ The live status table for M3 is the one in [m3-plan.md](m3-plan.md); this is the
 **The plan is [m3-plan.md](m3-plan.md).** Start at its status table; read the rest only for the phase you're working on.
 
 1. **Finish M3: Phase 5.** Both PRs are merged: the one-tap lock button (PR #42, ADR 0034; a tap on the real app against the live API is not yet seen) and a nightly backup to its own locked bucket with a restore drill, bucket locks on the public raw prefixes, tabled review items 8 and 9 closed and the size-warning tests (PR #43, ADR 0031); **Adam's steps, in order, are in [runbooks/backups.md](runbooks/backups.md)**. The exit test (laptop closed, a deliberately broken run, a restore) is what's left. In its own session and branch.
-2. **Lanes beside it** (own sessions): lock-in v2, three PRs (ADR 0037; [roadmap.md](roadmap.md), "Direction: lock-in v2"). Stage 1, the opponent's locks (a tap per game on the daily report), his week total, a real mid-week chance to win and an end-of-week check against the platform's final, is built with its PR open. Next: a head-to-head view that ranks both teams' best players (stage 2), then lock calls that maximize the chance to win (stage 3, logged as `engine-v2`). Report lane C (a points chart on the weekly overview) is merged (PR #46); lane D (a day-by-day planner) is not started and is planned with Adam before any code. Both are written up in [roadmap.md](roadmap.md), "Direction: reports that read well on the phone".
+2. **Lanes beside it** (own sessions): lock-in v2 (ADR 0037; rules in [reference/lock-in-rules.md](reference/lock-in-rules.md)). Stage 1 (the opponent's locks) is merged (PR #45). Stage 2 (a read-only head-to-head card) is built, 2026-11-29; check `gh pr list` for its PR. Stage 3 is approved (end of ADR 0037), in three sessions: **3A** lock slots and forecast fixes (plan first; builds once Adam approves it and stage 2 merges), **3B** whole-roster calls (core in new engine files first), **3C** start/sit calls and evening updates (plan first; builds once Adam approves it and 3A and 3B merge). Report lane C is merged (PR #46); lane D (a day-by-day planner) is not started and is planned with Adam before any code ([roadmap.md](roadmap.md), "Direction: reports that read well on the phone").
 3. **M4 and M4b** (the brain, the tool server, the chat buddy): [roadmap.md](roadmap.md). **Before M4's first model call**, the cloud jobs need the Claude key (with a spend limit set in the Console) and the LangSmith key in Secret Manager for `fh-reports`, not in GitHub's `prod` as the old setup runbook says (rule 3: every model call is traced).
 
 **Open items that still stand** (the long version, with context, is "Open items" and "Left from M2" in [archive/handoff-log.md](archive/handoff-log.md)):
@@ -81,6 +81,7 @@ Read the one you need, not all of them. Use `grep -n '^#' <file>` for a big file
 | If you are… | Read |
 |---|---|
 | About to change code, the cloud setup or the database, and need the map (modules, tables, what runs where, Adam's three leagues' rules) | [reference/as-built.md](reference/as-built.md) |
+| Working on lock-in calls, lineups or slots | [reference/lock-in-rules.md](reference/lock-in-rules.md) |
 | Touching `adapters/`, ingest or the raw snapshots (ESPN and Sleeper facts) | [reference/data-sources.md](reference/data-sources.md), and `docs/spikes/m1-data-sources.md` for the full write-up |
 | Running tests, needing a local database, recording fixtures, writing a migration, or on this Mac (Homebrew, uv, gcloud paths), or stuck on something odd | [reference/engineering-notes.md](reference/engineering-notes.md) |
 | Working on Phase 5, or checking what's done | [m3-plan.md](m3-plan.md) |

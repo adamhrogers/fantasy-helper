@@ -27,13 +27,18 @@ from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.facts import (
     FactAdds,
     FactDay,
+    FactHeadToHead,
+    FactHeadToHeadPlayer,
+    FactHeadToHeadRow,
     FactLeftOut,
     FactMatchup,
     FactMove,
     FactNoGames,
+    FactPlayedGame,
     FactPlayer,
     FactSheet,
     FactTotalCheck,
+    HeadToHeadStatus,
     LeftOut,
     SheetKind,
 )
@@ -54,6 +59,7 @@ from fantasy_helper.domain.totals import RunningTotals, TeamTotals
 from fantasy_helper.domain.users import User
 from fantasy_helper.engine.baselines import top_projected_free_agent
 from fantasy_helper.engine.distributions import normal_cdf
+from fantasy_helper.engine.head_to_head import RankedInput, pair_by_rank
 from fantasy_helper.engine.lock_in import week_value
 from fantasy_helper.engine.recap import DAY_TOLERANCE
 from fantasy_helper.engine.running_totals import running_totals
@@ -336,6 +342,87 @@ def matchup_forecast(ws: WeeklySheet) -> FactMatchup | None:
     return _matchup(ws, ws.opponent, mine, theirs)
 
 
+def head_to_head(ws: WeeklySheet) -> FactHeadToHead | None:
+    """Both teams' current starters paired by season-average rank, with each one's lock state
+    this week and the same estimate the forecast uses (lock-in stage 2, ADR 0037). Gives no
+    advice. None unless this is a lock-in points league with an opponent stored and starters on
+    both teams."""
+    if (
+        ws.rules.lineup_mode is not LineupMode.LOCK_IN
+        or not ws.rules.scoring.weights
+        or ws.opponent is None
+    ):
+        return None
+    mine = [p for p in ws.mine.active if p.slot not in BENCHED]
+    theirs = [p for p in ws.opponent.active if p.slot not in BENCHED]
+    if not mine or not theirs:
+        return None
+    mine_by_id = {p.player_id: p for p in mine}
+    theirs_by_id = {p.player_id: p for p in theirs}
+
+    def ranked(players: Sequence[WeekPlayer]) -> list[RankedInput]:
+        return [RankedInput(p.player_id, p.name, p.season_per_game) for p in players]
+
+    def side(
+        pick: RankedInput | None, by_id: dict[UUID, WeekPlayer], *, opponent: bool
+    ) -> FactHeadToHeadPlayer | None:
+        return None if pick is None else _h2h_player(by_id[pick.player_id], opponent=opponent)
+
+    pairs = pair_by_rank(ranked(mine), ranked(theirs))
+    return FactHeadToHead(
+        opponent=ws.opponent.name,
+        rows=tuple(
+            FactHeadToHeadRow(
+                rank=i,
+                mine=side(a, mine_by_id, opponent=False),
+                theirs=side(b, theirs_by_id, opponent=True),
+            )
+            for i, (a, b) in enumerate(pairs, start=1)
+        ),
+    )
+
+
+def _head_to_head_or_none(ws: WeeklySheet, league: League) -> FactHeadToHead | None:
+    """The head-to-head facts for the sheet; a failure drops only them, never the league's
+    overview."""
+    try:
+        return head_to_head(ws)
+    except Exception as exc:
+        kind = classify_exception(exc)
+        log.warning("head_to_head_failed", platform=league.platform.value, kind=kind.value)
+        return None
+
+
+def _h2h_player(p: WeekPlayer, *, opponent: bool) -> FactHeadToHeadPlayer:
+    expected, variance = lock_in_value(p, untold_spread=opponent)
+    if p.locked_points is not None:
+        status = HeadToHeadStatus.LOCKED
+    elif p.played_points:
+        status = HeadToHeadStatus.NOT_KNOWN if opponent else HeadToHeadStatus.NOT_LOCKED
+    else:
+        status = HeadToHeadStatus.NOT_PLAYED
+    days: list[date | None] = list(p.played_days) or [None] * len(p.played_points)
+    if len(days) != len(p.played_points):
+        days = [None] * len(p.played_points)  # not lined up (hand-built): no days rather than wrong
+    return FactHeadToHeadPlayer(
+        player_id=p.player_id,
+        name=p.name,
+        slot=p.slot,
+        season_average=None if p.season_per_game is None else round(p.season_per_game, 1),
+        status=status,
+        locked_points=p.locked_points,
+        locked_day=p.locked_day if p.locked_points is not None else None,
+        played=tuple(
+            FactPlayedGame(day=d, points=pts) for d, pts in zip(days, p.played_points, strict=True)
+        ),
+        games_left=len(p.week.games),
+        games_ruled_out=sum(1 for _, d in p.week.games if d.play_probability <= 0),
+        games_without_projection=len(p.no_projection_days),
+        expected=round(expected, 1),
+        sd=round(math.sqrt(variance), 1),
+    )
+
+
 def _matchup(
     ws: WeeklySheet, opponent: TeamWeek, mine: WeekProjection, theirs: WeekProjection
 ) -> FactMatchup:
@@ -432,6 +519,7 @@ def _league_week(
             for p in ws.mine.active if p.team_games_this_week == 0
         ),
         matchup=matchup,
+        head_to_head=_head_to_head_or_none(ws, league),
         running_totals=_running_totals(ws, mine, theirs) if points else None,
         banked_checks=_banked_checks(ws),
         adds=(

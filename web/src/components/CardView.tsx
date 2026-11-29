@@ -19,6 +19,7 @@ const KIND_LABELS: Record<Card['kind'], string> = {
   self_review: 'Self-review',
   report_card: 'Report card',
   opponent_locks: 'Opponent locks',
+  head_to_head: 'Head to head',
 };
 
 export function kindLabel(kind: string): string | null {
@@ -33,15 +34,26 @@ export function itemsOf(card: Card): string[] {
 }
 
 /** `children` is whatever the screen wants under the card (a button, say): the card itself stays
- *  a plain rendering of its content, and nothing here knows which cards have something under them. */
-export function CardView({ card, children }: { card: Card; children?: ReactNode }) {
+ *  a plain rendering of its content, and nothing here knows which cards have something under them.
+ *  With `childrenReplaceItems` the children are drawn where the bullets would be, and the bullets
+ *  are not: the screen has a richer drawing of the same lines, so they must not show twice. */
+export function CardView({
+  card,
+  children,
+  childrenReplaceItems = false,
+}: {
+  card: Card;
+  children?: ReactNode;
+  childrenReplaceItems?: boolean;
+}) {
   const label = kindLabel(card.kind);
-  const items = itemsOf(card);
+  const items = childrenReplaceItems ? [] : itemsOf(card);
   return (
     <article className="card" data-kind={card.kind}>
       {label && <p className="card-kind">{label}</p>}
       <h3 className="card-title">{card.title}</h3>
       {card.body && <p className="card-body">{card.body}</p>}
+      {childrenReplaceItems && children}
       {items.length > 0 && (
         <ul className="card-items">
           {items.map((item, index) => (
@@ -51,7 +63,7 @@ export function CardView({ card, children }: { card: Card; children?: ReactNode 
       )}
       {card.chart && <PointsChart chart={card.chart} />}
       {card.reason && <p className="card-reason">{card.reason}</p>}
-      {children}
+      {!childrenReplaceItems && children}
     </article>
   );
 }

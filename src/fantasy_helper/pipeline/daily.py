@@ -45,9 +45,10 @@ from fantasy_helper.pipeline.ingest import (
 from fantasy_helper.pipeline.lock_calls import dedupe_key, lock_or_pass_call
 from fantasy_helper.pipeline.reconcile import LeagueCheck, reconcile
 from fantasy_helper.pipeline.retry import classify_exception, outcome
-from fantasy_helper.pipeline.weekly import matchup_forecast
+from fantasy_helper.pipeline.weekly import head_to_head, matchup_forecast
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.daily import daily_report, lock_in_cards, lock_in_unavailable
+from fantasy_helper.reports.head_to_head import head_to_head_card
 from fantasy_helper.reports.recap import recap_cards
 from fantasy_helper.storage.raw_store import RawStore
 from fantasy_helper.storage.repositories import league_data, leagues, nba
@@ -262,22 +263,44 @@ def _lock_in_cards(
         logged, created = log_call(session, rec, dedupe_key(starter), now=now)
         calls.append((starter, logged))
         new += int(created)
-    forecast = _forecast(session, league, now, box_scores) if sheet.opponent is not None else None
-    return lock_in_cards(sheet, calls, forecast), len(calls), new
+    forecast, h2h = (
+        _weekly_views(session, league, now, box_scores)
+        if sheet.opponent is not None
+        else (None, None)
+    )
+    return lock_in_cards(sheet, calls, forecast, h2h), len(calls), new
 
 
-def _forecast(
+def _weekly_views(
     session: Session, league: League, now: datetime, box_scores: Sequence[PlayerGameStatRow]
-) -> FactMatchup | None:
-    """The weekly overview's matchup forecast, for the opponent card's chance to win (ADR 0037).
-    In its own savepoint: a failure drops only the chance, never the calls or the card."""
+) -> tuple[FactMatchup | None, Card | None]:
+    """The weekly overview's matchup forecast (the opponent card's chance to win, ADR 0037) and
+    the head-to-head card, from one `load_weekly`. The load runs in its own savepoint; the
+    forecast and the card then fail independently: a failure in either drops only that one, a
+    load failure drops both, and never the calls, the recap or the opponent card."""
+    platform = league.platform.value
     try:
         with session.begin_nested():
-            return matchup_forecast(load_weekly(session, league, now=now, box_scores=box_scores))
+            weekly = load_weekly(session, league, now=now, box_scores=box_scores)
     except Exception as exc:
-        kind = classify_exception(exc)
-        log.warning("matchup_forecast_failed", platform=league.platform.value, kind=kind.value)
-        return None
+        log.warning(
+            "matchup_forecast_failed", platform=platform, kind=classify_exception(exc).value
+        )
+        return None, None
+    forecast: FactMatchup | None = None
+    try:
+        forecast = matchup_forecast(weekly)
+    except Exception as exc:
+        log.warning(
+            "matchup_forecast_failed", platform=platform, kind=classify_exception(exc).value
+        )
+    card: Card | None = None
+    try:
+        facts = head_to_head(weekly)
+        card = head_to_head_card(facts, daily=True) if facts is not None else None
+    except Exception as exc:
+        log.warning("head_to_head_failed", platform=platform, kind=classify_exception(exc).value)
+    return forecast, card
 
 
 def check_summary(checks: list[LeagueCheck]) -> str:

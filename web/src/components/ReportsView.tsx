@@ -2,6 +2,7 @@ import type { GameDay, League, Me, ReportDocument, ReportsOut } from '../api/typ
 import { formatDay, formatTime, freshness, todayIn } from '../lib/freshness';
 import { CardView } from './CardView';
 import { LockControl, lockTargetOf, type LockActions } from './LockControl';
+import { HeadToHead, headToHeadRowsOf, opponentNameOf } from './HeadToHead';
 import { OpponentLocks } from './OpponentLocks';
 import { FreshnessBanner } from './FreshnessBanner';
 
@@ -38,6 +39,16 @@ function LeagueSection({ league, report, forDate, timeZone, lockActions }: Secti
       ) : (
         report.cards.map((card) => {
           const target = lockActions && report ? lockTargetOf(card, report.league_id) : null;
+          // Not gated on lockActions: the head-to-head view is read-only, so it also shows on older
+          // reports and in the weekly overview. Unreadable rows leave the card's bullets showing.
+          const rows = headToHeadRowsOf(card);
+          if (rows) {
+            return (
+              <CardView key={card.id} card={card} childrenReplaceItems>
+                <HeadToHead rows={rows} opponent={opponentNameOf(card)} />
+              </CardView>
+            );
+          }
           return (
             <CardView key={card.id} card={card}>
               {target && lockActions && <LockControl target={target} actions={lockActions} />}

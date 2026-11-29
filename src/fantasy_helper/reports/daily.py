@@ -27,8 +27,10 @@ def lock_in_cards(
     sheet: LockInSheet,
     calls: Sequence[tuple[StarterWeek, Recommendation]],
     forecast: FactMatchup | None = None,
+    head_to_head: Card | None = None,
 ) -> list[Card]:
     """One lock-or-pass card per call, then the recap (a card saying so if there is nothing), then
+    the head-to-head card (built by the caller, which keeps its failure away from the rest), then
     the opponent's locks with `forecast`'s chance to win."""
     cards = [_lock_card(starter, rec) for starter, rec in calls]
     decided = {starter.player_id for starter, _ in calls}
@@ -44,6 +46,8 @@ def lock_in_cards(
                 body="None of your starters has an unlocked game with games still to come.",
             )
         )
+    if head_to_head is not None:
+        cards.append(head_to_head)
     opponent = opponent_locks_card(sheet, forecast)
     if opponent is not None:
         cards.append(opponent)
@@ -166,13 +170,14 @@ def lock_in_report(
     user_id: UUID,
     generated_at: datetime,
     forecast: FactMatchup | None = None,
+    head_to_head: Card | None = None,
 ) -> ReportDocument:
     return daily_report(
         league_id=sheet.league.id,
         user_id=user_id,
         for_date=sheet.for_date,
         generated_at=generated_at,
-        cards=lock_in_cards(sheet, calls, forecast),
+        cards=lock_in_cards(sheet, calls, forecast, head_to_head),
     )
 
 
