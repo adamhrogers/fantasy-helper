@@ -104,4 +104,14 @@ describe('CardView', () => {
     expect(screen.getByRole('heading', { name: 'Add a player, drop another' })).toBeInTheDocument();
     expect(container.querySelector('figure.chart')).toBeNull();
   });
+
+  it('draws its children instead of the bullets when told they replace them', () => {
+    const c = card({ items: ['one bullet'] });
+    const { rerender } = render(<CardView card={c}><p>extra</p></CardView>);
+    expect(screen.getByText('one bullet')).toBeInTheDocument();
+    expect(screen.getByText('extra')).toBeInTheDocument();
+    rerender(<CardView card={c} childrenReplaceItems><p>extra</p></CardView>);
+    expect(screen.queryByText('one bullet')).toBeNull();
+    expect(screen.getByText('extra')).toBeInTheDocument();
+  });
 });

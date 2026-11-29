@@ -592,3 +592,52 @@ input {
   color: var(--accent);
   box-shadow: inset 0 3px 0 var(--accent);
 }
+
+/* Head to head: both teams' starters side by side. Fixed columns, so a long name wraps inside its
+   half instead of pushing the table past a 375px screen. */
+.h2h {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+.h2h th,
+.h2h td {
+  padding: 0.5rem 0.4rem;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.h2h thead th {
+  border-top: 0;
+  font-weight: 600;
+}
+
+.h2h .h2h-rank {
+  width: 1.6rem;
+  padding-left: 0;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+/* :where() keeps this at the specificity of a bare `p`, so `.h2h-status` below can set its own
+   top margin. */
+:where(.h2h) p {
+  margin: 0;
+}
+
+.h2h-name {
+  font-weight: 600;
+}
+
+.h2h-detail,
+.h2h-none {
+  color: var(--muted);
+}
+
+.h2h-status {
+  margin-top: 0.15rem;
+}

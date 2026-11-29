@@ -18,7 +18,7 @@ from fantasy_helper.domain.records import PlayerKey
 from fantasy_helper.domain.reports import CardKind
 from fantasy_helper.domain.users import User
 from fantasy_helper.facts.lock_in import load_lock_in
-from fantasy_helper.facts.weekly import load_weekly
+from fantasy_helper.facts.weekly import WeekPlayer, load_weekly
 from fantasy_helper.pipeline.daily import run_daily
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.storage.repositories import game_locks, league_data, leagues, players
@@ -388,3 +388,42 @@ def test_a_tap_on_the_opponents_card_tells_the_app_which_game_counts(
 
     game_locks.unlock(session, owner.id, league.id, player_id, game_id)
     assert opponent_card()["untold"] == untold  # untapped, he's unknown again
+
+
+def test_the_week_loader_dates_each_played_game_and_the_locked_one(session: Session) -> None:
+    """Stage 2 of lock-in v2: `played_days` lines up with `played_points`, and `locked_day` is
+    the day of the game `first_locked_game` picked (the first tap that qualifies), not the day of
+    the earliest tap or of a game he wasn't in. No lock, no day."""
+    world = build_world(session, lock_in=True)
+    a, d = world.players["A"], world.players["D"]
+    user_id = world.league.user_id
+
+    def players() -> dict[UUID, WeekPlayer]:
+        return {
+            p.player_id: p
+            for p in (
+                *load_weekly(session, world.league, now=RECAP_NOW).mine.active,
+                *load_weekly(session, world.league, now=RECAP_NOW).opponent.active,  # type: ignore[union-attr]
+            )
+        }
+
+    before = players()[a]
+    assert before.locked_points is None
+    assert before.locked_day is None
+    assert len(before.played_days) == len(before.played_points) == 3
+    assert before.played_days == (MON, TUE, MON + timedelta(days=2))
+
+    stranger_game = NbaGameRow(
+        id=uuid4(), season=2027, espn_game_id=uuid4().hex, scoring_period=1,
+        tip_utc=datetime(2026, 11, 3, 0, 30, tzinfo=UTC), home_team="LAL", away_team="DEN",
+    )  # fmt: skip
+    session.add(stranger_game)
+    session.flush()
+    base = RECAP_NOW - timedelta(days=2)
+    for step, game in enumerate((stranger_game.id, world.game_ids[TUE], world.game_ids[MON])):
+        game_locks.lock(session, user_id, world.league, a, game, at=base + timedelta(hours=step))
+    got = players()
+    assert got[a].locked_day == TUE
+    assert got[a].locked_points == pytest.approx(38.0)
+    assert got[d].locked_day is None
+    assert len(got[d].played_days) == len(got[d].played_points)

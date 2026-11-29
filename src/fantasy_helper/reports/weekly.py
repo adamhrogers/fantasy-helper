@@ -12,6 +12,7 @@ from fantasy_helper.domain.facts import FactAdds, FactSheet, LeftOut
 from fantasy_helper.domain.recommendations import CallType, Recommendation
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind, bullets
 from fantasy_helper.engine.recap import DAY_TOLERANCE
+from fantasy_helper.reports.head_to_head import head_to_head_card
 
 BELOW_REPLACEMENT_SHOWN = 3
 
@@ -30,6 +31,8 @@ def weekly_report(
     mismatch = _mismatch(sheet)
     if mismatch is not None:
         cards.append(mismatch)
+    if sheet.head_to_head is not None:
+        cards.append(head_to_head_card(sheet.head_to_head, daily=False))
     cards.append(_games(sheet, lock_in))
     lineup = _lineup(sheet)
     if lineup is not None:

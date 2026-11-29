@@ -66,6 +66,10 @@ class WeekPlayer:
     # Lock-in leagues: his scores in the games he has played this week before today, in order.
     # With no game left and nothing to lock, the game that counts is one of these (ADR 0037).
     played_points: tuple[float, ...] = ()
+    # The days of those games: same order and length as `played_points`. Empty when not known.
+    played_days: tuple[date, ...] = ()
+    # The day of the locked game (None: no lock, or not known).
+    locked_day: date | None = None
     # Days his team plays that no provider projects him for: those games can't count, and the
     # report says so. None: not known (a hand-built player).
     no_projection_days: tuple[date, ...] = ()
@@ -177,10 +181,12 @@ def load_weekly(
         session, league, lock_in, week_start, today, day_of_game, by_game
     )
     played_this_week: dict[UUID, list[float]] = defaultdict(list)
+    played_days_this_week: dict[UUID, list[date]] = defaultdict(list)
     if lock_in:
         this_week = [kv for kv in by_day.items() if week_start <= kv[0][1] < today]
-        for (pid, _), pts in sorted(this_week, key=lambda kv: kv[0][1]):
+        for (pid, day), pts in sorted(this_week, key=lambda kv: kv[0][1]):
             played_this_week[pid].append(pts)
+            played_days_this_week[pid].append(day)
 
     def week_player(pid: UUID, slot: str) -> WeekPlayer | None:
         if pid not in profiles:
@@ -213,8 +219,10 @@ def load_weekly(
         )
         return WeekPlayer(
             pid, name, team, pos, slot, PlayerWeek(pid, pos, tuple(games)), season, lockable,
-            locked_points=locked_points.get(pid),
+            locked_points=locked_points[pid][0] if pid in locked_points else None,
+            locked_day=locked_points[pid][1] if pid in locked_points else None,
             played_points=tuple(played_this_week.get(pid, ())),
+            played_days=tuple(played_days_this_week.get(pid, ())),
             no_projection_days=tuple(no_projection),
             team_games_this_week=len(team_week.get(team or "", [])),
         )  # fmt: skip
@@ -278,18 +286,18 @@ def _locked_points(
     today: date,
     day_of_game: dict[UUID, date],
     by_game: dict[tuple[UUID, UUID], float],
-) -> dict[UUID, float]:
-    """Each player's locked game's score this week, from what the user told the app (ADR 0034),
-    counted from our box scores in this league's scoring: the first game tapped among his games
-    this week that finished before today, that he played, with the box score in. The daily
-    report applies the same rule (`first_locked_game`)."""
+) -> dict[UUID, tuple[float, date | None]]:
+    """Each player's locked game's score and day this week, from what the user told the app
+    (ADR 0034), counted from our box scores in this league's scoring: the first game tapped
+    among his games this week that finished before today, that he played, with the box score in.
+    The daily report applies the same rule (`first_locked_game`)."""
     if not lock_in:
         return {}
     taps: dict[UUID, list[UUID]] = defaultdict(list)
     since = datetime.combine(week_start, time(0), NBA_TIMEZONE)
     for lock in game_locks.for_league_since(session, league.id, since):
         taps[lock.player_id].append(lock.game_id)
-    out: dict[UUID, float] = {}
+    out: dict[UUID, tuple[float, date | None]] = {}
     for pid, tapped in taps.items():
         qualifying = {
             game_id
@@ -298,7 +306,7 @@ def _locked_points(
         }
         chosen = first_locked_game(tapped, qualifying)
         if chosen is not None:
-            out[pid] = by_game[(pid, chosen)]
+            out[pid] = (by_game[(pid, chosen)], day_of_game.get(chosen))
     return out
 
 
