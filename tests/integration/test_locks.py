@@ -12,14 +12,16 @@ from sqlalchemy.orm import Session
 from fantasy_helper.adapters import _http
 from fantasy_helper.adapters.sleeper import mapper as sleeper
 from fantasy_helper.domain.league import League, Platform
+from fantasy_helper.domain.player import IdSource
 from fantasy_helper.domain.recommendations import lock_or_pass_key
+from fantasy_helper.domain.records import PlayerKey
 from fantasy_helper.domain.reports import CardKind
 from fantasy_helper.domain.users import User
 from fantasy_helper.facts.lock_in import load_lock_in
 from fantasy_helper.facts.weekly import load_weekly
 from fantasy_helper.pipeline.daily import run_daily
 from fantasy_helper.registry.calls import log_call
-from fantasy_helper.storage.repositories import game_locks, league_data, leagues
+from fantasy_helper.storage.repositories import game_locks, league_data, leagues, players
 from fantasy_helper.storage.tables import (
     GameLockRow,
     NbaGameRow,
@@ -243,6 +245,40 @@ def test_a_repeated_tap_keeps_the_first_time_and_the_call_it_answered(session: S
     game_locks.unlock(session, owner.id, league.id, player, game)
     fresh = game_locks.lock(session, owner.id, league, player, game, at=NOW + timedelta(hours=9))
     assert fresh.locked_at == NOW + timedelta(hours=9)
+
+
+def test_merging_a_duplicate_player_moves_his_locks_to_the_real_one(session: Session) -> None:
+    owner = setup_owner(session)
+    league = sleeper_league(session, owner)
+    real, only_his = player_and_game(session)
+    provisional, his_first = player_and_game(session)
+    _, real_first = player_and_game(session)
+    later = NOW + timedelta(hours=1)
+    game_locks.lock(session, owner.id, league, provisional, only_his, at=NOW)
+    game_locks.lock(session, owner.id, league, provisional, his_first, at=NOW)
+    game_locks.lock(session, owner.id, league, real, his_first, at=later)
+    game_locks.lock(session, owner.id, league, real, real_first, at=NOW)
+    game_locks.lock(session, owner.id, league, provisional, real_first, at=later)
+    _, tied = player_and_game(session)
+    game_locks.lock(session, owner.id, league, provisional, tied, at=NOW)
+    game_locks.lock(session, owner.id, league, real, tied, at=NOW)
+    reals_tie = session.scalar(
+        select(GameLockRow.id).where(GameLockRow.player_id == real, GameLockRow.game_id == tied)
+    )
+
+    key = PlayerKey(source=IdSource.SLEEPER, external_id="1")
+    players.merge(session, provisional, real, key=key, method="override")  # no FK error
+
+    rows = session.execute(
+        select(GameLockRow.player_id, GameLockRow.game_id, GameLockRow.locked_at)
+    ).all()
+    # Every tap now belongs to the real player, and a game both were locked on keeps the first tap.
+    assert sorted(map(tuple, rows)) == sorted(
+        (real, game, NOW) for game in (only_his, his_first, real_first, tied)
+    )
+    # Two taps at the same moment keep the real player's.
+    assert session.scalar(select(GameLockRow.id).where(GameLockRow.game_id == tied)) == reals_tie
+    assert session.scalars(select(PlayerRow.id).where(PlayerRow.id == provisional)).all() == []
 
 
 def test_a_tap_for_an_earlier_weeks_game_made_this_week_changes_nothing(

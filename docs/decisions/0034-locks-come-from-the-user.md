@@ -25,5 +25,5 @@ Locks can't be read from the platform: Sleeper's weekly numbers fit no rule agai
 ## Consequences
 - **A player locked in Sleeper but never tapped still gets a card.** A missed decision costs points; a card for a locked player costs a glance. The recap card says how the app learns locks.
 - **Reports saved before this change have no ids on their cards,** so their lock cards have no button; the next morning's do.
-- **The table is user-made data and must be backed up:** the backups PR will add it to the backups under ADR 0031. `scripts/readonly-setup.sh` must be re-run for the read-only login to see it ([runbooks/read-only-access.md](../runbooks/read-only-access.md)).
+- **The table is user-made data, so it is backed up:** the nightly backup copies it (ADR 0031). `scripts/readonly-setup.sh` must be re-run for the read-only login to see it ([runbooks/read-only-access.md](../runbooks/read-only-access.md)).
 - **Not built:** the opponent's locks, the head-to-head ranking and calls that weigh what the opponent has locked (roadmap, "Direction: lock-in v2").
