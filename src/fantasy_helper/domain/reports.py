@@ -33,6 +33,7 @@ class CardKind(StrEnum):
     MATCHUP = "matchup"
     SELF_REVIEW = "self_review"
     REPORT_CARD = "report_card"
+    OPPONENT_LOCKS = "opponent_locks"  # which opponent starters locked (ADR 0037)
 
 
 MAX_ITEMS = 30

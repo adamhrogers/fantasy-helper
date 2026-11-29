@@ -6,8 +6,9 @@ Monday morning that's the whole week; run mid-week, it's what's left.
 
 Mid-week, points already banked come from our box scores (one truth, ADR 0022) times who was in
 a starting slot each finished day (ESPN's lineup for that day, stored by ingest). ESPN's own
-daily totals are read only to check that figure. Lock-in leagues have no banked figure: it
-depends on locks the app can't see.
+daily totals are read only to check that figure. Lock-in leagues have no banked figure: each
+starter counts one game, so the projection covers his whole week (a locked game, the games he has
+played, the games to come). Locks come from the user's taps, the opponent's included (ADR 0037).
 
 Per game, the projection is the provider's projection for that game when there is one (Sleeper's
 per-game rows, RotoWire's numbers), then a per-game season average (Sleeper, then ESPN); each is
@@ -62,6 +63,9 @@ class WeekPlayer:
     # Lock-in leagues: the score of the game the user says they locked this week (ADR 0034). His
     # week is settled: it counts at this score, whatever he does after.
     locked_points: float | None = None
+    # Lock-in leagues: his scores in the games he has played this week before today, in order.
+    # With no game left and nothing to lock, the game that counts is one of these (ADR 0037).
+    played_points: tuple[float, ...] = ()
     # Days his team plays that no provider projects him for: those games can't count, and the
     # report says so. None: not known (a hand-built player).
     no_projection_days: tuple[date, ...] = ()
@@ -172,6 +176,11 @@ def load_weekly(
     locked_points = _locked_points(
         session, league, lock_in, week_start, today, day_of_game, by_game
     )
+    played_this_week: dict[UUID, list[float]] = defaultdict(list)
+    if lock_in:
+        this_week = [kv for kv in by_day.items() if week_start <= kv[0][1] < today]
+        for (pid, _), pts in sorted(this_week, key=lambda kv: kv[0][1]):
+            played_this_week[pid].append(pts)
 
     def week_player(pid: UUID, slot: str) -> WeekPlayer | None:
         if pid not in profiles:
@@ -205,6 +214,7 @@ def load_weekly(
         return WeekPlayer(
             pid, name, team, pos, slot, PlayerWeek(pid, pos, tuple(games)), season, lockable,
             locked_points=locked_points.get(pid),
+            played_points=tuple(played_this_week.get(pid, ())),
             no_projection_days=tuple(no_projection),
             team_games_this_week=len(team_week.get(team or "", [])),
         )  # fmt: skip

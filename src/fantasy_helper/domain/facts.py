@@ -89,9 +89,14 @@ class FactMatchup(DomainModel):
     # box scores and each finished day's lineup. None for a whole-week projection.
     my_banked: float | None = None
     their_banked: float | None = None
-    # None when the score so far is unknown (a lock-in league mid-week, or a missing lineup):
-    # a win probability from the rest of the week alone would mislead.
+    # None when the score so far is unknown (a missing lineup): a win probability from the rest
+    # of the week alone would mislead. A lock-in league's projection is the whole week, so it
+    # always has one.
     win_probability: float | None = Field(default=None, ge=0, le=1)
+    # Lock-in leagues (ADR 0037): of the opponent's stored starters, how many have played this
+    # week with no lock tapped (counted at his last game, with his played games' spread).
+    their_untold: int | None = Field(default=None, ge=0)
+    their_starters: int | None = Field(default=None, ge=0)
 
 
 class FactTotalCheck(DomainModel):

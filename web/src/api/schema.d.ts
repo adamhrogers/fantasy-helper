@@ -155,7 +155,7 @@ export interface components {
          * CardKind
          * @enum {string}
          */
-        CardKind: "move" | "lock_or_pass" | "signal" | "recap" | "league_moves" | "news" | "matchup" | "self_review" | "report_card";
+        CardKind: "move" | "lock_or_pass" | "signal" | "recap" | "league_moves" | "news" | "matchup" | "self_review" | "report_card" | "opponent_locks";
         /**
          * GameDay
          * @description The NBA schedule for one date, the same for every league: how many games, and when the

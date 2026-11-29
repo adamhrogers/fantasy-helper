@@ -74,7 +74,10 @@ def test_mid_week_says_so_instead_of_guessing() -> None:
     locked = weekly_report(
         sheet(date(2026, 11, 5), None), [], user_id=uuid4(), generated_at=NOW, lock_in=True
     )
-    assert "locks aren't visible" in locked.cards[0].body
+    # Taps make the opponent's locks known (ADR 0037): a lock-in league isn't told locks are
+    # invisible; it still says there's no win probability when the sheet has none.
+    assert "no win probability" in locked.cards[0].body
+    assert "locks aren't visible" not in locked.cards[0].body
 
 
 def test_projections_blend_with_what_he_actually_does() -> None:

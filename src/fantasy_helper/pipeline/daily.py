@@ -22,6 +22,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.facts import FactMatchup
 from fantasy_helper.domain.league import League, LineupMode
 from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.recommendations import Recommendation
@@ -32,6 +33,7 @@ from fantasy_helper.engine.lock_in import decide
 from fantasy_helper.engine.reconcile import Agreement
 from fantasy_helper.facts.daily import load_daily
 from fantasy_helper.facts.lock_in import MissingFactsError, StarterWeek, load_lock_in
+from fantasy_helper.facts.weekly import load_weekly
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.ingest import (
@@ -43,6 +45,7 @@ from fantasy_helper.pipeline.ingest import (
 from fantasy_helper.pipeline.lock_calls import dedupe_key, lock_or_pass_call
 from fantasy_helper.pipeline.reconcile import LeagueCheck, reconcile
 from fantasy_helper.pipeline.retry import classify_exception, outcome
+from fantasy_helper.pipeline.weekly import matchup_forecast
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.daily import daily_report, lock_in_cards, lock_in_unavailable
 from fantasy_helper.reports.recap import recap_cards
@@ -259,7 +262,22 @@ def _lock_in_cards(
         logged, created = log_call(session, rec, dedupe_key(starter), now=now)
         calls.append((starter, logged))
         new += int(created)
-    return lock_in_cards(sheet, calls), len(calls), new
+    forecast = _forecast(session, league, now, box_scores) if sheet.opponent is not None else None
+    return lock_in_cards(sheet, calls, forecast), len(calls), new
+
+
+def _forecast(
+    session: Session, league: League, now: datetime, box_scores: Sequence[PlayerGameStatRow]
+) -> FactMatchup | None:
+    """The weekly overview's matchup forecast, for the opponent card's chance to win (ADR 0037).
+    In its own savepoint: a failure drops only the chance, never the calls or the card."""
+    try:
+        with session.begin_nested():
+            return matchup_forecast(load_weekly(session, league, now=now, box_scores=box_scores))
+    except Exception as exc:
+        kind = classify_exception(exc)
+        log.warning("matchup_forecast_failed", platform=league.platform.value, kind=kind.value)
+        return None
 
 
 def check_summary(checks: list[LeagueCheck]) -> str:

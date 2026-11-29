@@ -68,16 +68,29 @@ def _matchup(sheet: FactSheet, rec: Recommendation | None, lock_in: bool) -> Car
     else:
         body = f"Projected for {_span(sheet)}."
         items = [f"Projected: {mine}, {theirs}"]
+    if lock_in and m.their_untold and m.their_starters:
+        items.append(
+            f"{m.their_untold} of {m.opponent}'s {m.their_starters} starters untold: each counts "
+            "at the engine's estimate with its spread, or once he's done for the week at his last "
+            "game with the spread of his games"
+        )
     if m.win_probability is None:
-        why = "locks aren't visible" if lock_in else "the finished days' lineups can't be counted"
-        body += f" The score so far isn't known here ({why}), so no win probability."
+        # A lock-in matchup always has a chance (its projection covers the whole week, ADR 0037),
+        # so only a daily league lands here.
+        body += (
+            " The score so far isn't known here (the finished days' lineups can't be counted), "
+            "so no win probability."
+        )
         title = f"Week {sheet.week} vs {m.opponent}: rest of the week"
     else:
         title = f"Week {sheet.week} vs {m.opponent}: {m.win_probability:.0%} to win"
+        if lock_in and m.their_untold:
+            title += f" ({m.their_untold} of {m.their_starters} starters untold)"
     if lock_in:
         body += (
             " Each starter counts the game you'd lock, playing the week out optimally; a player "
-            "you've locked counts at the score you locked."
+            "locked counts at the score he locked. Your opponent's locks are the ones you've "
+            "tapped on the daily report."
         )
     return Card(
         id="weekly-matchup",

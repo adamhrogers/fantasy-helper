@@ -253,6 +253,25 @@ input {
   font-size: 0.9rem;
 }
 
+.opponent-locks {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.opponent-row {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.opponent-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
 .card-reason {
   padding-left: 0.6rem;
   border-left: 3px solid var(--line);

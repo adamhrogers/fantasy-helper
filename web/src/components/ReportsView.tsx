@@ -2,6 +2,7 @@ import type { GameDay, League, Me, ReportDocument, ReportsOut } from '../api/typ
 import { formatDay, formatTime, freshness, todayIn } from '../lib/freshness';
 import { CardView } from './CardView';
 import { LockControl, lockTargetOf, type LockActions } from './LockControl';
+import { OpponentLocks } from './OpponentLocks';
 import { FreshnessBanner } from './FreshnessBanner';
 
 const PLATFORMS: Record<string, string> = { espn: 'ESPN', sleeper: 'Sleeper' };
@@ -40,6 +41,9 @@ function LeagueSection({ league, report, forDate, timeZone, lockActions }: Secti
           return (
             <CardView key={card.id} card={card}>
               {target && lockActions && <LockControl target={target} actions={lockActions} />}
+              {lockActions && card.kind === 'opponent_locks' && (
+                <OpponentLocks card={card} leagueId={report.league_id} actions={lockActions} />
+              )}
             </CardView>
           );
         })

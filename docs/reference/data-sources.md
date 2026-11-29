@@ -23,4 +23,4 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
 - Projections are **RotoWire's**:
   - `projections/nba/2026` holds season **per-game averages** (`gp: 1`)
   - `projections/nba/2026/{week}` holds **one row per game** with a date; an **empty `stats` row means not expected to play** (kept as 0 games)
-- League: `/league/{id}`, `/users` (display and team names: redact), `/rosters` (`starters` align with non-BN `roster_positions`; `reserve` = IR; `taxi` excluded), `/matchups/{week}` (only weekly points per player; **no lock-in data**, so M5 needs the "I locked / I passed" button), `/transactions/{week}`.
+- League: `/league/{id}`, `/users` (display and team names: redact), `/rosters` (`starters` align with non-BN `roster_positions`; `reserve` = IR; `taxi` excluded), `/matchups/{week}` (only weekly points per player; **no lock-in data**, so locks come from the app's "I locked" tap, for the user's players and the opponent's: ADR 0034, 0037), `/transactions/{week}`.

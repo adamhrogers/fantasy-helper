@@ -18,6 +18,7 @@ const KIND_LABELS: Record<Card['kind'], string> = {
   matchup: 'Matchup',
   self_review: 'Self-review',
   report_card: 'Report card',
+  opponent_locks: 'Opponent locks',
 };
 
 export function kindLabel(kind: string): string | null {

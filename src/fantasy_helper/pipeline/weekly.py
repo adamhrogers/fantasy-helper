@@ -13,6 +13,7 @@ The moves and the matchup forecast are calls: logged in the registry before tip-
 """
 
 import math
+import statistics
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -174,23 +175,20 @@ def _weeks(players: Sequence[WeekPlayer], points: bool) -> list[PlayerWeek]:
     return [p.week if points else distribution_for_count(p.week) for p in players]
 
 
-def _project(sheet: WeeklySheet, team: TeamWeek, points: bool) -> WeekProjection:
+def _project(
+    sheet: WeeklySheet, team: TeamWeek, points: bool, *, opponent: bool = False
+) -> WeekProjection:
     slots = sheet.rules.roster_slots
     if sheet.rules.lineup_mode is not LineupMode.LOCK_IN:
         return project_week(_weeks(team.active, points), slots)
     # Lock-in: each starter counts one game, the one optimal locking would keep, or the one the
-    # user says they locked (ADR 0034): that score is known, so it carries no spread.
-    values = {
-        p.player_id: (p.locked_points, 0.0)
-        if p.locked_points is not None
-        else week_value(
-            [d for _, d in p.week.games], latest=p.lockable_points, seed=p.player_id.int % 2**31
-        )
-        for p in team.active
-    }
+    # user says was locked (ADR 0034, 0037): that score is known, so it carries no spread. A game
+    # already played counts only for a player in the lineup: played on the bench, it never could.
+    values = {p.player_id: lock_in_value(p, untold_spread=opponent) for p in team.active}
     chosen = fill_day(
         [(p.player_id, p.positions, values[p.player_id][0]) for p in team.active
-         if p.week.games or p.lockable_points is not None or p.locked_points is not None],
+         if p.week.games or p.locked_points is not None
+         or (p.slot not in BENCHED and (p.lockable_points is not None or p.played_points))],
         expand_slots(slots),
         first={p.player_id for p in team.active if p.locked_points is not None},
     )  # fmt: skip
@@ -209,13 +207,34 @@ def _project(sheet: WeeklySheet, team: TeamWeek, points: bool) -> WeekProjection
     )
 
 
+def lock_in_value(p: WeekPlayer, *, untold_spread: bool = False) -> tuple[float, float]:
+    """One lock-in starter's week as (expected score, variance) of the game that counts.
+
+    A tapped lock is that game's score. With games left or a game he can still lock, it's the
+    engine's optimal-locking value. Done for the week with nothing tapped, his last game counts
+    (the platform's default), unless he locked an earlier one without anyone saying so: for my
+    team, untapped means not locked; for the opponent (`untold_spread`) it means not known, so
+    the spread of the games he has played is kept (ADR 0037)."""
+    if p.locked_points is not None:
+        return p.locked_points, 0.0
+    if untold_spread and not p.week.games and p.played_points:
+        # Done for the week: his last game is still "lockable" (no later game closes it), but
+        # an earlier lock nobody told us about is as likely, so the spread stays.
+        return p.played_points[-1], statistics.pvariance(p.played_points)
+    if p.week.games or p.lockable_points is not None:
+        return week_value(
+            [d for _, d in p.week.games], latest=p.lockable_points, seed=p.player_id.int % 2**31
+        )
+    return (p.played_points[-1], 0.0) if p.played_points else (0.0, 0.0)
+
+
 def _running_totals(
     ws: WeeklySheet, mine: WeekProjection, theirs: WeekProjection | None
 ) -> RunningTotals | None:
     """Both teams' running points over the week for the chart: banked so far (solid), then the
     projection for the days left (dotted). Only where the totals are real: a points league with
-    daily lineups, an opponent, and a stored lineup for every finished day. A lock-in league's
-    points depend on locks the app can't see, so it has none (ADR 0033)."""
+    daily lineups, an opponent, and a stored lineup for every finished day. A lock-in league
+    counts one locked game per starter, not daily points, so it has none (ADR 0033, 0037)."""
     if ws.rules.lineup_mode is not LineupMode.DAILY or ws.opponent is None or theirs is None:
         return None
     whole_week = ws.from_day == ws.week_start  # nothing banked yet
@@ -306,6 +325,57 @@ def _days(
     )  # fmt: skip
 
 
+def matchup_forecast(ws: WeeklySheet) -> FactMatchup | None:
+    """Both teams' projected week and my chance to win, as the weekly overview works it out.
+    The daily run uses it for a lock-in league's opponent card (ADR 0037). None for a categories
+    league or a week with no opponent stored."""
+    if not ws.rules.scoring.weights or ws.opponent is None:
+        return None
+    mine = _project(ws, ws.mine, True)
+    theirs = _project(ws, ws.opponent, True, opponent=True)
+    return _matchup(ws, ws.opponent, mine, theirs)
+
+
+def _matchup(
+    ws: WeeklySheet, opponent: TeamWeek, mine: WeekProjection, theirs: WeekProjection
+) -> FactMatchup:
+    lock_in = ws.rules.lineup_mode is LineupMode.LOCK_IN
+    whole_week = ws.from_day == ws.week_start
+    # A lock-in projection already covers the whole week (each starter's one game), so there is
+    # nothing banked to add.
+    banked = (0.0, 0.0) if whole_week or lock_in else (ws.my_banked, ws.their_banked)
+    my_banked, their_banked = banked
+    known = my_banked is not None and their_banked is not None
+    # Final totals: points banked (our box scores x each day's lineup) plus the rest of the week.
+    # The spread is the rest of the week's alone: banked points are settled.
+    my_total = (my_banked or 0.0) + mine.points
+    their_total = (their_banked or 0.0) + theirs.points
+    untold = starters = None
+    if lock_in:
+        # Counted over his stored lineup: the starters the opponent card asks about.
+        lineup = [p for p in opponent.active if p.slot not in BENCHED]
+        starters = len(lineup)
+        untold = sum(1 for p in lineup if p.played_points and p.locked_points is None)
+    return FactMatchup(
+        opponent=opponent.name,
+        my_points=round(my_total, 1),
+        my_sd=round(math.sqrt(mine.variance), 1),
+        their_points=round(their_total, 1),
+        their_sd=round(math.sqrt(theirs.variance), 1),
+        my_banked=None if whole_week or lock_in or my_banked is None else round(my_banked, 1),
+        their_banked=(
+            None if whole_week or lock_in or their_banked is None else round(their_banked, 1)
+        ),
+        win_probability=round(
+            win_probability(my_total, mine.variance, their_total, theirs.variance), 3
+        )
+        if known
+        else None,
+        their_untold=untold,
+        their_starters=starters,
+    )
+
+
 def _league_week(
     session: Session,
     league: League,
@@ -318,7 +388,7 @@ def _league_week(
     lock_in = ws.rules.lineup_mode is LineupMode.LOCK_IN
     slots = ws.rules.roster_slots
     mine = _project(ws, ws.mine, points)
-    theirs = _project(ws, ws.opponent, points) if ws.opponent else None
+    theirs = _project(ws, ws.opponent, points, opponent=True) if ws.opponent else None
 
     levels = replacement_levels([(fa.positions, fa.per_game) for fa in ws.free_agents], slots)
 
@@ -345,30 +415,11 @@ def _league_week(
             keep=keep,
         )
 
-    matchup = None
-    if points and theirs is not None and ws.opponent is not None:
-        whole_week = ws.from_day == ws.week_start
-        banked = (0.0, 0.0) if whole_week else (ws.my_banked, ws.their_banked)
-        my_banked, their_banked = banked
-        known = my_banked is not None and their_banked is not None
-        # Final totals: points banked (our box scores x each day's lineup) plus the rest of
-        # the week. The spread is the rest of the week's alone: banked points are settled.
-        my_total = (my_banked or 0.0) + mine.points
-        their_total = (their_banked or 0.0) + theirs.points
-        matchup = FactMatchup(
-            opponent=ws.opponent.name,
-            my_points=round(my_total, 1),
-            my_sd=round(math.sqrt(mine.variance), 1),
-            their_points=round(their_total, 1),
-            their_sd=round(math.sqrt(theirs.variance), 1),
-            my_banked=None if whole_week or my_banked is None else round(my_banked, 1),
-            their_banked=None if whole_week or their_banked is None else round(their_banked, 1),
-            win_probability=round(
-                win_probability(my_total, mine.variance, their_total, theirs.variance), 3
-            )
-            if known
-            else None,
-        )
+    matchup = (
+        _matchup(ws, ws.opponent, mine, theirs)
+        if points and theirs is not None and ws.opponent is not None
+        else None
+    )
     names = {p.player_id: p.name for p in (*ws.mine.players, *ws.free_agents)}
     fact_sheet = FactSheet(
         league_id=league.id, kind=SheetKind.WEEKLY, week=ws.week, from_day=ws.from_day,

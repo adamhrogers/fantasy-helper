@@ -295,9 +295,11 @@ def _categories_matchup(sheet: DailySheet, m: MatchupDay, platform: str) -> _Mat
 def _lock_in_matchup(m: MatchupDay, platform: str) -> _Matchup:
     me, them = m.me, m.them
     reason = (
-        "In a lock-in league each starter counts one locked game a week, and the app can't see "
-        "locks, so it doesn't add games up into a score. The game scores are last night's games "
-        "for the starters in each team's lineup that day, before locks: not a comparable total. "
+        "In a lock-in league each starter counts one game a week: the one he locked, else his "
+        f"last. {platform} doesn't show locks, so mid-week the app doesn't add games up into a "
+        "score. The game scores are last night's games for the starters in each team's lineup "
+        "that day, before locks: not a comparable total. On the week's last night the app counts "
+        "the week from the locks tapped in the app, as a check on the final. "
         f"{platform}'s score is its own number."
     )
     items = []
@@ -335,20 +337,37 @@ def _mismatch_card(sheet: DailySheet) -> Card | None:
     spans = {"last night" if d.what == "day" else "this week" for d in m.differences}
     when = " and ".join(sorted(spans)) if spans else "this matchup"
     differ = m.checked.total - m.checked.matched
-    return Card(
-        id="daily-mismatch",
-        kind=CardKind.MATCHUP,
-        title=f"Our numbers differ from {platform}'s for {when}"[:120],
-        body=(
+    if m.mode is MatchupMode.LOCK_IN:
+        title = f"Week {m.week}'s final differs from {platform}'s"
+        reason = (
+            "Each team's week is counted from box scores, the lineup each team had each day and "
+            f"the locks tapped in the app; {platform}'s final for the same locks should be the "
+            "same."
+        )
+        body = (
+            f"Our count of week {m.week} doesn't agree with {platform}'s final for {differ} of "
+            f"the {m.checked.total} teams. Ours counts each starter's game tapped as locked, else "
+            "his last game, so the likely cause is a lock that wasn't tapped (or was tapped on the "
+            "wrong game); otherwise a saved lineup or box score is off."
+        )
+    else:
+        title = f"Our numbers differ from {platform}'s for {when}"
+        reason = (
+            "Every number here is counted from box scores and the lineup each team had that "
+            f"day; {platform}'s own totals for the same lineups should come out the same."
+        )
+        body = (
             f"{differ} of the {m.checked.total} totals we compare with {platform}'s own don't "
             "agree. A saved lineup or box score is probably off, so treat this league's matchup "
             "numbers with care until it's fixed."
-        ),
+        )
+    return Card(
+        id="daily-mismatch",
+        kind=CardKind.MATCHUP,
+        title=title[:120],
+        body=body,
         items=bullets(_difference(sheet, m, d, platform) for d in m.differences),
-        reason=(
-            "Every number here is counted from box scores and the lineup each team had that "
-            f"day; {platform}'s own totals for the same lineups should come out the same."
-        ),
+        reason=reason,
         data={
             "differences": [_difference_data(d) for d in m.differences],
             "checked": {"matched": m.checked.matched, "total": m.checked.total},
