@@ -110,13 +110,13 @@ def upsert_game_logs(session: Session, rows: list[tuple[GameLogRecord, UUID, UUI
     return changed
 
 
-def snapshot_loaded(session: Session, raw_key: str) -> bool:
-    return (
-        session.scalar(
-            select(ProjectionSnapshotRow.id).where(ProjectionSnapshotRow.raw_key == raw_key)
-        )
-        is not None
+def snapshot_keys_with_rows(session: Session) -> set[str]:
+    """The raw keys of the snapshots that hold their projections. A snapshot restored from a
+    backup has its id but none of its rows until ingest reloads them (ADR 0031)."""
+    has_rows = select(ProjectionValueRow.id).where(
+        ProjectionValueRow.snapshot_id == ProjectionSnapshotRow.id
     )
+    return set(session.scalars(select(ProjectionSnapshotRow.raw_key).where(has_rows.exists())))
 
 
 def load_projections(
@@ -130,17 +130,26 @@ def load_projections(
     raw_key: str,
     rows: list[tuple[ProjectionRecord, UUID]],
 ) -> int:
-    """Store one raw snapshot's projections, once. Returns rows written (0 if already loaded)."""
-    if snapshot_loaded(session, raw_key):
+    """Store one raw snapshot's projections, once. Returns rows written (0 if already loaded).
+
+    A snapshot that is already there without its rows (restored from a backup, ADR 0031) keeps its
+    id, because calls and fact sheets name it, and gets its rows back under that id."""
+    snapshot_id = session.scalar(
+        select(ProjectionSnapshotRow.id).where(ProjectionSnapshotRow.raw_key == raw_key)
+    )
+    if snapshot_id is None:
+        snapshot_id = uuid.uuid4()
+        session.add(
+            ProjectionSnapshotRow(
+                id=snapshot_id, provider=provider.value, scope=scope.value, season=season,
+                period=period, pulled_at=pulled_at, raw_key=raw_key,
+            )
+        )  # fmt: skip
+        session.flush()
+    elif session.scalar(
+        select(ProjectionValueRow.id).where(ProjectionValueRow.snapshot_id == snapshot_id).limit(1)
+    ):
         return 0
-    snapshot_id = uuid.uuid4()
-    session.add(
-        ProjectionSnapshotRow(
-            id=snapshot_id, provider=provider.value, scope=scope.value, season=season,
-            period=period, pulled_at=pulled_at, raw_key=raw_key,
-        )
-    )  # fmt: skip
-    session.flush()
     unique = {(player_id, r.game_date): (r, player_id) for r, player_id in rows}
     if unique:
         session.execute(

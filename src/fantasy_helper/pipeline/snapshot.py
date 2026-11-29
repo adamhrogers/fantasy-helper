@@ -41,7 +41,12 @@ from fantasy_helper.pipeline.retry import (
     outcome,
     wait_before,
 )
-from fantasy_helper.storage.raw_store import RawStore, RawStoreError, RawStoreUnavailableError
+from fantasy_helper.storage.raw_store import (
+    RawStore,
+    RawStoreError,
+    RawStoreUnavailableError,
+    fetched_at_from_key,
+)
 
 log = get_logger(__name__)
 
@@ -278,7 +283,11 @@ def _saved_today(dataset: Dataset, store: RawStore, today: date) -> DatasetResul
     if not saved:
         return None
     log.info("snapshot_dataset_already_saved", dataset=dataset.label, key=saved[-1])
-    return DatasetResult(dataset.label, saved[-1], 0, 0, None, None, reused=True)
+    # Its time is kept, so the run record still says how fresh the source is. Its rows aren't
+    # counted: this run loaded none of them.
+    return DatasetResult(
+        dataset.label, saved[-1], 0, 0, fetched_at_from_key(saved[-1]), None, reused=True
+    )
 
 
 def _retryable(by_label: dict[str, DatasetResult]) -> list[str]:

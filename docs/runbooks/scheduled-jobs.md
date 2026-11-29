@@ -8,6 +8,7 @@
 | `snapshot-evening` | Cloud Scheduler, 17:17 Eastern | `fh snapshot --set evening` | `snapshot-evening` (17:47) |
 | `daily` | `snapshot-morning`, when **everything** saved and passed | `fh run daily --require-snapshot-today` | `daily` (07:45: the late-report alert) |
 | `weekly` | `daily`, when it finishes | `fh run weekly --require-snapshot-today` | `weekly` (08:00) |
+| `backup` | Cloud Scheduler, 09:17 Eastern (on its own clock, not the chain) | `fh backup run` | `backup` (10:17). Runbook: [backups.md](backups.md) |
 | `migrate` | the deploy | `fh migrate` | none: the deploy waits for it |
 
 The morning is a chain, not three clocks (ADR 0028). Who starts whom, the cron times and each check's grace are in [`scripts/jobs.conf`](../../scripts/jobs.conf): Cloud Scheduler, the chain's start permissions and Healthchecks' schedules all come from it. The last three jobs are set up in [prod-database.md](prod-database.md).
