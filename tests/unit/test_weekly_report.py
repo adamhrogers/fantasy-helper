@@ -9,10 +9,12 @@ from fantasy_helper.domain.facts import (
     FactMatchup,
     FactPlayer,
     FactSheet,
+    FactTotalCheck,
     SheetKind,
 )
 from fantasy_helper.domain.recommendations import CallType
 from fantasy_helper.domain.reports import CardKind
+from fantasy_helper.domain.totals import RunningTotals, TeamTotals, TotalsPoint
 from fantasy_helper.engine.distributions import blended_mean
 from fantasy_helper.reports.weekly import weekly_report
 from tests.unit.test_domain import make_recommendation
@@ -67,6 +69,12 @@ def test_mid_week_says_so_instead_of_guessing() -> None:
     report = weekly_report(sheet(date(2026, 11, 5), None), [], user_id=uuid4(), generated_at=NOW)
     assert report.cards[0].title == "Week 3 vs Rival: rest of the week"
     assert "no win probability" in report.cards[0].body
+    # Daily lineups: the missing piece is a stored lineup, not locks.
+    assert "the finished days' lineups can't be counted" in report.cards[0].body
+    locked = weekly_report(
+        sheet(date(2026, 11, 5), None), [], user_id=uuid4(), generated_at=NOW, lock_in=True
+    )
+    assert "locks aren't visible" in locked.cards[0].body
 
 
 def test_projections_blend_with_what_he_actually_does() -> None:
@@ -103,3 +111,81 @@ def test_each_move_is_its_own_card_with_its_numbers_as_bullets() -> None:
     assert move.title == "Add New Guy, drop Old Guy"
     assert move.items == ("+12.3 expected points this week", "1 more game in a starting slot")
     assert move.recommendation_id == rec.id  # still one logged call per card
+
+
+def totals() -> RunningTotals:
+    """Me 44 then 112 banked; the rival 30 then 90; both projected on to Friday."""
+    days = [date(2026, 11, d) for d in (1, 2, 3, 4)]
+
+    def team(name: str, mine: bool, banked: tuple[float, float], ahead: float) -> TeamTotals:
+        return TeamTotals(
+            name=name, mine=mine,
+            points=(
+                TotalsPoint(day=days[0], actual=0.0),
+                TotalsPoint(day=days[1], actual=banked[0]),
+                TotalsPoint(day=days[2], actual=banked[1], projected=banked[1]),
+                TotalsPoint(day=days[3], projected=banked[1] + ahead),
+            ),
+        )  # fmt: skip
+
+    return RunningTotals(teams=(team("Me", True, (44.0, 112.0), 40.0),
+                                team("Rival", False, (30.0, 90.0), 35.0)))  # fmt: skip
+
+
+def test_the_chart_rides_on_the_matchup_card() -> None:
+    charted = sheet(date(2026, 11, 4), 0.6).model_copy(update={"running_totals": totals()})
+    report = weekly_report(charted, [], user_id=uuid4(), generated_at=NOW)
+    matchup = report.cards[0]
+    assert matchup.chart == totals()
+    assert report.cards[1].chart is None  # only the matchup card has one
+    # It is part of the saved report: it survives the round trip the database and the API make.
+    assert type(report).model_validate_json(report.model_dump_json()) == report
+
+
+def test_no_chart_where_the_totals_are_not_real() -> None:
+    report = weekly_report(sheet(date(2026, 11, 2), 0.74), [], user_id=uuid4(), generated_at=NOW)
+    assert all(card.chart is None for card in report.cards)
+
+
+def check(mine: bool, ours: float, reported: float) -> FactTotalCheck:
+    return FactTotalCheck(
+        name="Me" if mine else "Rival", mine=mine, ours=ours, reported=reported, platform="ESPN"
+    )
+
+
+def test_totals_that_match_the_platform_say_nothing() -> None:
+    agreeing = sheet(date(2026, 11, 4), 0.6).model_copy(
+        update={"banked_checks": (check(True, 150.0, 150.0), check(False, 133.0, 133.3))}
+    )
+    report = weekly_report(agreeing, [], user_id=uuid4(), generated_at=NOW)
+    assert [c.id for c in report.cards] == [
+        "weekly-matchup",
+        "weekly-games",
+        "weekly-below-replacement",
+    ]
+    everything = report.model_dump_json().lower()
+    assert "espn" not in everything  # not even a "matches ESPN" line
+
+
+def test_a_total_that_differs_from_the_platform_is_its_own_card_with_both_numbers() -> None:
+    differing = sheet(date(2026, 11, 4), 0.6).model_copy(
+        update={"banked_checks": (check(True, 150.0, 162.5), check(False, 133.0, 133.0))}
+    )
+    report = weekly_report(differing, [], user_id=uuid4(), generated_at=NOW)
+    matchup, mismatch, *_ = report.cards
+    assert matchup.id == "weekly-matchup"
+    assert mismatch.id == "weekly-mismatch"  # right after the matchup it is about
+    assert mismatch.title == "Our points so far differ from ESPN's"
+    assert mismatch.items == ("Week 3 so far (you): ours 150.0, ESPN 162.5",)  # only the one off
+    assert "1 of the 2 totals" in mismatch.body
+
+
+def test_the_local_page_shows_the_charts_numbers_as_a_table() -> None:
+    from fantasy_helper.reports.html import render
+
+    charted = sheet(date(2026, 11, 4), 0.6).model_copy(update={"running_totals": totals()})
+    report = weekly_report(charted, [], user_id=uuid4(), generated_at=NOW)
+    page = render([report], title="Weekly", league_names={str(report.league_id): "League"})
+    assert "<th>Me</th><th>Rival</th>" in page
+    assert "<td>Mon Nov 2</td><td>44.0</td><td>30.0</td>" in page
+    assert "<td>Wed Nov 4</td><td>152.0 (projected)</td><td>125.0 (projected)</td>" in page

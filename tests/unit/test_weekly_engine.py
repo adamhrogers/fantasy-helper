@@ -111,6 +111,8 @@ def test_a_hand_checked_week() -> None:
     assert projection.started_games(wing.player_id) == 0
     # variance: each started game's sd² (sd = 0.3 * mean), all played for certain
     assert projection.variance == pytest.approx(2 * 12.0**2 + 2 * 9.0**2)
+    # By day: Monday's C and UTIL starters (the wing sits), then one game on each of two days.
+    assert projection.points_by_day == {MON: 70.0, TUE: 30.0, WED: 40.0}
 
 
 rosters = st.lists(
@@ -175,3 +177,10 @@ def test_the_streaming_baseline_ignores_the_schedule() -> None:
     three_ok_games = week(PG, (MON, 25.0), (TUE, 25.0), (WED, 25.0))
     assert top_projected_free_agent([one_big_game, three_ok_games]) == one_big_game.player_id
     assert top_projected_free_agent([]) is None
+
+
+@given(rosters)
+def test_points_by_day_add_up_to_the_week(players: list[PlayerWeek]) -> None:
+    projection = project_week(players, SLOTS)
+    assert sum(projection.points_by_day.values()) == pytest.approx(projection.points)
+    assert set(projection.points_by_day) <= {MON, TUE, WED}

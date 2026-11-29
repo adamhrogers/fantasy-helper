@@ -11,6 +11,7 @@ from pydantic import JsonValue
 from fantasy_helper.domain.facts import FactAdds, FactSheet, LeftOut
 from fantasy_helper.domain.recommendations import CallType, Recommendation
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind, bullets
+from fantasy_helper.engine.recap import DAY_TOLERANCE
 
 BELOW_REPLACEMENT_SHOWN = 3
 
@@ -26,6 +27,9 @@ def weekly_report(
     by_type = {rec.call_type: rec for _, rec in calls}
     moves = [rec for _, rec in calls if rec.call_type is CallType.STREAM]
     cards = [c for c in (_matchup(sheet, by_type.get(CallType.MATCHUP_ODDS), lock_in),) if c]
+    mismatch = _mismatch(sheet)
+    if mismatch is not None:
+        cards.append(mismatch)
     cards.append(_games(sheet, lock_in))
     lineup = _lineup(sheet)
     if lineup is not None:
@@ -65,7 +69,8 @@ def _matchup(sheet: FactSheet, rec: Recommendation | None, lock_in: bool) -> Car
         body = f"Projected for {_span(sheet)}."
         items = [f"Projected: {mine}, {theirs}"]
     if m.win_probability is None:
-        body += " The score so far isn't known here (locks aren't visible), so no win probability."
+        why = "locks aren't visible" if lock_in else "the finished days' lineups can't be counted"
+        body += f" The score so far isn't known here ({why}), so no win probability."
         title = f"Week {sheet.week} vs {m.opponent}: rest of the week"
     else:
         title = f"Week {sheet.week} vs {m.opponent}: {m.win_probability:.0%} to win"
@@ -81,8 +86,40 @@ def _matchup(sheet: FactSheet, rec: Recommendation | None, lock_in: bool) -> Car
         body=body[:1000],
         items=bullets(items),
         reason="A normal approximation over both teams' projected started games.",
+        chart=sheet.running_totals,
         recommendation_id=rec.id if rec else None,
         data=m.model_dump(mode="json"),
+    )
+
+
+def _mismatch(sheet: FactSheet) -> Card | None:
+    """Our points banked this week against the platform's own, only when they disagree: a match
+    is the system working and says nothing (Adam, 2026-11-23)."""
+    differ = [c for c in sheet.banked_checks if abs(c.ours - c.reported) > DAY_TOLERANCE]
+    if not differ:
+        return None
+    platform = differ[0].platform
+    return Card(
+        id="weekly-mismatch",
+        kind=CardKind.MATCHUP,
+        title=f"Our points so far differ from {platform}'s"[:120],
+        body=(
+            f"{len(differ)} of the {len(sheet.banked_checks)} totals we compare with {platform}'s "
+            "own don't agree. A saved lineup or box score is probably off, so treat the week's "
+            "totals and the chart with care until it's fixed."
+        ),
+        items=bullets(
+            f"Week {sheet.week} so far ({'you' if c.mine else c.name}): ours {c.ours:.1f}, "
+            f"{c.platform} {c.reported:.1f}"
+            for c in differ
+        ),
+        reason=(
+            "Every number here is counted from box scores and the lineup each team had that "
+            f"day; {platform}'s own totals for the same lineups should come out the same."
+        ),
+        data={
+            "checks": [c.model_dump(mode="json") for c in sheet.banked_checks],
+        },
     )
 
 
