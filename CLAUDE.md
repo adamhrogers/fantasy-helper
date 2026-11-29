@@ -1,8 +1,8 @@
 # Fantasy Helper: working guide
 
-**Starting a new session? Read [docs/session-handoff.md](docs/session-handoff.md) first.** It has the current state, how we work with Adam, what we learned the hard way, and exactly what's next. **Then [docs/m3-plan.md](docs/m3-plan.md):** the phased plan for the rest of M3, with a status table to start from.
+**Starting a new session? Read [docs/session-handoff.md](docs/session-handoff.md) first, and only that.** It is short on purpose: where things stand, how we work with Adam, what's next, and an index of where everything else lives. Read other docs only when the task needs them (see "Keep sessions cheap" below).
 
-A fantasy basketball assistant: a daily report and weekly plan with specific moves, tuned to each league's scoring, built on the user's own takes, and graded on every call it makes. Read `docs/architecture.md` (system design), `docs/roadmap.md` (milestones and current status) and `docs/decisions/` (ADRs) before changing anything structural.
+A fantasy basketball assistant: a daily report and weekly plan with specific moves, tuned to each league's scoring, built on the user's own takes, and graded on every call it makes. Before changing anything structural, read the relevant part of `docs/architecture.md` (system design) and `docs/roadmap.md` (milestones and current status), and the one ADR in `docs/decisions/` that covers it (search for the topic; don't read them all).
 
 ## Commands
 
@@ -39,6 +39,16 @@ scripts/gcp-setup.sh infra|schedule|show  # Google Cloud: accounts, secrets, job
 scripts/vapid-setup.sh [--rotate]         # make the Web Push key pair straight into Secret Manager (docs/runbooks/phone-app.md Part 3)
 scripts/healthchecks-setup.sh             # set the Healthchecks schedules from scripts/jobs.conf (always Eastern)
 ```
+
+## Keep sessions cheap
+
+Every turn re-sends everything already in the conversation, so what a session loads at the start is paid for on every message. Adam's usage limit was running out early (2026-11-23).
+
+- **Read by need, not by habit.** Start from `docs/session-handoff.md` (its last section is an index by task). Open `docs/m3-plan.md` for M3 work, `docs/reference/*` only when you're about to touch what they describe, and one ADR, never the folder.
+- **Big files in pieces.** `grep -n '^#' <file>` for the headings, then Read with `offset` and `limit`. Search before reading a whole file.
+- **Keep command output short.** Pipe `uv run pytest`, `mypy` and `ruff` through `tail -30` (or use `-q`) unless you're debugging a failure, then read the part that failed. Same for `git log` (`-10`) and `gh` or `gcloud` listings (`--limit`).
+- **One task per session.** Start a new session when the task changes, and give it a short brief (the files and the finish line), not this conversation.
+- **Keep the always-read files small.** `CLAUDE.md` and `docs/session-handoff.md` load in every session: dated findings go in `docs/archive/`, facts about the code in `docs/reference/`, decisions in ADRs.
 
 ## Rules that are never broken
 

@@ -2,7 +2,7 @@
 
 **Status:** Draft v0.2, revised after Adam's review · companion to [architecture.md](architecture.md)
 
-**Where the repo differs from this proposal (2026-11-15):** the `Dockerfile` is at the root, not under `infra/`, and there is no `infra/` folder: the Cloud Run jobs are defined in `.github/workflows/deploy.yml`, and the cloud setup is `scripts/gcp-setup.sh` with `scripts/jobs.conf`. There are no `daily.yml` or `weekly.yml` cron workflows: timed work runs as Cloud Run jobs in a chain (ADRs 0025, 0028). For what exists file by file, see [session-handoff.md](session-handoff.md) §4.
+**Where the repo differs from this proposal (2026-11-15):** the `Dockerfile` is at the root, not under `infra/`, and there is no `infra/` folder: the Cloud Run jobs are defined in `.github/workflows/deploy.yml`, and the cloud setup is `scripts/gcp-setup.sh` with `scripts/jobs.conf`. There are no `daily.yml` or `weekly.yml` cron workflows: timed work runs as Cloud Run jobs in a chain (ADRs 0025, 0028). For what exists file by file, see [reference/as-built.md](reference/as-built.md).
 
 This is a monorepo with one Python package (`src/fantasy_helper/`) whose internal boundaries are linted, plus one PWA (`web/`). Every top-level package exists from M0 with only a docstring, so the import contracts cover every layer. Files and folders marked *(Mx)* inside them are created when that milestone starts, not before.
 
