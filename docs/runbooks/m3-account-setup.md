@@ -131,7 +131,7 @@ gh secret set FH_R2_ENDPOINT --env prod
 ```
 
 - [x] The three R2 values are in the laptop's `.env` too (2026-11-07), for the one-time upload of the snapshot backlog.
-- **Later, in part 4:** the phone app's home on Cloudflare Workers (static assets; decided 2026-11-16, because Cloudflare now says to start new projects there; Pages is what ADR 0009 first named). Either way you connect the repository once and authorize Cloudflare's GitHub app ([m3-plan.md](../m3-plan.md), Phase 3).
+- **Later, in part 4:** the phone app's home on Cloudflare Workers (static assets; decided 2026-11-16, because Cloudflare now says to start new projects there; Pages is what ADR 0009 first named). Either way you connect the repository once and authorize Cloudflare's GitHub app ([the archived plan](../archive/m3-plan-phases-0-4.md), Phase 3).
 
 ## 5. Google Cloud: Cloud Run for the API (15–20 min)
 
@@ -142,7 +142,7 @@ The Cloud Run free tier covers 2 million requests, 180,000 vCPU-seconds and 360,
 - [x] At [console.cloud.google.com](https://console.cloud.google.com), create a project called `fantasy-helper`. **Write down the project ID**; it differs from the name. It isn't secret, but it stays out of this public repo: it's in Bitwarden.
 - [x] Go to **Billing** and link the **open** billing account ("My Billing Account 1"; an older, closed one also shows up). Cloud Run requires billing, even inside the free tier.
 - [x] Go to **Billing → Budgets & alerts → Create budget**: **$5 a month**, email alerts at 50%, 90% and 100%. Ours covers the whole billing account, which includes this project. A budget only warns you; it doesn't stop spending. M3 also caps the service at one or two instances.
-- [x] Install the Google Cloud command-line tool with **Google's own installer, not Homebrew**. This Mac is Intel, and Homebrew no longer builds packages for Intel Macs, so `brew install` and `brew upgrade` compile from source, for hours (see "This Mac and Homebrew" in docs/session-handoff.md). Google's download is ready-made, and it uses the Python 3.12 already installed:
+- [x] Install the Google Cloud command-line tool with **Google's own installer, not Homebrew**. This Mac is Intel, and Homebrew no longer builds packages for Intel Macs, so `brew install` and `brew upgrade` compile from source, for hours (see "This Mac and Homebrew" in docs/reference/engineering-notes.md). Google's download is ready-made, and it uses the Python 3.12 already installed:
 
 ```bash
 cd ~ && curl -O https://dl.google.com/dl/cloudsdk/channels/rapid/downloads/google-cloud-cli-darwin-x86_64.tar.gz
