@@ -77,8 +77,11 @@ class BackupError(Exception):
 # Everything the pipeline can't rebuild from the raw store, plus whatever those rows point at.
 # The second part is why the player and game tables are here: ids are random, made when a player
 # or game is first seen, and the registry, the fact sheets and the locks all refer to them by id.
-# A rebuilt `players` table would hand out new ids and orphan every call. When unsure about a
-# table, back it up: a small table costs nothing.
+# A rebuilt `players` table would hand out new ids and orphan every call. `projection_snapshots`
+# is here for the same reason: calls and fact sheets name the snapshots they used by id
+# (`projection_snapshot_ids`), and a call is graded against those. Its bulk rows are not: ingest
+# reloads them under the restored ids. When unsure about a table, back it up: a small table costs
+# nothing.
 BACKED_UP: frozenset[str] = frozenset(
     {
         "users",
@@ -88,6 +91,7 @@ BACKED_UP: frozenset[str] = frozenset(
         "players",
         "player_external_ids",
         "nba_games",
+        "projection_snapshots",
         "recommendations",
         "game_locks",
         "fact_sheets",
@@ -104,8 +108,7 @@ REBUILDABLE: dict[str, str] = {
     "roster_entries": "fh ingest, from the raw league payloads",
     "matchups": "fh ingest, from the raw league payloads",
     "transactions": "fh ingest, from the raw league payloads",
-    "projection_snapshots": "fh ingest, from the raw projection payloads",
-    "projection_rows": "fh ingest, from the raw projection payloads",
+    "projection_rows": "fh ingest, from the raw projection payloads, under the backed-up snapshots",
     "injury_observations": "fh ingest, from the raw projection payloads",
     "player_game_stats": "fh ingest, from the raw box scores",
     "raw_loads": "fh ingest (it records what it loads)",

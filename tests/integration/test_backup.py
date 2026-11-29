@@ -18,6 +18,7 @@ from fantasy_helper.adapters import _http
 from fantasy_helper.domain.league import Platform
 from fantasy_helper.domain.reports import CardKind
 from fantasy_helper.pipeline.daily import run_daily
+from fantasy_helper.pipeline.ingest import run_ingest
 from fantasy_helper.storage import migrate
 from fantasy_helper.storage.backup import (
     BACKED_UP,
@@ -31,7 +32,8 @@ from fantasy_helper.storage.backup import (
     verify_backup,
 )
 from fantasy_helper.storage.db import make_engine, normalize_url
-from fantasy_helper.storage.repositories import game_locks, leagues
+from fantasy_helper.storage.raw_store import LocalRawStore
+from fantasy_helper.storage.repositories import game_locks, leagues, users
 from tests.integration.test_ingest import (
     KEY,
     NOW,
@@ -72,9 +74,10 @@ def target(database_url: str) -> Iterator[tuple[str, Engine]]:
     yield from _scratch(database_url, "backup_dst")
 
 
-def populate(engine: Engine, tmp_path: Path) -> None:
+def populate(engine: Engine, tmp_path: Path) -> LocalRawStore:
     """A day's real pipeline run in the source database: users, leagues, credentials, players,
-    games, calls, fact sheets, reports, and one lock the user tapped."""
+    games, calls, fact sheets, reports, and one lock the user tapped. Returns the raw snapshots
+    it loaded, which a restore rebuilds the other tables from."""
     monkey_client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
     with Session(engine) as session, session.begin():
         owner = setup_owner(session)
@@ -95,6 +98,7 @@ def populate(engine: Engine, tmp_path: Path) -> None:
             session, owner.id, sleeper, UUID(str(card.data["player_id"])),
             UUID(str(card.data["game_id"])), at=NOW,
         )  # fmt: skip
+    return store
 
 
 @pytest.fixture(autouse=True)
@@ -139,6 +143,61 @@ def test_a_backup_restores_into_an_empty_database_exactly(
     # A second restore finds the data already there and refuses, changing nothing.
     with pytest.raises(BackupError, match="needs an empty database"):
         restore_backup(dst, store, prefix)
+
+
+def test_after_a_restore_ingest_gives_every_call_its_projections_back(
+    source: tuple[str, Engine], target: tuple[str, Engine], tmp_path: Path
+) -> None:
+    """Calls name the projection pulls they used, and are graded against them. A restore brings
+    the pulls back under the same ids, and the next ingest reloads their rows from the raw
+    payloads under those ids, once (ADR 0031)."""
+    src_url, src = source
+    dst_url, dst = target
+    migrate.upgrade(src_url)
+    migrate.upgrade(dst_url)
+    raw = populate(src, tmp_path)
+    backups = LocalBackupStore(tmp_path / "backups")
+    prefix, _ = create_backup(src, backups, now=NOW, app_version="test")
+    restore_backup(dst, backups, prefix)
+
+    def rows_per_snapshot(engine: Engine) -> dict[UUID, int]:
+        query = text(
+            "select s.id, count(r.id) from projection_snapshots s"
+            " left join projection_rows r on r.snapshot_id = s.id group by s.id"
+        )
+        with engine.connect() as connection:
+            return {snapshot: int(n) for snapshot, n in connection.execute(query)}
+
+    before = rows_per_snapshot(src)
+    restored = rows_per_snapshot(dst)
+    assert set(restored) == set(before)  # the same ids
+    assert set(restored.values()) == {0}  # and none of the bulk rows: they aren't copied
+
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+
+    def ingest() -> tuple[int, int]:
+        with Session(dst) as session, session.begin():
+            owner = users.get_owner(session)
+            assert owner is not None
+            report = run_ingest(session, client, store=raw, user=owner, key=KEY, clock=FixedClock())
+            assert report.errors == []
+            return report.projection_snapshots, report.projection_rows
+
+    assert ingest() == (len(before), sum(before.values()))
+    after = rows_per_snapshot(dst)
+    with dst.connect() as connection:
+        named = set(
+            connection.execute(
+                text(
+                    "select distinct jsonb_array_elements_text(inputs->'projection_snapshot_ids')"
+                    "::uuid from recommendations"
+                )
+            ).scalars()
+        )
+    assert after == before  # every pull has its rows again, under its own id
+    assert named  # the test means something only if calls name pulls
+    assert all(after.get(snapshot, 0) > 0 for snapshot in named)
+    assert ingest() == (0, 0)  # and the next ingest has nothing left to load
 
 
 def test_a_damaged_backup_is_found_and_nothing_is_restored(

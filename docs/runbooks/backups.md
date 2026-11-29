@@ -18,8 +18,9 @@ So every morning at 09:17 Eastern a `backup` job copies those tables into a **se
 | `recommendations`, `fact_sheets`, `reports`, `runs` | The registry and what was shown: the evidence |
 | `game_locks`, `push_subscriptions` | What you tapped, and your phone's push address |
 | `players`, `player_external_ids`, `nba_games` | Their ids are random, made when a player or game is first seen. Every call and lock refers to them by id, so a rebuilt table would orphan all of it |
+| `projection_snapshots` | One row per projection pull, also with a random id. Every call names the pulls it used, and is graded against them. The projections themselves aren't copied: `fh ingest` reloads them under these ids |
 
-Everything else (`teams`, `roster_entries`, `matchups`, `transactions`, `projection_snapshots`, `projection_rows`, `injury_observations`, `player_game_stats`, `raw_loads`, `league_player_values`) rebuilds from the raw store. A test fails if a table is on neither list.
+Everything else (`teams`, `roster_entries`, `matchups`, `transactions`, `projection_rows`, `injury_observations`, `player_game_stats`, `raw_loads`, `league_player_values`) rebuilds from the raw store. A test fails if a table is on neither list.
 
 ## Do these, in this order
 
