@@ -29,7 +29,7 @@ The app needs somewhere to read reports and save a push subscription, and friend
 - **Private at Cloud Run (Google sign-in required):** the phone can't present Google credentials.
 
 ## Consequences
-- **Phase 2's rollout order matters** (`docs/m3-plan.md`, `docs/runbooks/phone-app.md`): `scripts/gcp-setup.sh infra` creates the account, the secrets and a placeholder service from the pull request's branch, Adam fills the three secrets, then the merge deploys the real image. A deploy before the service exists fails, which is the deployer's limit working as intended.
+- **Phase 2's rollout order matters** (`docs/archive/m3-plan-phases-0-4.md`, `docs/runbooks/phone-app.md`): `scripts/gcp-setup.sh infra` creates the account, the secrets and a placeholder service from the pull request's branch, Adam fills the three secrets, then the merge deploys the real image. A deploy before the service exists fails, which is the deployer's limit working as intended.
 - **If an organization policy blocks `allUsers`,** the setup step fails and the fallback is a different front door (a Cloudflare Worker that forwards with its own credentials); this project has no such policy.
 - **If the first deploy fails with `PERMISSION_DENIED`,** grant the deployer the narrowest role that fixes it, on the service, and record it here; never `run.admin` on the project.
 - **Supabase's `anon` and `service_role` keys are retiring (end of 2026).** The app uses the publishable key. The API uses neither.

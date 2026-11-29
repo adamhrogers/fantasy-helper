@@ -22,7 +22,7 @@ If `daily` hasn't reported by **07:45** (`weekly`: 08:00), Healthchecks alerts t
 
 ## First-time rollout
 
-**Where it stands (2026-11-16): every step is done.** The chain first ran by hand on the evening of 2026-11-15, and then **on its own at 06:17 Eastern on 2026-11-16**: the snapshot started at 06:17:05 and saved 9 of 9, `daily` and `weekly` followed, and all three succeeded by 06:20 with no league errors. The order and the traps from rollout day: [m3-plan.md](../m3-plan.md), Phase 0.
+**Where it stands (2026-11-16): every step is done.** The chain first ran by hand on the evening of 2026-11-15, and then **on its own at 06:17 Eastern on 2026-11-16**: the snapshot started at 06:17:05 and saved 9 of 9, `daily` and `weekly` followed, and all three succeeded by 06:20 with no league errors. The order and the traps from rollout day: [the archived plan](../archive/m3-plan-phases-0-4.md), Phase 0.
 
 - [x] **1. Claude, before merging** (done 2026-11-15; the job policies show `fh-jobs` may start `daily` and `fh-reports` may start `weekly`)**:** from the PR's branch, add the new pieces. It only adds: the `fh-reports` account, two empty secrets, three placeholder jobs (`migrate`, `daily`, `weekly`), and the chain's permissions (`fh-jobs` may start `daily`, `fh-reports` may start `weekly`, nothing broader). The deployer can't create jobs, so they have to exist before the first deploy.
 
