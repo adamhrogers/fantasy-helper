@@ -21,4 +21,4 @@ How lineups and locks work in a Sleeper lock-in league. This is the one place th
 
 ## Where the rules apply
 
-Today's calls (`engine/lock_in.py`) look at one player at a time and don't use slots. Steps 3A to 3C change that (ADR 0037, "The plan for stage 3").
+Today's calls (`engine/lock_in.py`) look at one player at a time and don't use slots. Steps 3A to 3C would change that, but they're tabled since 2026-11-29 (ADR 0037, "The plan for stage 3").

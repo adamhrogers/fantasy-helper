@@ -2,7 +2,9 @@
 
 **Status:** v0.6, 2026-11-15, with additions on 2026-11-16 (dates proposed, waiting on Adam) · companion to [architecture.md](architecture.md)
 
-**Friends beta: about Dec 8, with M4's brain work and the chat running as parallel lanes (planned Nov 15, then Nov 22, then Nov 29). Without parallel lanes the plan no longer fits before the hard stop. Hard stop: Dec 15.** Each milestone ends with something Adam uses the next morning and an automated check that proves it works. Lanes (A, B, …) inside a milestone have no dependencies on each other, so they can run as parallel sub-agents or sessions once you approve.
+**Update 2026-11-29 (Adam): the dates on this page are history, not deadlines.** They will probably be missed, and that's fine: no shortcuts and no cutting scope to hit them, including the Dec 15 hard stop. The order of the milestones still holds, and M4 is next. The date plans and cut lists below are kept only as a record.
+
+**The date plan before that update: friends beta about Dec 8, with M4's brain work and the chat running as parallel lanes (planned Nov 15, then Nov 22, then Nov 29). Without parallel lanes the plan no longer fits before the hard stop. Hard stop: Dec 15.** Each milestone ends with something Adam uses the next morning and an automated check that proves it works. Lanes (A, B, …) inside a milestone have no dependencies on each other, so they can run as parallel sub-agents or sessions once you approve.
 
 **What changed in v0.6 (Nov 15):**
 - **M3 is about ten days behind v0.5.** It was planned for Nov 7–12 beside M2. Part 1 shipped on Nov 7, then a week went to accounts and to finding that GitHub's scheduler ran every job hours late, which moved all timed jobs to Cloud Run (ADR 0025, Nov 14). Part 2 merged on Nov 15. The API, the phone app, push and backups remain, and are planned step by step in [m3-plan.md](m3-plan.md). M3 is now expected to end about **Nov 23**.
@@ -39,7 +41,7 @@ Nov 6  ─ M1 Data spike ──────────────────�
 Nov 6  ─ M2 Scoring, weekly overview, lock-in ───────── done Nov 6
 Nov 7  ─ M3 Phone app + delivery                       ┐ critical path
        │   parts 1–2 (cloud snapshots, cloud reports)   │ merged Nov 7–15
-       │   rollout, API, phone app, push, backups       │ Nov 15 → about Nov 23 (m3-plan.md)
+       │   rollout, API, phone app, push, backups       │ Nov 15 → done Nov 29 (m3-plan.md)
 Nov 18 ║ M4 lane A, the brain (beside M3's phone app)   │
 Nov 24 ─ M4 Daily report + registry (streak: its first five mornings, about Nov 26–30)
 Nov 25 ║ M4b Chat v0, the buddy (third lane; needs lane A's tool server and the live app)
@@ -155,13 +157,15 @@ These steps depend on each other, so they're ordered. B and C run in parallel at
 - **Part 2: merged 2026-11-15** (PR #16). Reports saved in a `reports` table; `migrate`, `daily` and `weekly` as Cloud Run jobs, with the morning a chain (snapshot, then daily, then weekly, each starting only when the one before is complete, ADR 0028); a run lock; the prod database migrated by the deploy; `scripts/fh-prod.sh`; Healthchecks schedules set by script. ADRs 0026, 0027 and 0028, [runbooks/prod-database.md](runbooks/prod-database.md). The deploy migrated prod to 0006 and wired the chain. **Rollout:** leagues, history and the first chained morning are still to do.
 - **The snapshot overlap ended 2026-11-16** (the Mac's schedule and GitHub's are removed; Cloud Run is the only timer). **Next:** part 3 (the API and sign-in), part 4 (the phone app) and part 5 (push, backups, the exit test). All of it, in order: [m3-plan.md](m3-plan.md).
 
+- **M3 is done (2026-11-29):** all five parts are merged and the exit test passed ([m3-plan.md](m3-plan.md), "How M3 finished"). The daily backup ran successfully twice and is **paused** (Adam's call; [runbooks/backups.md](runbooks/backups.md#paused-since-2026-11-29)). Lock-in v2's stage 3 is **tabled** and isn't part of M3. **M4 is next.** Its dates below, and those of later milestones, no longer drive the work (top of this page).
+
 The lanes as built and planned (the first version of this table had a magic link, Cloudflare Pages and GitHub cron workflows):
 
 | Lane | Work |
 |---|---|
 | A — API + auth | FastAPI on Cloud Run in **`us-east4`** with one pooled database engine per process, **Supabase Auth** (a password for Adam, who is user one, and a 6-digit email code for the beta; the API checks each token against Supabase's public keys), reports and push-subscription routes, Supabase prod project in **`us-east-1`** (ADR 0020) |
 | B — PWA | **The app is live (2026-11-22); push is live (merged 2026-11-23, PR #38; a real push reached his iPhone; ADR 0030).** Vite + React shell, sign-in, Today and This Week tabs rendering `ReportDocument` cards (the daily lock-or-pass cards and the weekly overview), Web Push (VAPID), hosted on Cloudflare Workers (static assets; Pages was ADR 0009's first plan), iOS Home Screen install |
-| C — Scheduling + ops | **Built:** timed jobs on Cloud Run, started by Cloud Scheduler and chained (ADRs 0025, 0028); the raw store on R2; **run events via ntfy**; the missed-run and late-report watchdog (Healthchecks); the database size warning. **Left:** a **nightly backup** of the tables that can't be rebuilt (ADR 0021), a lock on the raw history, the exit test |
+| C — Scheduling + ops | **Built:** timed jobs on Cloud Run, started by Cloud Scheduler and chained (ADRs 0025, 0028); the raw store on R2; **run events via ntfy**; the missed-run and late-report watchdog (Healthchecks); the database size warning; a **daily backup** of the tables that can't be rebuilt (ADR 0031; paused since 2026-11-29); a lock on the raw history; the exit test |
 
 **Done when:**
 - A scheduled run, with the laptop closed, pushes the daily report and the weekly overview to Adam's phone, and they open after sign-in.
@@ -193,9 +197,9 @@ The lanes as built and planned (the first version of this table had a magic link
 |---|---|
 | A — Takes | API and PWA form: player search, direction, horizon, conviction, one-line take, in under 10 seconds on a phone |
 | B — Signals | `engine/signals.py`, signal cards in the daily report, registry call types `pick_up_signal` and `buy_low` |
-| C — Lock-in v2 | Version 1 shipped in M2. Version 2 adds: decisions across the whole roster (bench a player after a pass so a bench player's game counts), matchup-aware risk (chase variance when behind), an **evening alert** from the 17:17 snapshot when a player is ruled out before his last game, and the opponent's locks (see "Direction: lock-in v2"; stages 1 and 2 are built, and stage 3 covers the rest of this row, plus lock slots and start/sit calls, as steps 3A to 3C: ADR 0037). The one-tap lock button moved up and is built (M3, ADR 0034): Sleeper doesn't show locks, so this is how the app learns them |
+| C — Lock-in v2 | Version 1 shipped in M2. Version 2 adds: decisions across the whole roster (bench a player after a pass so a bench player's game counts), matchup-aware risk (chase variance when behind), an **evening alert** from the 17:17 snapshot when a player is ruled out before his last game, and the opponent's locks (see "Direction: lock-in v2"; stages 1 and 2 are merged; stage 3 covers the rest of this row, plus lock slots and start/sit calls, as steps 3A to 3C, and is **tabled since 2026-11-29**: ADR 0037). The one-tap lock button moved up and is built (M3, ADR 0034): Sleeper doesn't show locks, so this is how the app learns them |
 
-**Done when** (spec): signals and lock calls appear in the report and in the registry. **Plus:** the lock-in v2 property tests are green.
+**Done when** (spec): signals and lock calls appear in the report and in the registry. **Plus:** the lock-in v2 property tests are green. **While stage 3 is tabled (2026-11-29), M5 doesn't wait for lane C,** its lock calls or these tests.
 
 ---
 
@@ -277,7 +281,7 @@ What keeps the door open, so it isn't rebuilt later:
 - **his team:** who beat or missed the projection, who didn't play, and a bench player with a good game;
 - **the league's standouts**, **recent pickups that did well**, and **what was expected against what wasn't** (the projection pulled before the games, blended with each player's own games, so nothing reads the future).
 
-Every number is valued by the league's own rules (a categories league, which has no points, gets an index in standard deviations). **Checked against the platform:** ESPN's own daily points for points leagues and its running category totals for categories leagues; the run reports a disagreement as a warning. A lock-in league gets the same cards, with the matchup card showing last night's game scores before locks next to the platform's own week score. Mid-week it gives no total of ours and guesses no locks; on the matchup's last night it counts the week from the tapped locks as a check on the platform's final, and says so only when they differ. **Not built, and still open:** stage 3 of lock-in v2 (the next direction below; stages 1 and 2 are built), and the raw per-stat running totals ESPN sends for points leagues as a further check on box scores.
+Every number is valued by the league's own rules (a categories league, which has no points, gets an index in standard deviations). **Checked against the platform:** ESPN's own daily points for points leagues and its running category totals for categories leagues; the run reports a disagreement as a warning. A lock-in league gets the same cards, with the matchup card showing last night's game scores before locks next to the platform's own week score. Mid-week it gives no total of ours and guesses no locks; on the matchup's last night it counts the week from the tapped locks as a check on the platform's final, and says so only when they differ. **Not built, and still open:** stage 3 of lock-in v2 (tabled; the next direction below; stages 1 and 2 are merged), and the raw per-stat running totals ESPN sends for points leagues as a further check on box scores.
 
 ## Direction: lock-in v2: the opponent's locks, a head-to-head view, and calls that know the matchup (stated 2026-11-23)
 
@@ -287,9 +291,11 @@ Every number is valued by the league's own rules (a categories league, which has
 2. **A head-to-head view:** both teams' best players ranked by average score in the league's own scoring, set side by side (best against best, and so on down the lineup), so each of his players has a counterpart on the other team. Code computes every number (rule 1); the ranking and the pairing are engine work.
 3. **Calls that weigh the matchup.** A lock call should consider the counterpart: if the opponent's comparable player has locked a low score, a high game of his own is more worth locking; if the counterpart is still unlocked with room to grow, it may be worth waiting. Under the hood this is maximizing the chance to win the matchup, not the player's expected points, which is lock-in v2's matchup-aware risk (M5 lane C). The unseen part stays uncertainty, never a guess.
 
-**Where it lands:** after the lock button, as its own piece with its own ADR; it touches the engine, the facts, the daily report and the app, and needs one look at real data first (what the opponent's displayed points mean once locks are known). **In progress (ADR 0037), one PR each for items 1 and 2:** stage 1 (item 1) is merged (PR #45): the opponent card on the daily report (one tap per game played, no "didn't lock" button, so untapped means not known), the week total and chance to win with the count of untold starters, and an end-of-week check of our count against the platform's final that is silent when it matches and a card when it doesn't. That check is the look at real data: it tests the counting rule every week instead of once. Stage 2 (item 2) is built, 2026-11-29: a read-only head-to-head card in the daily report and the weekly overview, with two columns on the phone (ADR 0037, Update). Stage 3 (item 3) is next.
+**Where it lands:** after the lock button, as its own piece with its own ADR; it touches the engine, the facts, the daily report and the app, and needs one look at real data first (what the opponent's displayed points mean once locks are known). **Items 1 and 2 are merged, one PR each, and item 3 is tabled (ADR 0037):** stage 1 (item 1) is merged (PR #45): the opponent card on the daily report (one tap per game played, no "didn't lock" button, so untapped means not known), the week total and chance to win with the count of untold starters, and an end-of-week check of our count against the platform's final that is silent when it matches and a card when it doesn't. That check is the look at real data: it tests the counting rule every week instead of once. Stage 2 (item 2) is merged (PR #47, 2026-11-29): a read-only head-to-head card in the daily report and the weekly overview, with two columns on the phone (ADR 0037, Update). Stage 3 (item 3) is tabled.
 
-**Stage 3's plan (approved by Adam, 2026-11-29; [ADR 0037](decisions/0037-lock-in-v2-the-opponents-locks-and-the-matchup.md), "The plan for stage 3"):** Adam pointed out that a lock also uses up a slot, so a team can run out of slots its players can fill. He also asked for start/sit calls on days when more than one player could start. It is split into three steps, in order: **3A** saves the slot with each lock and fixes stage 1's two forecast limits; **3B** makes lock-or-pass calls for the whole roster by the chance to win; **3C** adds start/sit calls and an evening update. The rules they follow are in [reference/lock-in-rules.md](reference/lock-in-rules.md). Adjusting projections for the opposing defense or for injured teammates is **out of scope** (Adam, 2026-11-29).
+**Stage 3 is tabled (Adam, 2026-11-29):** it isn't needed for M3, and M4 comes first. Its plan is kept for later.
+
+**Stage 3's plan (approved by Adam, 2026-11-29, then tabled the same day; [ADR 0037](decisions/0037-lock-in-v2-the-opponents-locks-and-the-matchup.md), "The plan for stage 3"):** Adam pointed out that a lock also uses up a slot, so a team can run out of slots its players can fill. He also asked for start/sit calls on days when more than one player could start. It is split into three steps, in order: **3A** saves the slot with each lock and fixes stage 1's two forecast limits; **3B** makes lock-or-pass calls for the whole roster by the chance to win; **3C** adds start/sit calls and an evening update. The rules they follow are in [reference/lock-in-rules.md](reference/lock-in-rules.md). Adjusting projections for the opposing defense or for injured teammates is **out of scope** (Adam, 2026-11-29).
 
 ## Direction: reports that read well on the phone (stated 2026-11-22, after the first week of reading them there)
 
@@ -305,7 +311,7 @@ Every number is valued by the league's own rules (a categories league, which has
 
 **C. A points chart on the weekly overview (built 2026-11-23; ADR 0033 and ADR 0029 Updates).** Running totals for **both his team and his opponent's**, each a solid line for the points banked so far, then a dotted one to Sunday for the projection; his team blue and his opponent's red. **Both lines start at 0 on the Sunday before the week** (Adam's call, 2026-11-23: no game that day counts, so it is the origin where the lines meet the axis, rather than the first point floating at Monday's total). Points leagues with daily lineups only: a lock-in league has no points total of ours (ADR 0033) and a categories league has none at all (a per-category view may come later; the series type names its measure so it can), so neither shows a chart. Every point is computed by code from what the weekly sheet already holds (banked points per day from box scores and each day's stored lineup, `project_week`'s expected points per day for the days left), carried as a typed `chart` on the matchup card, and drawn by the app with plain SVG. Tap a day, or use the day buttons, for both totals on it; "Show the numbers" is the same data as a table. If our banked points differ from ESPN's own for the week so far, that is its own card with both numbers; a match says nothing.
 
-**D. A smarter weekly planner (next; builds on "a smarter weekly planner" above, items 2 and 3).**
+**D. A smarter weekly planner (not started; builds on "a smarter weekly planner" above, items 2 and 3).**
 - **Which day to add and drop**, not "add now": from each player's game schedule, the open lineup slots each day and the adds left, so a swap waits until after the dropped player's last useful game and lands before the added player's best stretch.
 - **Injured-reserve returns:** players on injured reserve who may come back this week, as planned roster events ("if he's cleared, drop this player").
 - **Adam's requirements for the injury side:**
@@ -391,6 +397,8 @@ Users' league data never lives in the repo, so the friends beta doesn't force it
 M1 snapshots + per-stat projections ─► M2 scoring ─► M3 phone path ─► M4 daily report ─► M6 grading ─► beta
                                                      M4 lane A (the brain) ──┘ (parallel)
 ```
+
+**Not in use since 2026-11-29** (top of this page): the next two paragraphs were for hitting the old dates. The "never cut" list still holds, except that Adam has paused the daily backup for now.
 
 **To pull the beta earlier** (v0.6 already assumes the first two, and a third lane for the chat, for the Dec 8 date): run M4's lane A beside M3's phone app (they share no files), start M5's take-entry form during M4's streak week, and accept the first cut below.
 

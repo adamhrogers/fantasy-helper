@@ -149,13 +149,13 @@ Today (as built):
 
 **What you can do with the result today:** run `scripts/fh-prod.sh report open` on the laptop and the reports open in your browser.
 
-## 6. What's not built yet, and why the "API" matters
+## 6. How reports reach your phone, and why the "API" matters
 
-The reports exist but are stuck in the database, and only your laptop can pull them out. The remaining part of this milestone (M3) gets them to your phone:
+**Everything in this list is built, and M3 finished on 2026-11-29.** The daily backup works and is paused for now. Before M3, the reports were stuck in the database and only your laptop could pull them out. These pieces got them to your phone:
 
 1. **The API.** A small always-ready service that works like a **doorman**. Your phone asks it "show me today's report"; it checks you're really you (via a sign-in), then hands over only your reports. The phone app is never allowed to touch the database directly. **This one is done: it has been running since 2026-11-16.**
 2. **The phone app.** A web app you add to your iPhone's Home Screen, with sign-in by your email and a password and two tabs, Today and This Week. **This one is done: it has been live since 2026-11-22.** A banner says so whenever the newest report isn't from today, so an old report can't pass for a fresh one. The emailed code is built too, switched off until friends join.
-3. **Push notifications.** The "your report is ready" message from the app itself, a few minutes after the morning chain finishes (and on Mondays, one for the week's overview). It is written (2026-11-22) and waits for you: two scripts, a merge and one tap in the app (`docs/runbooks/phone-app.md`, part 3). The report jobs send it, once a day, and a problem sending it never costs you the report.
+3. **Push notifications.** The "your report is ready" message from the app itself, a few minutes after the morning chain finishes (and on Mondays, one for the week's overview). **This one is done: a real push reached your iPhone on 2026-11-23.** The report jobs send it, once a day, and a problem sending it never costs you the report.
 4. **Backups.** A nightly copy of the irreplaceable tables (the call log, your leagues) to a separate place. (Supabase's free plan has no backups.)
 5. **The final test:** laptop shut, report arrives on the phone; a deliberately broken run raises an alert; a backup restores.
 
@@ -173,7 +173,7 @@ The reports exist but are stuck in the database, and only your laptop can pull t
 | **Reports shaped by you** | A direction, not scheduled: each person (you, a friend) could choose what their report shows. The reports are already built from separate cards, which is what makes this possible later. |
 | After | Trade tracking, 9-category leagues, then the end-of-season case study. |
 
-Target for the friends beta is **about 8 December** (hard stop **15 December**), and it only holds if the AI brain work and the chat are built at the same time as the phone app, in separate sessions. The exact dates are proposed in the roadmap and wait for your confirmation.
+The friends beta has no fixed date. The earlier targets (about 8 December, and 15 December at the latest) will probably be missed, and on 2026-11-29 you decided that's fine: the work goes in order, with no shortcuts.
 
 ## 8. What only you do
 
