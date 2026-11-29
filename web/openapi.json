@@ -84,7 +84,8 @@
           "news",
           "matchup",
           "self_review",
-          "report_card"
+          "report_card",
+          "opponent_locks"
         ],
         "title": "CardKind",
         "type": "string"

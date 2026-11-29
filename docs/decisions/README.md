@@ -46,6 +46,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0032](0032-a-database-login-that-can-only-look.md) | A database login that can only look: `fh_readonly`, `fh sql`, and the setup that keeps its password out of sight | Accepted · 2026-11-16 |
 | [0033](0033-the-daily-report-says-what-happened-in-every-league.md) | The daily report says what happened in every league, in that league's own scoring | Accepted · 2026-11-16 |
 | [0034](0034-locks-come-from-the-user.md) | Locks come from the user: a one-tap "I locked this" is data in its own table, never a call | Accepted · 2026-11-23 |
+| [0037](0037-lock-in-v2-the-opponents-locks-and-the-matchup.md) | Lock-in v2: the user taps the opponent's locks too, and lock-in leagues get a real mid-week chance to win | Accepted · 2026-11-29 (stage 1 of 3) |
 
 ## Template
 

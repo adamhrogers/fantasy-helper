@@ -18,10 +18,12 @@ How the matchup is read depends on the league:
 - **Daily or weekly lineups (ESPN):** each day's starters, from the lineup stored for that day,
   times our box scores. ESPN's own daily totals (points leagues) or running category totals
   (categories leagues) only check ours.
-- **Lock-in (Sleeper):** each starter counts one game a week, chosen by locking, and the app
-  can't see locks (the matchup response has no lock flags). So there is no points total of ours
-  to give: last night's games are shown as game scores before locks, next to the platform's own
+- **Lock-in (Sleeper):** each starter counts one game a week, the one he locked, else his last,
+  and the matchup response has no lock flags. So mid-week there is no points total of ours to
+  give: last night's games are shown as game scores before locks, next to the platform's own
   score for the week, which stays the platform's number and is never used to score anything.
+  On the matchup's last night the week is counted from the locks tapped in the app
+  (`_lock_in_week`), only as a check on the platform's final (ADR 0037).
 """
 
 from collections import defaultdict
@@ -42,6 +44,7 @@ from fantasy_helper.domain.league import (
     LineupMode,
     Platform,
 )
+from fantasy_helper.domain.locks import first_locked_game
 from fantasy_helper.domain.stats import StatLine
 from fantasy_helper.engine.distributions import league_cv
 from fantasy_helper.engine.recap import (
@@ -64,7 +67,7 @@ from fantasy_helper.facts.availability import sitting
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
 from fantasy_helper.facts.weekly import period_started_before
-from fantasy_helper.storage.repositories import league_data, nba, players
+from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
 from fantasy_helper.storage.tables import PlayerGameStatRow, stat_line
 
 PICKUP_DAYS = 7  # how far back an add still counts as a recent pickup
@@ -87,7 +90,8 @@ class Side:
     team: str  # the team's ID in the league
     name: str
     # Points leagues: the lineup's points last night, and over the matchup through last night.
-    # Lock-in: last night's game scores before locks (the week's total isn't known).
+    # Lock-in: last night's game scores before locks; the week's total only on its last day, as
+    # the lock-in rule counts it from the taps (ADR 0037), as a check on the platform's final.
     day_points: float | None = None
     week_points: float | None = None
     # What the platform reports (ESPN's daily totals; Sleeper's score for the week so far). A
@@ -344,8 +348,8 @@ def _matchup(
     final = game_day == week_end
     if rules.lineup_mode is LineupMode.LOCK_IN:
         return _lock_in_matchup(
-            session, league, rows, value, week=week, game_day=game_day, final=final,
-            teams=(me, opponent), names=names,
+            session, league, rows, value, week=week, week_start=week_start, game_day=game_day,
+            final=final, teams=(me, opponent), names=names,
         )  # fmt: skip
     return _lineup_matchup(
         session, league, rules, rows, value, opening=opening, week=week, week_start=week_start,
@@ -360,14 +364,17 @@ def _lock_in_matchup(
     value: GameValue,
     *,
     week: int,
+    week_start: date,
     game_day: date,
     final: bool,
     teams: tuple[str, str],
     names: dict[str, str],
 ) -> MatchupDay:
     """Last night's game scores for each team's starters, before locks: not a total (only a locked
-    game counts, and the app can't see locks). The starters are the lineup stored for that day,
-    never today's roster; with none stored the figure is unknown, not zero."""
+    game counts, and Sleeper doesn't show locks). The starters are the lineup stored for that day,
+    never today's roster; with none stored the figure is unknown, not zero. After the week's last
+    night, each team's week as the lock-in rule counts it, checked against the platform's final
+    (ADR 0037): a difference gets its own card, a match says nothing."""
     scores = {
         r.player_id: value.of(stat_line(r)) for r in rows if r.played and r.game_date == game_day
     }
@@ -378,7 +385,19 @@ def _lock_in_matchup(
         if slot not in NON_STARTING_SLOTS:  # bench and injured reserve don't count
             on_day[team].append(pid)
 
-    def side(team: str) -> Side:
+    counted = (
+        _lock_in_week(session, league.id, rows, value, week_start, game_day, teams)
+        if final
+        else None
+    )
+    ours: dict[str, float] = {}
+    reported: dict[str, float] = {}
+
+    def side(team: str, who: str) -> Side:
+        rep_week = league_data.reported_matchup_points(session, league.id, week, team)
+        week_points = counted.get(team) if counted is not None else None
+        if week_points is not None and rep_week is not None:
+            ours[f"{who}:week"], reported[f"{who}:week"] = week_points, rep_week
         return Side(
             team=team, name=names.get(team, team).strip(),
             day_points=(
@@ -386,12 +405,68 @@ def _lock_in_matchup(
                 if team in stored
                 else None
             ),
-            reported_week=league_data.reported_matchup_points(session, league.id, week, team),
+            week_points=week_points,
+            reported_week=rep_week,
         )  # fmt: skip
 
-    return MatchupDay(
-        MatchupMode.LOCK_IN, week, final, side(teams[0]), side(teams[1]), Agreement(0, 0)
+    me, them = side(teams[0], "me"), side(teams[1], "them")
+    differences = tuple(
+        TotalsDifference(
+            side=key.partition(":")[0], what="week", ours=ours[key], theirs=reported[key]
+        )
+        for key in differing(ours, reported, tolerance=DAY_TOLERANCE)
     )
+    return MatchupDay(
+        MatchupMode.LOCK_IN, week, final, me, them,
+        compare_totals(ours, reported, tolerance=DAY_TOLERANCE), differences,
+    )  # fmt: skip
+
+
+def _lock_in_week(
+    session: Session,
+    league_id: UUID,
+    rows: Sequence[PlayerGameStatRow],
+    value: GameValue,
+    week_start: date,
+    week_end: date,
+    teams: tuple[str, str],
+) -> dict[str, float] | None:
+    """Each team's finished week as the lock-in rule counts it (ADR 0037): every player counts one
+    game played in a starting slot, the one tapped as locked, else his last. Who started each day is
+    that day's stored lineup; with any day's lineup missing there's nothing sound to count from, so
+    None (no check, rather than a false alarm). Untapped means the last game, for both teams: a
+    lock nobody tapped shows up as a difference from the platform's final."""
+    started: set[tuple[str, UUID, date]] = set()
+    day = week_start
+    while day <= week_end:
+        lineup = league_data.roster_on(session, league_id, day)
+        if not lineup:
+            return None
+        started |= {
+            (team, pid, day)
+            for team, pid, slot in lineup
+            if team in teams and slot not in NON_STARTING_SLOTS
+        }
+        day += timedelta(days=1)
+    opens = datetime.combine(week_start, time(0), NBA_TIMEZONE)
+    taps: dict[UUID, list[UUID]] = defaultdict(list)  # in tap order
+    for lock in game_locks.for_league_since(session, league_id, opens):
+        taps[lock.player_id].append(lock.game_id)
+    games: dict[tuple[str, UUID], list[tuple[date, UUID, float]]] = defaultdict(list)
+    for r in rows:
+        if not r.played or not week_start <= r.game_date <= week_end:
+            continue
+        for team in teams:
+            if (team, r.player_id, r.game_date) in started:
+                games[team, r.player_id].append((r.game_date, r.game_id, value.of(stat_line(r))))
+    totals = dict.fromkeys(teams, 0.0)
+    for (team, pid), played in games.items():
+        played.sort()
+        points = {game_id: pts for _, game_id, pts in played}
+        # The first tap among the games he started, as the reports count a lock (ADR 0034).
+        locked = first_locked_game(taps.get(pid, ()), points)
+        totals[team] += points[locked] if locked is not None else played[-1][2]
+    return {team: round(total, 2) for team, total in totals.items()}
 
 
 def _lineup_matchup(

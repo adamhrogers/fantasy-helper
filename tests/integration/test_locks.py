@@ -310,3 +310,45 @@ def test_daily_and_weekly_use_the_same_locked_game_when_taps_come_out_of_order(
     assert daily.game_id == world.game_ids[TUE]  # the first tap that qualifies, not the earliest
     assert daily.points == pytest.approx(38.0)
     assert weekly.locked_points == pytest.approx(daily.points)
+
+
+def test_a_tap_on_the_opponents_card_tells_the_app_which_game_counts(
+    session: Session, tmp_path: Path
+) -> None:
+    """ADR 0037: the opponent's starters who have played get one tap per game. A tap is kept in
+    the same table as my own locks, and the next run counts that starter as told."""
+    owner = setup_owner(session)
+    for lg in leagues.list_for_user(session, owner.id):
+        team = "1" if lg.platform is Platform.SLEEPER else "13"
+        leagues.upsert(session, lg.model_copy(update={"my_team_external_id": team}))
+    store = seed_snapshots(tmp_path / "raw")
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+
+    def opponent_card() -> dict:  # type: ignore[type-arg]
+        result = run_daily(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+        (daily,) = [lg for lg in result.leagues if lg.lock_in]
+        assert daily.report is not None
+        (card,) = [c for c in daily.report.cards if c.kind is CardKind.OPPONENT_LOCKS]
+        assert card.data is not None
+        return dict(card.data)
+
+    before = opponent_card()
+    untold = before["untold"]
+    assert untold >= 1
+    assert before["matchup"]["their_untold"] == untold  # the chance counts the same starters
+    assert before["matchup"]["win_probability"] is not None
+    target = next(p for p in before["players"] if p["locked_game_id"] is None)
+    player_id, game_id = UUID(target["player_id"]), UUID(target["games"][0]["game_id"])
+
+    (league,) = [
+        lg for lg in leagues.list_for_user(session, owner.id) if lg.platform is Platform.SLEEPER
+    ]
+    game_locks.lock(session, owner.id, league, player_id, game_id, at=NOW)
+    after = opponent_card()
+    assert after["untold"] == untold - 1
+    assert after["matchup"]["their_untold"] == untold - 1
+    (tapped,) = [p for p in after["players"] if p["player_id"] == target["player_id"]]
+    assert tapped["locked_game_id"] == str(game_id)
+
+    game_locks.unlock(session, owner.id, league.id, player_id, game_id)
+    assert opponent_card()["untold"] == untold  # untapped, he's unknown again

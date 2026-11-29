@@ -10,6 +10,8 @@ Everything here is loaded from the database and handed to the engine as plain va
   (docs/spikes/m2-scoring-check.md). Locks have to come from the user, who taps "I locked" on a
   card (ADR 0034): those are the locks read here, and a player already locked this week has
   nothing left to decide.
+- the opponent's starters, each with the games he has played this week and the one the user says
+  he locked (ADR 0037). Untapped means not known, never "not locked".
 """
 
 from collections import defaultdict
@@ -97,6 +99,28 @@ class StarterWeek:
 
 
 @dataclass(frozen=True)
+class OpponentStarter:
+    player_id: UUID
+    name: str
+    slot: str
+    games: tuple[GameScore, ...]  # the games he has played this week before today, in order
+    # The game the user says the opponent locked (ADR 0037). None: not told, so not known.
+    locked: GameScore | None = None
+
+
+@dataclass(frozen=True)
+class OpponentWeek:
+    team: str  # the platform's team ID
+    name: str
+    starters: tuple[OpponentStarter, ...]  # his stored lineup, starting slots only
+
+    @property
+    def untold(self) -> int:
+        """Starters with a game played this week and no lock tapped: the part that's unknown."""
+        return sum(1 for s in self.starters if s.games and s.locked is None)
+
+
+@dataclass(frozen=True)
 class LockInSheet:
     league: League
     rules: LeagueRules
@@ -108,6 +132,7 @@ class LockInSheet:
     projection_snapshot_ids: tuple[UUID, ...]
     prior_cv: float
     starters: tuple[StarterWeek, ...]
+    opponent: OpponentWeek | None = None  # None: no matchup stored for this week
 
 
 class MissingFactsError(Exception):
@@ -220,7 +245,51 @@ def load_lock_in(
         week_start=week_start, week_end=week_end,
         projection_snapshot_ids=tuple(s for s in (game_snapshot, season_snapshot) if s),
         prior_cv=prior_cv, starters=tuple(starters),
+        opponent=_opponent_week(
+            session, league.id, league.my_team_external_id, week, week_start, today, scored, taps
+        ),
     )  # fmt: skip
+
+
+def _opponent_week(
+    session: Session,
+    league_id: UUID,
+    me: str,
+    week: int,
+    week_start: date,
+    today: date,
+    scored: dict[UUID, list[tuple[PlayerGameStatRow, float]]],
+    taps: dict[UUID, list[UUID]],
+) -> OpponentWeek | None:
+    """The opponent's stored lineup, each starter with his played games this week (scored by our
+    box scores, ADR 0022) and the one the user tapped as locked, if any."""
+    team = league_data.opponent(session, league_id, week, me)
+    if team is None:
+        return None
+    lineup = [
+        (pid, slot)
+        for pid, slot in league_data.latest_roster(session, league_id, team)
+        if slot not in NON_STARTING_SLOTS
+    ]
+    names = players.names_and_teams(session, [pid for pid, _ in lineup])
+    starters = []
+    for pid, slot in lineup:
+        games = tuple(
+            GameScore(row.game_id, row.game_date, pts, row.played)
+            for row, pts in scored.get(pid, [])
+            if row.played and week_start <= row.game_date < today
+        )
+        # The same rule as my own locks: the first tap among the games he played (ADR 0034).
+        by_game = {g.game_id: g for g in games}
+        locked_id = first_locked_game(taps.get(pid, ()), by_game)
+        locked = by_game[locked_id] if locked_id is not None else None
+        name = names.get(pid, ("Unknown player", None))[0]
+        starters.append(OpponentStarter(pid, name, slot, games, locked))
+    return OpponentWeek(
+        team=team,
+        name=league_data.team_names(session, league_id).get(team, "Your opponent"),
+        starters=tuple(starters),
+    )
 
 
 def sleeper_shows(

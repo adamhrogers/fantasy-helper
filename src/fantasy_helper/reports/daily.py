@@ -3,8 +3,10 @@
 For a lock-in league: one lock-or-pass card per open decision, read from the registry entry so
 the card says exactly what was logged, plus a recap. Sleeper's numbers don't show locks, so the
 user taps "I locked" on a card (ADR 0034); a player locked this week gets no card and the recap
-lists him. Not tapping is the pass. Every league, lock-in or not, also gets the "what happened"
-cards (`reports.recap`), after any decisions.
+lists him. Not tapping is the pass. Then a card for the opponent's starters who have played this
+week, one tap per game he might have locked, with my chance to win (ADR 0037): there, not tapping
+means not known. Every league, lock-in or not, also gets the "what happened" cards
+(`reports.recap`), after any decisions.
 """
 
 from collections.abc import Sequence
@@ -15,15 +17,19 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.facts import FactMatchup
 from fantasy_helper.domain.recommendations import Action, Recommendation
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind, bullets
-from fantasy_helper.facts.lock_in import LockInSheet, StarterWeek
+from fantasy_helper.facts.lock_in import LockInSheet, OpponentStarter, StarterWeek
 
 
 def lock_in_cards(
-    sheet: LockInSheet, calls: Sequence[tuple[StarterWeek, Recommendation]]
+    sheet: LockInSheet,
+    calls: Sequence[tuple[StarterWeek, Recommendation]],
+    forecast: FactMatchup | None = None,
 ) -> list[Card]:
-    """One lock-or-pass card per call, then the recap; a card saying so if there is nothing."""
+    """One lock-or-pass card per call, then the recap (a card saying so if there is nothing), then
+    the opponent's locks with `forecast`'s chance to win."""
     cards = [_lock_card(starter, rec) for starter, rec in calls]
     decided = {starter.player_id for starter, _ in calls}
     recap = _recap(sheet, decided)
@@ -38,7 +44,85 @@ def lock_in_cards(
                 body="None of your starters has an unlocked game with games still to come.",
             )
         )
+    opponent = opponent_locks_card(sheet, forecast)
+    if opponent is not None:
+        cards.append(opponent)
     return cards
+
+
+def opponent_locks_card(sheet: LockInSheet, forecast: FactMatchup | None) -> Card | None:
+    """The opponent's starters who have played this week, each game one tap ("locked this one",
+    ADR 0037), and my chance to win when it could be worked out. An untapped starter isn't
+    known: the forecast counts him at the engine's estimate with its spread, or once he's done for
+    the week at his last game with the spread of his games. None when no opponent is stored or
+    none of his starters has played yet."""
+    opp = sheet.opponent
+    if opp is None:
+        return None
+    played = [s for s in opp.starters if s.games]
+    if not played:
+        return None
+    starters = len(opp.starters)
+    chance = forecast.win_probability if forecast is not None else None
+    if chance is None:
+        title = f"Week {sheet.week}: which of {opp.name}'s starters locked?"
+    else:
+        title = f"Week {sheet.week} vs {opp.name}: {chance:.0%} to win"
+        if opp.untold:
+            title += f" ({opp.untold} of {starters} starters untold)"
+    body = (
+        f"Tap the game each of {opp.name}'s starters locked, once you know it. A starter not "
+        "tapped counts at the engine's estimate with its spread, or once he's done for the week "
+        "at his last game with the spread of his games."
+    )
+    if chance is not None:
+        body += " The chance uses taps made before this report; a tap now counts from tomorrow's."
+    items: list[str] = []
+    if forecast is not None:
+        items.append(
+            f"Projected: you {forecast.my_points:.0f} (± {forecast.my_sd:.0f}), "
+            f"{opp.name} {forecast.their_points:.0f} (± {forecast.their_sd:.0f})"
+        )
+    items += [_opponent_line(s) for s in played]
+    data: dict[str, JsonValue] = {
+        "week": sheet.week,
+        "opponent": opp.name,
+        "untold": opp.untold,
+        "starters": starters,
+        # What the app sends back when the user taps a game (PUT /v1/locks, ADR 0034).
+        "players": [
+            {
+                "player_id": str(s.player_id),
+                "name": s.name,
+                "slot": s.slot,
+                "locked_game_id": str(s.locked.game_id) if s.locked is not None else None,
+                "games": [
+                    {"game_id": str(g.game_id), "day": g.game_date.isoformat(), "points": g.points}
+                    for g in s.games
+                ],
+            }
+            for s in played
+        ],
+    }
+    if forecast is not None:
+        data["matchup"] = forecast.model_dump(mode="json")
+    return Card(
+        id="opponent-locks",
+        kind=CardKind.OPPONENT_LOCKS,
+        title=title[:120],
+        body=body[:1000],
+        items=bullets(items),
+        reason="Each starter counts one game: the one he locked, or his last if he never locks.",
+        data=data,
+    )
+
+
+def _opponent_line(starter: OpponentStarter) -> str:
+    head = f"{starter.name} ({starter.slot})"
+    if starter.locked is not None:
+        return f"{head}: locked {starter.locked.game_date:%a} at {starter.locked.points:.1f}"
+    games = ", ".join(f"{g.game_date:%a} {g.points:.1f}" for g in starter.games)
+    return f"{head}: {games}, not tapped"
 
 
 def lock_in_unavailable() -> Card:
@@ -81,13 +165,14 @@ def lock_in_report(
     *,
     user_id: UUID,
     generated_at: datetime,
+    forecast: FactMatchup | None = None,
 ) -> ReportDocument:
     return daily_report(
         league_id=sheet.league.id,
         user_id=user_id,
         for_date=sheet.for_date,
         generated_at=generated_at,
-        cards=lock_in_cards(sheet, calls),
+        cards=lock_in_cards(sheet, calls, forecast),
     )
 
 
