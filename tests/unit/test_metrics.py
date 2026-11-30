@@ -198,8 +198,11 @@ def test_the_interval_ends_are_exactly_the_250th_and_the_9750th_value() -> None:
     groups = {("l", w): [rng.gauss(0.5, 5) for _ in range(rng.randint(2, 6))] for w in range(12)}
     out = sorted_resample_averages(groups)
     for index in (248, 249, 250, 9748, 9749, 9750):
-        assert out[index - 1] != out[index] != out[index + 1]
-    assert bootstrap_interval(groups) == (out[249], out[9749])
+        assert out[index] - out[index - 1] > 1e-6
+        assert out[index + 1] - out[index] > 1e-6
+    # The two sums add in a different order, so their last digit can differ. 1e-9 allows that, and
+    # is far smaller than the gaps above.
+    assert bootstrap_interval(groups) == pytest.approx((out[249], out[9749]), abs=1e-9)
     # The reviewer's independent figures for this data: upper end 4.0981031 (not 4.0996174).
     low, high = bootstrap_interval(groups) or (None, None)
     assert high == pytest.approx(4.0981031, abs=1e-6)
