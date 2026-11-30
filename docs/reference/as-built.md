@@ -40,7 +40,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 
 | Area | What exists |
 |---|---|
-| `engine/` | Pure math: `scoring` (each league's weights and bonuses on the shared box score), `distributions` (projection blended with game logs, spread shrunk to a league prior), `lock_in` (backward induction, plus `week_value` for a week's lock-in value), `head_to_head` (ranks and pairs both teams' starters, ADR 0037), `schedule` (daily lineups, most specific slot first), `valuation`, `win_probability`, `streaming`, `baselines`, `reconcile`. |
+| `engine/` | Pure math: `scoring` (each league's weights and bonuses on the shared box score), `distributions` (projection blended with game logs, spread shrunk to a league prior), `lock_in` (backward induction, plus `week_value` for a week's lock-in value), `head_to_head` (ranks and pairs both teams' starters, ADR 0037), `schedule` (daily lineups, most specific slot first), `valuation`, `win_probability`, `streaming`, `stream_lineups` (the three lineups each streaming call saves for scoring, ADR 0041), `baselines`, `reconcile`. |
 | `facts/` | `lock_in.py`, `weekly.py` (FactSheet v1: banked points, the rest of the week, adds left, `period_mismatch`), `availability.py` (out or suspended players get no season fallback). |
 | `registry/` | `calls.log_call`: append-only, deduped, tip-off guard. |
 | `reports/` | `daily.py` (lock-or-pass cards; in a lock-in league, the opponent-locks card, ADR 0037), `weekly.py`, `head_to_head.py` (the lock-in card both reports share), `html.py` (local pages). |
