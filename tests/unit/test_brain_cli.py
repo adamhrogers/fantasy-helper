@@ -1,6 +1,7 @@
 """`fh brain check`: what it asks, what it shows, what it never prints."""
 
 import json
+import re
 from collections.abc import Iterator
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -152,8 +153,11 @@ def test_an_unpriced_model_fails_before_asking(
 def test_there_is_no_way_to_skip_the_question() -> None:
     result = runner.invoke(app, ["brain", "check", "--help"])
     assert result.exit_code == 0
-    assert "--yes" not in result.output
-    assert "--effort" in result.output
+    # GitHub Actions turns on colors, and their codes split option names ("-" and "-effort").
+    # Without this, a "--yes" option would go unnoticed there.
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)
+    assert "--yes" not in output
+    assert "--effort" in output
 
 
 # --- the real wiring, against fake servers on 127.0.0.1 ------------------------------------------
