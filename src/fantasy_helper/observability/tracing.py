@@ -405,3 +405,11 @@ class LangSmithTracer:
 
     def begin(self, run_id: uuid.UUID, tags: dict[str, str]) -> AttemptTrace:
         return AttemptTrace(self._settings, run_id, tags, send_timeout=self._send_timeout)
+
+
+def untraced[R](fn: Callable[[], R]) -> R:
+    """Runs `fn` with tracing off. For wrappers (a LangGraph run) whose own runs would otherwise
+    go to LangSmith from the environment, outside the delivery-checked attempt tracer. Each
+    gateway attempt still traces: it turns tracing back on in its own fresh context."""
+    with tracing_context(enabled=False):
+        return fn()
