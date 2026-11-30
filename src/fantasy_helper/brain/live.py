@@ -8,6 +8,7 @@ have no effect.
 
 import asyncio
 import json
+from collections.abc import Callable
 from typing import Any, cast
 
 import anthropic
@@ -42,9 +43,15 @@ class DeadlineTransport(httpx2.BaseTransport):
     Calling it from a thread that already runs an event loop is not tested and not promised.
     """
 
-    def __init__(self, api_key: str, deadline_seconds: float) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        deadline_seconds: float,
+        on_reply: Callable[[bytes], None] | None = None,
+    ) -> None:
         self._api_key = api_key
         self._deadline = deadline_seconds
+        self._on_reply = on_reply
         self.unreadable_reply = False  # set when a 200 reply could not be decoded or read
 
     def handle_request(self, request: httpx2.Request) -> httpx2.Response:
@@ -72,6 +79,8 @@ class DeadlineTransport(httpx2.BaseTransport):
             try:
                 if body is None:
                     raise ValueError
+                if self._on_reply is not None:
+                    self._on_reply(body)  # the decoded body only; never headers or the request
                 raw = _readable_usage(body)
             except (ValueError, RecursionError):
                 # A reply that can't be decoded or read is paid for but useless. It is handed on
@@ -221,9 +230,19 @@ def _to_error(exc: Exception) -> ExecutorError:
 
 
 class LiveExecutor:
-    def __init__(self, api_key: SecretStr, *, base_url: str = ANTHROPIC_BASE_URL) -> None:
+    """`on_reply` is for `fh fixtures record --draft`: it gets each 200 reply's decoded body, as
+    it came, to be redacted before anything is written."""
+
+    def __init__(
+        self,
+        api_key: SecretStr,
+        *,
+        base_url: str = ANTHROPIC_BASE_URL,
+        on_reply: Callable[[bytes], None] | None = None,
+    ) -> None:
         self._api_key = api_key
         self._base_url = base_url
+        self._on_reply = on_reply
 
     def key_problem(self) -> str | None:
         return key_problem_of(self._api_key.get_secret_value())
@@ -231,7 +250,9 @@ class LiveExecutor:
     def execute(self, call: ModelCall) -> ExecutorResponse:
         if self.key_problem() is not None:
             raise ExecutorError(ErrorKind.OTHER)  # the gateway checks first; this is the backstop
-        transport = DeadlineTransport(self._api_key.get_secret_value(), call.timeout_seconds)
+        transport = DeadlineTransport(
+            self._api_key.get_secret_value(), call.timeout_seconds, self._on_reply
+        )
         http_client = anthropic.DefaultHttpxClient(
             trust_env=False,  # no proxy, certificate or netrc settings from the environment
             follow_redirects=False,  # a redirect is a failure; the key never goes to a second host

@@ -66,10 +66,10 @@ Sizes: S is small, M is medium and L is large. Every PR needs the project checks
 | PR | What it adds | What you can see or try | Size | Needs |
 |---|---|---|---|---|
 | **A1** (merged, PR #56) | Gateway, tracing, cost and spending checks, `fh brain check` | **First real model call**, on made-up data. See the answer, trace ID, tokens and cost. | M | – |
-| **A2** | LangGraph `baseline` graph, `ReportDraft` and a redacted recording | A made-up draft, labelled "not checked". You record one response. | M | A1 |
+| **A2** (built, not merged) | LangGraph `baseline` graph, `ReportDraft` and a redacted recording | A made-up draft, labelled "not checked". You record one response. | M | A1 |
 | **A3** | Guardrails, one rewrite and the engine-only fallback | Bad drafts getting caught, at no cost. Then **your first real-data preview**, using a saved weekly sheet from the dev database. | L | A2 |
 | **A4** | Prompt manifest and `baseline` setup | The setup and prompt version on each preview. CI fails if a prompt changes without a new version. | S | A2 |
-| **A5** (built, not merged) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
+| **A5** (merged, PR #57) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
 | **A6** | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
 | **A7** | Read-only, in-process MCP server v1 | `fh brain tools` lists the tools and runs one on dev data, with no model call. | M | Saved data only |
 | **A8** | `evaluate_move` MCP tool | Score a move by hand and get the engine's answer. | M | A5, A7 |
@@ -83,6 +83,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - The schema sent to Claude leaves out unsupported limits, such as lengths, ranges and recursion. Code checks lengths and counts.
 - Structured output always uses `method="json_schema"`, never forced tool calls.
 - Extend `fh fixtures record` to record one response to the **made-up** sheet. Save only the response body, with IDs and thinking removed, and never the headers. You run it by hand. It's a paid, traced call.
+- **Status (2026-11-30): built, not merged.** `domain/drafts.py`, `brain/draft.py` (the made-up sheet and prompt `baseline-draft-1`), `brain/graph.py` (write → measure; the graph runs untraced, and each gateway attempt is traced with the run, `league:synthetic`, setup and prompt tags), `brain/recording.py` (an allowlist redactor plus an independent check before anything is written). `fh brain draft` shows a draft labelled NOT CHECKED; `fh fixtures record --draft` writes `tests/fixtures/recorded/brain/baseline_draft.json`. Neither reads the database. The contract test skips until Adam records the reply.
 
 **A3: guardrails.** Checks run in this order: schema, facts and numbers, then allowed moves.
 - The AI uses placeholders for facts, players and teams. Code fills in the values, so a correct number can't end up next to the wrong player.
@@ -96,7 +97,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - The manifest stores each prompt's version and hash. Setups name roles and prompts, while config maps roles to models, so each setting lives in one place.
 - Put stable instructions first and the sheet last. Leave caching off at first, because a shared prompt of about 2K tokens would save little.
 
-**A5: daily sheet.** No model calls and no phone changes. **Status (2026-11-30): built, not merged** (ADR 0042). Real sizes and whether six moves is enough are still to be checked after the first scheduled runs.
+**A5: daily sheet.** No model calls and no phone changes. **Status (2026-11-30): merged** (PR #57, ADR 0042). Real sizes and whether six moves is enough are still to be checked after the first scheduled runs.
 - Add `SheetKind.DAILY` and typed daily facts, including the recap, lock choices and moves. Save them with `save_fact_sheet` (`storage/repositories/read_models.py:14`).
 - Extract the move setup now in `pipeline/weekly.py` (about `:481-499`) into shared code, and reuse `engine.schedule.project_week`. Weekly results must not change.
 - Score up to six valid moves individually, plus each allowed combination: at most 63 sets. A combination can't repeat an add or drop, or use more adds than are left. At each step in the AI's order, the gain must be at least the engine's minimum.
@@ -229,7 +230,7 @@ After the deploy that adds A6's table, you'll also need to rerun `scripts/readon
 
 ## Order of work
 
-1. **A1**, then your made-up call. A5 can start alongside it.
+1. **A1**, then your made-up call. A5 can start alongside it. **Done:** A1 merged (PR #56), and the made-up call ran by hand on 2026-11-30 and came out clean.
 2. **A2**, then you record a response.
 3. **A3**, then your first preview of a real weekly sheet.
 4. **A4**. Finish **A5** if needed, then preview daily sheets and compare medium with low effort.
@@ -332,7 +333,7 @@ Also run `uv run fh brain check --help`, which makes no model call. Report any d
 
 ## Checking the whole thing
 
-1. **A1:** compare the terminal's trace ID and token counts with LangSmith, and check the cost against the prices above. The Console's usage totals are another check, but may lag. Turn tracing off and confirm that no call is made.
+1. **A1 (done by hand on 2026-11-30, clean):** compare the terminal's trace ID and token counts with LangSmith, and check the cost against the prices above. The Console's usage totals are another check, but may lag. Turn tracing off and confirm that no call is made.
 2. **A3:** run the bad-draft examples. Preview a real sheet and compare every number with it. Confirm that nothing is saved.
 3. **A5:** check every combination against the engine, confirm that weekly results haven't changed, and measure the sheets.
 4. **A6:** repeat a preview and confirm there's no new charge. Test the spending limit, a failed log save and a rerun after tip-off in the test database.
@@ -342,7 +343,7 @@ Also run `uv run fh brain check --help`, which makes no model call. Report any d
 
 ## Still to confirm
 
-- **In A1:** the package details listed in its brief, real token use and response times, and whether the maximum-cost estimate is high enough.
+- **In A1:** the made-up call ran by hand on 2026-11-30 and came out clean. Still open: real token use and response times, and whether the maximum-cost estimate is high enough (no measured numbers recorded yet).
 - **In the Console:** the exact steps to create a key, and which error appears at the monthly limit. Any API error leads to the engine-only report, so reports are safe either way.
 - **In A5:** real daily sheet sizes, and whether six moves is the right maximum.
 

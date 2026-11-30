@@ -1,4 +1,8 @@
-"""`fh fixtures record`: save redacted real responses as test fixtures (ADR 0012)."""
+"""`fh fixtures record`: save redacted real responses as test fixtures (ADR 0012).
+
+`--draft` instead records one Claude reply to the made-up daily sheet (M4 A2): the reply body
+only, redacted to an allowlist and verified before anything is written. It reads no database.
+"""
 
 from pathlib import Path
 from typing import Annotated
@@ -11,9 +15,16 @@ from fantasy_helper.adapters.redaction import RedactionLeakError
 from fantasy_helper.cli._common import fail, require_db_and_key, transaction
 from fantasy_helper.config import get_settings
 from fantasy_helper.domain.ports import SystemClock
-from fantasy_helper.pipeline.fixtures import FIXTURES_ROOT, record_fixtures, write_fixtures
+from fantasy_helper.pipeline.fixtures import (
+    FIXTURES_ROOT,
+    Fixture,
+    record_fixtures,
+    write_fixtures,
+)
 from fantasy_helper.pipeline.onboarding import MissingCredentialsError
 from fantasy_helper.storage.repositories import users
+
+DRAFT_FIXTURE = "brain/baseline_draft.json"
 
 app = typer.Typer(
     help="Record redacted test fixtures from your real leagues.", no_args_is_help=True
@@ -30,8 +41,20 @@ def record(
             help="Write only these fixtures (e.g. espn_public/game_logs.json); keep the rest.",
         ),
     ] = None,
+    draft: Annotated[
+        bool,
+        typer.Option(
+            "--draft",
+            help=f"Instead, record one paid Claude reply to the made-up sheet ({DRAFT_FIXTURE}).",
+        ),
+    ] = False,
 ) -> None:
     """Fetch every league dataset once, redact it, verify it's clean, then write it."""
+    if draft:
+        if only:
+            raise fail("--draft records one file; it can't be combined with --only")
+        _record_draft(root)
+        return
     url, key = require_db_and_key(get_settings())
     try:
         with transaction(url) as session, make_client() as client:
@@ -51,3 +74,34 @@ def record(
     for path in written:
         typer.echo(f"✓ {path}  {path.stat().st_size / 1024:.0f} KB")
     typer.echo(f"{len(written)} fixtures written to {root} (redacted and verified)")
+
+
+def _record_draft(root: Path) -> None:
+    # Imported here: the league path above doesn't need the model libraries.
+    from fantasy_helper.brain.draft import made_up_request
+    from fantasy_helper.brain.recording import UnsafeRecordingError, redact_reply, verify_clean
+    from fantasy_helper.cli.brain import confirm_paid_call, make_gateway, run_made_up_draft
+
+    settings = get_settings()
+    effort = settings.brain_effort
+    confirm_paid_call(settings, made_up_request(run_id="preview"), effort, "recording")
+    replies: list[bytes] = []
+    outcome = run_made_up_draft(make_gateway(settings, effort, on_reply=replies.append))
+    typer.echo(f"outcome: {outcome.result.outcome}")
+    if not outcome.result.ok or not replies:
+        raise fail("nothing written: the call did not succeed")
+    try:
+        body = redact_reply(replies[-1])
+        verify_clean(body)
+    except UnsafeRecordingError as exc:
+        raise fail(f"nothing written: {exc}") from None
+    fixture = Fixture(
+        path=DRAFT_FIXTURE,
+        data=body,
+        note="Claude's reply to the made-up daily sheet (body only; ids and thinking removed)",
+    )
+    written = write_fixtures([fixture], root, SystemClock().now(), only=frozenset({fixture.path}))
+    for path in written:
+        typer.echo(f"✓ {path}  {path.stat().st_size / 1024:.1f} KB (redacted and verified)")
+    for problem in outcome.problems:
+        typer.echo(f"  shape problem (recorded anyway): {problem}")
