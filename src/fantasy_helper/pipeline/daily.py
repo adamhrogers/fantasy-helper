@@ -8,6 +8,9 @@
    and what was expected against what wasn't. Our day totals are checked against the platform's.
 4. One daily ReportDocument per league: lock cards first, then the recap. Saved (a rerun replaces
    the same day's report, ADR 0026).
+5. One daily FactSheet per league for the writer (pipeline.daily_sheet, ADR 0042): the recap's
+   facts, the logged calls and today's scored streaming moves. Saved by its hash, so an
+   unchanged rerun reuses the row. A sheet that fails is a warning: never the report's failure.
 
 Each league runs in its own savepoints, and the lock calls and the recap in separate ones: a
 recap that breaks never costs the lock calls (which have deadlines), and the other way round.
@@ -22,7 +25,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
-from fantasy_helper.domain.facts import FactMatchup
+from fantasy_helper.domain.facts import DailyFactSheet, FactMatchup
 from fantasy_helper.domain.league import League, LineupMode
 from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.recommendations import Recommendation
@@ -31,11 +34,12 @@ from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.domain.users import User
 from fantasy_helper.engine.lock_in import decide
 from fantasy_helper.engine.reconcile import Agreement
-from fantasy_helper.facts.daily import load_daily
-from fantasy_helper.facts.lock_in import MissingFactsError, StarterWeek, load_lock_in
-from fantasy_helper.facts.weekly import load_weekly
+from fantasy_helper.facts.daily import DailySheet, load_daily
+from fantasy_helper.facts.lock_in import LockInSheet, MissingFactsError, StarterWeek, load_lock_in
+from fantasy_helper.facts.weekly import WeeklySheet, load_weekly
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
+from fantasy_helper.pipeline.daily_sheet import LoggedLockCall, build_daily_sheet
 from fantasy_helper.pipeline.ingest import (
     PLATFORM_NAMES,
     IngestReport,
@@ -51,7 +55,7 @@ from fantasy_helper.reports.daily import daily_report, lock_in_cards, lock_in_un
 from fantasy_helper.reports.head_to_head import head_to_head_card
 from fantasy_helper.reports.recap import recap_cards
 from fantasy_helper.storage.raw_store import RawStore
-from fantasy_helper.storage.repositories import league_data, leagues, nba
+from fantasy_helper.storage.repositories import league_data, leagues, nba, read_models
 from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import PlayerGameStatRow
 
@@ -77,6 +81,12 @@ class LeagueDaily:
     recap_cards: int = 0
     # Our totals for last night and the matchup against the platform's own, both teams.
     day_check: Agreement = field(default_factory=lambda: Agreement(0, 0))
+    # The writer's daily FactSheet, as stored (ADR 0042). Its failure is only ever a warning
+    # (and a retry if a retry can help): the calls, cards, report and push never depend on it.
+    sheet: DailyFactSheet | None = None
+    sheet_failure: FailureKind | None = None
+    # The weekly facts aren't there (settings, the schedule or his team): a gap, not a failure.
+    sheet_skipped: bool = False
 
 
 @dataclass
@@ -94,6 +104,7 @@ class DailyResult:
             [lg.failure for lg in self.ingest.leagues]
             + [lg.failure for lg in self.leagues]
             + [lg.recap_failure for lg in self.leagues]
+            + [lg.sheet_failure for lg in self.leagues]
         )
         return sum(1 for f in parts if f is not None and f.retryable)
 
@@ -163,13 +174,13 @@ def _league_daily(
     """One league's daily report: lock-or-pass cards (lock-in leagues), then what happened."""
     out = LeagueDaily(league, lock_in=lock_in)
     cards: list[Card] = []
+    locked: _LockIn | None = None
     if lock_in:
         try:
             with session.begin_nested():
-                lock_cards, out.calls, out.new_calls = _lock_in_cards(
-                    session, league, user, now, box_scores
-                )
-            cards += lock_cards
+                locked = _lock_in_cards(session, league, user, now, box_scores)
+            cards += locked.cards
+            out.calls, out.new_calls = len(locked.calls), locked.new
         except Exception as exc:
             out.failure = classify_exception(exc)
             log.error(
@@ -197,6 +208,10 @@ def _league_daily(
             out.recap_cards = len(recap)
             if sheet.matchup is not None:
                 out.day_check = sheet.matchup.checked
+    if out.failure is None and out.recap_failure is None:
+        # Lock-call and recap errors are already counted: no sheet then, rather than one
+        # missing what broke.
+        _save_sheet(session, out, now=now, recap=sheet, locked=locked, box_scores=box_scores)
     if not cards or (out.failure is not None and out.recap_cards == 0):
         return out  # nothing worth saving: no calls and no recap (it failed, or was skipped)
     try:
@@ -215,6 +230,70 @@ def _league_daily(
         out.failure = out.failure or classify_exception(exc)
         log.error("daily_report_not_saved", platform=league.platform.value, kind=out.failure.value)
     return out
+
+
+def _save_sheet(
+    session: Session,
+    out: LeagueDaily,
+    *,
+    now: datetime,
+    recap: DailySheet | None,
+    locked: "_LockIn | None",
+    box_scores: Sequence[PlayerGameStatRow],
+) -> None:
+    """Build and save the league's daily FactSheet. Today's facts are the lock-in sheet already
+    loaded in a lock-in league, and one `load_weekly` in any other. Each part fails on its own
+    terms, and only into `sheet_failure` or `sheet_skipped`."""
+    league = out.league
+    platform = league.platform.value
+    weekly: WeeklySheet | None = None
+    if locked is None:
+        try:
+            with session.begin_nested():
+                weekly = load_weekly(session, league, now=now, box_scores=box_scores)
+        except MissingFactsError:
+            out.sheet_skipped = True
+            log.warning("daily_sheet_skipped", platform=platform, reason="facts_missing")
+            return
+        except Exception as exc:
+            _sheet_broke(out, classify_exception(exc), "load")
+            return
+    # Our own code on facts already loaded: a failure here is a bug, as for the recap cards.
+    try:
+        built = build_daily_sheet(
+            league=league,
+            now=now,
+            for_date=now.astimezone(NBA_TIMEZONE).date(),
+            recap=recap,
+            lock_in=None if locked is None else locked.sheet,
+            calls=() if locked is None else locked.calls,
+            weekly=weekly,
+        )
+    except Exception:
+        _sheet_broke(out, FailureKind.BUG, "build")
+        return
+    try:
+        with session.begin_nested():
+            stored = read_models.save_fact_sheet(session, built)
+    except Exception as exc:
+        _sheet_broke(out, classify_exception(exc), "save")
+        return
+    # An unchanged rerun reuses the first row: hand on the id that's actually stored.
+    out.sheet = built.model_copy(update={"id": stored})
+    log.info(
+        "daily_sheet_saved",
+        platform=platform,
+        tokens=built.approx_tokens(),
+        bytes=built.saved_bytes(),
+        status=built.move_status.value,
+        moves=len(built.moves),
+        sets=len(built.move_sets),
+    )
+
+
+def _sheet_broke(out: LeagueDaily, kind: FailureKind, step: str) -> None:
+    out.sheet_failure = kind
+    log.error("daily_sheet_failed", platform=out.league.platform.value, step=step, kind=kind.value)
 
 
 def _recap_broke(out: LeagueDaily, league: League, kind: FailureKind, lock_in: bool) -> None:
@@ -239,16 +318,25 @@ def open_decisions(starters: Sequence[StarterWeek]) -> list[StarterWeek]:
     ]  # fmt: skip
 
 
+@dataclass(frozen=True)
+class _LockIn:
+    cards: list[Card]
+    sheet: LockInSheet
+    calls: list[LoggedLockCall]  # as logged: a rerun hands back the first call, never a new one
+    new: int  # calls logged by this run
+
+
 def _lock_in_cards(
     session: Session,
     league: League,
     user: User,
     now: datetime,
     box_scores: Sequence[PlayerGameStatRow],
-) -> tuple[list[Card], int, int]:
-    """Decide and log each open lock-or-pass call; return the cards, calls, and new calls."""
+) -> _LockIn:
+    """Decide and log each open lock-or-pass call; return the cards, the facts and the calls."""
     sheet = load_lock_in(session, league, now=now, box_scores=box_scores)
     calls: list[tuple[StarterWeek, Recommendation]] = []
+    logged_calls: list[LoggedLockCall] = []
     new = 0
     for starter in open_decisions(sheet.starters):
         assert starter.latest is not None  # noqa: S101 (open_decisions guarantees it)
@@ -260,15 +348,17 @@ def _lock_in_cards(
         if decision is None:
             continue
         rec = lock_or_pass_call(sheet, starter, decision, user_id=user.id, now=now)
-        logged, created = log_call(session, rec, dedupe_key(starter), now=now)
+        key = dedupe_key(starter)
+        logged, created = log_call(session, rec, key, now=now)
         calls.append((starter, logged))
+        logged_calls.append(LoggedLockCall(dedupe_key=key, call=logged))
         new += int(created)
     forecast, h2h = (
         _weekly_views(session, league, now, box_scores)
         if sheet.opponent is not None
         else (None, None)
     )
-    return lock_in_cards(sheet, calls, forecast, h2h), len(calls), new
+    return _LockIn(lock_in_cards(sheet, calls, forecast, h2h), sheet, logged_calls, new)
 
 
 def _weekly_views(
@@ -362,6 +452,25 @@ def daily_summary(result: DailyResult, attempts: int) -> tuple[str, list[str]]:
         problems.append(
             f"recap cards failed for {n} {platform} league{'s' if n > 1 else ''} (the lock calls "
             f"are saved): {outcome(kind, attempts)}"
+        )
+    sheet_failed = Counter(
+        (PLATFORM_NAMES[lg.league.platform], lg.sheet_failure)
+        for lg in result.leagues
+        if lg.sheet_failure is not None
+    )
+    for (platform, kind), n in sorted(
+        sheet_failed.items(), key=lambda kv: (kv[0][0], kv[0][1].value)
+    ):
+        problems.append(
+            f"the writer's daily facts failed for {n} {platform} league{'s' if n > 1 else ''} "
+            f"(the report is unaffected): {outcome(kind, attempts)}"
+        )
+    sheets_skipped = sum(1 for lg in result.leagues if lg.sheet_skipped)
+    if sheets_skipped:
+        problems.append(
+            f"the writer's daily facts were skipped for {sheets_skipped} "
+            f"league{'s' if sheets_skipped > 1 else ''}: settings, the schedule or your team "
+            "aren't loaded yet (nothing to retry)"
         )
     skipped = sum(1 for lg in result.leagues if lg.recap_skipped)
     if skipped:

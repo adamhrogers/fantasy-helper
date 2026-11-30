@@ -66,8 +66,6 @@ from fantasy_helper.engine.running_totals import running_totals
 from fantasy_helper.engine.schedule import PlayerWeek, WeekProjection, fill_day, project_week
 from fantasy_helper.engine.schedule import starting_slots as expand_slots
 from fantasy_helper.engine.stream_lineups import Lineup, MoveLineups, move_lineups
-from fantasy_helper.engine.streaming import StreamMove, plan_streams
-from fantasy_helper.engine.valuation import replacement_levels, value_over_replacement
 from fantasy_helper.engine.win_probability import win_probability
 from fantasy_helper.facts.weekly import (
     BENCHED,
@@ -82,6 +80,7 @@ from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, IngestReport, phone_summary, run_ingest
 from fantasy_helper.pipeline.lock_calls import ENGINE_PRODUCER
 from fantasy_helper.pipeline.retry import classify_exception, outcome
+from fantasy_helper.pipeline.stream_setup import stream_setup
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.weekly import weekly_report
 from fantasy_helper.storage.raw_store import RawStore
@@ -167,15 +166,6 @@ def run_weekly(
             f"{sum(lg.new_calls for lg in done)} calls newly logged.",
         )
     return result
-
-
-def protected_from_drops(players: Sequence[WeekPlayer], vor: dict[UUID, float]) -> frozenset[UUID]:
-    """Players never suggested as drops: anyone above replacement on his season average, and
-    anyone without one yet (fewer than 3 games: back from injury, a rookie), whose value can't
-    be judged from a week with no games."""
-    return frozenset(
-        p.player_id for p in players if p.season_per_game is None or vor.get(p.player_id, 0) > 0
-    )
 
 
 def _weeks(players: Sequence[WeekPlayer], points: bool) -> list[PlayerWeek]:
@@ -472,36 +462,11 @@ def _league_week(
     box_scores: Sequence[PlayerGameStatRow],
 ) -> LeagueWeekly:
     ws = load_weekly(session, league, now=now, box_scores=box_scores)
-    points = bool(ws.rules.scoring.weights)
-    lock_in = ws.rules.lineup_mode is LineupMode.LOCK_IN
-    slots = ws.rules.roster_slots
+    setup = stream_setup(ws)
+    points, lock_in, slots, vor = setup.points, setup.lock_in, setup.slots, setup.vor
     mine = _project(ws, ws.mine, points)
     theirs = _project(ws, ws.opponent, points, opponent=True) if ws.opponent else None
-
-    levels = replacement_levels([(fa.positions, fa.per_game) for fa in ws.free_agents], slots)
-
-    def season(p: WeekPlayer) -> float:
-        return p.season_per_game if p.season_per_game is not None else p.per_game
-
-    # Value over replacement means points: categories leagues get none (P9).
-    vor = (
-        {
-            p.player_id: value_over_replacement(season(p), p.positions, slots, levels)
-            for p in ws.mine.players
-        }
-        if points
-        else {}
-    )
-    moves: list[StreamMove] = []
-    if points and not lock_in and ws.adds_left:
-        keep = protected_from_drops(ws.mine.players, vor)
-        moves = plan_streams(
-            [p.week for p in ws.mine.active],
-            [fa.week for fa in ws.free_agents],
-            slots,
-            adds_left=ws.adds_left,
-            keep=keep,
-        )
+    moves = setup.moves
 
     matchup = (
         _matchup(ws, ws.opponent, mine, theirs)

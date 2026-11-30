@@ -158,6 +158,7 @@ These steps depend on each other, so they're ordered. B and C run in parallel at
 - **The snapshot overlap ended 2026-11-16** (the Mac's schedule and GitHub's are removed; Cloud Run is the only timer). **Next:** part 3 (the API and sign-in), part 4 (the phone app) and part 5 (push, backups, the exit test). All of it, in order: [m3-plan.md](m3-plan.md).
 
 - **M3 is done (2026-11-29):** all five parts are merged and the exit test passed ([m3-plan.md](m3-plan.md), "How M3 finished"). The daily backup ran successfully twice and is **paused** (Adam's call; [runbooks/backups.md](runbooks/backups.md#paused-since-2026-11-29)). Lock-in v2's stage 3 is **tabled** and isn't part of M3. **M4 is next.** Its dates below, and those of later milestones, no longer drive the work (top of this page).
+- **M4 lane A (2026-11-30):** A1, the Claude gateway, is merged (PR #56; ADRs 0038–0040). A5, saved daily sheets with scored moves, is built, not merged (ADR 0042). A2 is next. The plan, PR by PR: [m4-plan.md](m4-plan.md).
 
 The lanes as built and planned (the first version of this table had a magic link, Cloudflare Pages and GitHub cron workflows):
 

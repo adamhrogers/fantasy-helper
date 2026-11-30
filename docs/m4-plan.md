@@ -65,11 +65,11 @@ Sizes: S is small, M is medium and L is large. Every PR needs the project checks
 
 | PR | What it adds | What you can see or try | Size | Needs |
 |---|---|---|---|---|
-| **A1** | Gateway, tracing, cost and spending checks, `fh brain check` | **First real model call**, on made-up data. See the answer, trace ID, tokens and cost. | M | – |
+| **A1** (merged, PR #56) | Gateway, tracing, cost and spending checks, `fh brain check` | **First real model call**, on made-up data. See the answer, trace ID, tokens and cost. | M | – |
 | **A2** | LangGraph `baseline` graph, `ReportDraft` and a redacted recording | A made-up draft, labelled "not checked". You record one response. | M | A1 |
 | **A3** | Guardrails, one rewrite and the engine-only fallback | Bad drafts getting caught, at no cost. Then **your first real-data preview**, using a saved weekly sheet from the dev database. | L | A2 |
 | **A4** | Prompt manifest and `baseline` setup | The setup and prompt version on each preview. CI fails if a prompt changes without a new version. | S | A2 |
-| **A5** | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
+| **A5** (built, not merged) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
 | **A6** | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
 | **A7** | Read-only, in-process MCP server v1 | `fh brain tools` lists the tools and runs one on dev data, with no model call. | M | Saved data only |
 | **A8** | `evaluate_move` MCP tool | Score a move by hand and get the engine's answer. | M | A5, A7 |
@@ -96,7 +96,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - The manifest stores each prompt's version and hash. Setups name roles and prompts, while config maps roles to models, so each setting lives in one place.
 - Put stable instructions first and the sheet last. Leave caching off at first, because a shared prompt of about 2K tokens would save little.
 
-**A5: daily sheet.** No model calls and no phone changes.
+**A5: daily sheet.** No model calls and no phone changes. **Status (2026-11-30): built, not merged** (ADR 0042). Real sizes and whether six moves is enough are still to be checked after the first scheduled runs.
 - Add `SheetKind.DAILY` and typed daily facts, including the recap, lock choices and moves. Save them with `save_fact_sheet` (`storage/repositories/read_models.py:14`).
 - Extract the move setup now in `pipeline/weekly.py` (about `:481-499`) into shared code, and reuse `engine.schedule.project_week`. Weekly results must not change.
 - Score up to six valid moves individually, plus each allowed combination: at most 63 sets. A combination can't repeat an add or drop, or use more adds than are left. At each step in the AI's order, the gain must be at least the engine's minimum.
@@ -104,6 +104,8 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - The engine's own plan stays as it is. It can drop a player it added earlier, so not all of its moves will work as individual candidates.
 - The combination table is saved and hashed so drafts can be replayed, but it **isn't sent to Claude**. Test the part that's sent against the existing 12K-token budget, then measure its real size. Cover leagues with no moves.
 - Check whether a database constraint limits sheet kinds. Use one sheet per league and date, so an unchanged rerun keeps the same hash.
+- **For B1:** settle daily and weekly ties before logging. Save `detail.week` and `detail.lineups` (`no_move`, `engine`, `baseline`) with the first stream call. The first call saved for each league, week and added player is the headline call, and daily usually runs first. If it has no lineups, it can never be graded, and a repeat can't replace it.
+- **For A6:** use the stored sheet ID. Update the grader and ADR 0041 for `ai:` keys before B2 logs AI calls.
 
 **A6: log and registry helpers.** Uses the next free migration number (0010 today).
 - The new append-only table blocks updates and deletes, and has row-level security, no policies and a league link. Its typed columns cover:

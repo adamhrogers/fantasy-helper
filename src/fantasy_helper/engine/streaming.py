@@ -12,6 +12,9 @@ from uuid import UUID
 from fantasy_helper.domain.league import RosterSlot
 from fantasy_helper.engine.schedule import PlayerWeek, project_week
 
+MIN_GAIN = 1.0  # expected points a move must add to be suggested
+SHORTLIST = 40  # free agents tried: the ones with the most expected points this week
+
 
 @dataclass(frozen=True)
 class StreamMove:
@@ -28,14 +31,14 @@ def plan_streams(
     *,
     adds_left: int,
     keep: frozenset[UUID] = frozenset(),
-    min_gain: float = 1.0,
-    shortlist: int = 40,
+    min_gain: float = MIN_GAIN,
+    shortlist: int = SHORTLIST,
 ) -> list[StreamMove]:
     """Up to `adds_left` moves, each adding at least `min_gain` expected points. Players in
     `keep` (say, a star resting this week) are never suggested as drops. Only the `shortlist`
     free agents with the most expected points this week are tried, which keeps it quick."""
     current = list(roster)
-    pool = sorted(free_agents, key=lambda p: -sum(d.expected for _, d in p.games))[:shortlist]
+    pool = stream_pool(free_agents, shortlist)
     moves: list[StreamMove] = []
     for _ in range(max(adds_left, 0)):
         base = project_week(current, slots)
@@ -57,3 +60,9 @@ def plan_streams(
         current.append(next(fa for fa in pool if fa.player_id == best.add))
         pool = [fa for fa in pool if fa.player_id != best.add]
     return moves
+
+
+def stream_pool(free_agents: Sequence[PlayerWeek], shortlist: int = SHORTLIST) -> list[PlayerWeek]:
+    """The `shortlist` free agents with the most expected points this week. The sort is stable,
+    so ties keep the order they came in."""
+    return sorted(free_agents, key=lambda p: -sum(d.expected for _, d in p.games))[:shortlist]

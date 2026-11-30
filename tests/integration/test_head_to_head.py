@@ -176,10 +176,10 @@ def test_a_failure_drops_only_what_depends_on_it(
     assert "head-to-head" in base.cards
     assert base.chance is not None
 
-    loads: list[int] = []
+    loads: list[str] = []  # each load's platform: the other leagues' daily sheets load too
 
     def counting_load(*args: Any, **kwargs: Any) -> Any:
-        loads.append(1)
+        loads.append(args[1].platform.value)
         return load_weekly(*args, **kwargs)
 
     monkeypatch.setattr(daily_module, "load_weekly", counting_load)
@@ -205,11 +205,11 @@ def test_a_failure_drops_only_what_depends_on_it(
     if broken in ("facts", "card"):
         assert chance == base.chance  # the forecast is untouched
         assert "head-to-head" not in ids(cards)
-        assert loads == [1]  # one load serves both
+        assert loads.count(SLEEPER) == 1  # one load serves both
     elif broken == "forecast":
         assert chance is None  # only the chance goes
         assert "head-to-head" in ids(cards)
-        assert loads == [1]
+        assert loads.count(SLEEPER) == 1
     else:
         assert chance is None
         assert "head-to-head" not in ids(cards)
@@ -326,7 +326,19 @@ def test_a_daily_failure_warns_with_the_platform_and_the_kind_only(
     }[broken]
     monkeypatch.setattr(daily_module, target, boom)
     run.daily()
-    assert warned(log) == [{"event": e, "platform": SLEEPER, "kind": "bug"} for e in events]
+    got = warned(log)
+    sheets = [w for w in got if w["event"] == "daily_sheet_failed"]
+    assert [w for w in got if w not in sheets] == [
+        {"event": e, "platform": SLEEPER, "kind": "bug"} for e in events
+    ]
+    # A broken weekly load also costs each other league's daily sheet (ADR 0042), never the report.
+    sheet_failed = {
+        "event": "daily_sheet_failed",
+        "platform": "espn",
+        "step": "load",
+        "kind": "bug",
+    }
+    assert sheets == ([sheet_failed] * 2 if broken == "load" else [])
 
 
 # ---- the weekly overview

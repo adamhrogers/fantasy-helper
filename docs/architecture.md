@@ -98,7 +98,7 @@ All of these live in one Python package, `src/fantasy_helper/`, with strict inte
 | `identity` | Canonical player registry and cross-platform ID crosswalk (ESPN ↔ Sleeper ↔ provider IDs ↔ normalized names) | **Gap in the spec.** Sleeper has no ESPN IDs for NBA players, so links are made by normalized name and team, conservatively, with manual overrides (ADR 0018). |
 | `storage` | SQLAlchemy 2.0 tables, repositories, Alembic migrations, raw payload store | Supabase Postgres from M0. CI tests against a Postgres service container. |
 | `engine` | Deterministic math (see §6) | Pure functions. Each result carries provenance (the snapshot and settings IDs it used). |
-| `facts` | Builds one **FactSheet** per league per run: compact facts with IDs, plus engine-generated **candidate moves** with EV and baseline | Stored and hashed. **It's the replay unit for regression evals and shadow runs.** |
+| `facts` | Builds one **FactSheet** per league per run: compact facts with IDs, plus engine-generated **candidate moves** with EV and baseline. The daily sheet also stores a total for every allowed set of up to six scored moves (ADR 0042) | Stored and hashed. **It's the replay unit for regression evals and shadow runs.** |
 | `brain` | LangGraph graphs (`baseline`, `council`), agents, versioned prompts, structured output schemas, guardrails, LLM gateway | See §7 |
 | `mcp_server` | One FastMCP server over our data model, **read-only** tools | Our own agents (pipeline, chat API) call it **in-process** (in-memory transport); stdio or streamable HTTP only for outside clients (ADR 0020) |
 | `registry` | Append-only recommendation log, tip-off guard, follow detection | See §8 |
@@ -121,7 +121,7 @@ All of these live in one Python package, `src/fantasy_helper/`, with strict inte
 |---|---|---|---|
 | **raw** | Every source response as received (gzipped JSON), keyed by source, endpoint, league and `pulled_at` | **Cloudflare R2** (10 GB free) from M3, one bucket for every environment, **kept forever**; local disk for development (ADR 0023) | Immutable. Kept **out of Postgres**, because ESPN payloads would use up a 500 MB free tier in weeks. |
 | **core** | Normalized domain data | Supabase Postgres from M0 (separate dev and prod projects), **current season only** | Versioned where grading depends on it. Past seasons live in the archive (§5.5). |
-| **derived** | FactSheets, reports, recommendations, grades, report cards, run log, **read models** (§5.4) | Same database | Recommendations are insert-only. Grades go in a separate table. Read models are rebuilt each run. |
+| **derived** | FactSheets (weekly, and daily from M4: ADR 0042), reports, recommendations, grades, report cards, run log, **read models** (§5.4) | Same database | Recommendations are insert-only. Grades go in a separate table. Read models are rebuilt each run. |
 | **archive** | Each finished season's tables as Parquet, plus nightly backups of the tables that can't be rebuilt from raw | Cloudflare R2 | Written once per season (archive) or nightly (backups). Read with DuckDB, no database needed. |
 
 ### 5.2 Versioning rules (from "Same snapshot")
@@ -162,7 +162,7 @@ There are two kinds of reads, and they're stored differently:
 - At five seasons (3.6 million rows), two queries reached about 25 ms until composite indexes such as `(snapshot_id, player_id)` brought them back down.
 
 **What dominates latency, biggest first:** model round trips (about 1–3 s per tool call), cold starts, new connections, then the network (about 1–5 ms when the server and database share a region). The query itself is the smallest cost. So:
-- Agents get **few, coarse, batched tools**, and the FactSheet answers the nightly report with **zero** tool calls, held to a token budget by a test.
+- Agents get **few, coarse, batched tools**, and the FactSheet answers the nightly report with **zero** tool calls, held to a token budget by a test. The daily sheet's move-set table is saved but never sent (ADR 0042).
 - The API keeps a connection pool open and runs in the database's region: Supabase `us-east-1` and Cloud Run `us-east4`, both in Northern Virginia.
 - No cache tier, vector database or second database.
 

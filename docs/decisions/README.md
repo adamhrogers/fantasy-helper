@@ -52,6 +52,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0039](0039-a-trace-failure-means-no-ai-draft.md) | A trace failure means no AI draft: the answer is thrown away, the cost kept, and the gateway stops | Accepted · 2026-11-29 |
 | [0040](0040-spending-limits.md) | Spending limits: a price table, a worst-case reservation before each call, and a limit per run | Accepted · 2026-11-29 |
 | [0041](0041-how-the-engines-saved-calls-are-scored.md) | How the engine's saved calls are scored: against the simple choice, from what was known at the time; streaming calls save the lineups that needs, and no grades are saved yet | Accepted · 2026-11-29 |
+| [0042](0042-saved-daily-sheets-include-scored-move-combinations.md) | Saved daily sheets include scored move combinations: up to six moves chosen for variety, an unrounded total for every allowed set, and the stored row's ID | Accepted · 2026-11-30 |
 
 ## Template
 

@@ -3,6 +3,7 @@
 
 import time
 import webbrowser
+from itertools import permutations
 from pathlib import Path
 from typing import Annotated
 
@@ -28,12 +29,13 @@ from fantasy_helper.cli._runs import (
     start_next,
 )
 from fantasy_helper.config import get_settings
+from fantasy_helper.domain.facts import DailyFactSheet, FactMoveSet, MoveChoiceError, MoveStatus
 from fantasy_helper.domain.ports import SystemClock
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.runs import RunKind, RunRecord
 from fantasy_helper.observability.events import RunEvents, events_from_settings
 from fantasy_helper.observability.healthchecks import heartbeat_from_settings
-from fantasy_helper.pipeline.daily import DailyResult, daily_summary, run_daily
+from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary, run_daily
 from fantasy_helper.pipeline.freshness import require_snapshot_today
 from fantasy_helper.pipeline.weekly import WeeklyResult, run_weekly, weekly_summary
 from fantasy_helper.storage.raw_store import RawStore
@@ -171,15 +173,19 @@ def record_run_safely(url: str, run: RunRecord) -> None:
 
 
 def _print(result: DailyResult, path: Path | None) -> None:
+    in_ingest = {i.league.id for i in result.ingest.leagues if i.failure}
     for lg in result.leagues:
         if lg.failure is not None:
             typer.echo(f"✗ {lg.league.name!r}: {lg.failure.describe}")
+            if lg.league.id not in in_ingest:  # those never got as far as the sheet
+                _print_sheet(lg)
             continue
         if lg.recap_skipped and lg.report is None:
             typer.echo(
                 f"- {lg.league.name!r}: no report (settings, the schedule or your team aren't "
                 "loaded yet)"
             )
+            _print_sheet(lg)
             continue
         calls = (
             f"{lg.calls} lock-or-pass calls ({lg.new_calls} newly logged), " if lg.lock_in else ""
@@ -191,7 +197,70 @@ def _print(result: DailyResult, path: Path | None) -> None:
             typer.echo("  ⚠ recap skipped: settings, the schedule or your team aren't loaded yet")
         for card in lg.report.cards if lg.report else ():
             typer.echo(f"    · {card.title}")
+        _print_sheet(lg)
     typer.echo(f"report: {path}" if path else "no report")
+
+
+_NO_MOVES = {
+    MoveStatus.LOCK_IN: "lineups lock in this league",
+    MoveStatus.CATEGORIES: "a categories league",
+    MoveStatus.NO_ADD_LIMIT: "the league's add limit isn't known",
+    MoveStatus.NO_ADDS_LEFT: "no adds left",
+}
+
+
+def _print_sheet(lg: LeagueDaily) -> None:
+    """The writer's daily FactSheet: its size, the scored moves and the best combination of
+    them against the engine's own plan (which shows whether six moves are enough)."""
+    sheet = lg.sheet
+    if sheet is None:
+        if lg.sheet_failure is not None:
+            typer.echo(f"    sheet: failed: {lg.sheet_failure.describe}")
+        elif lg.sheet_skipped:
+            typer.echo("    sheet: skipped (settings, the schedule or your team aren't loaded yet)")
+        else:
+            typer.echo("    sheet: not built, because another part of the run failed")
+        return
+    size = (
+        f"about {sheet.approx_tokens():,} tokens for the writer, "
+        f"{sheet.saved_bytes() / 1024:.1f} KB saved"
+    )
+    if sheet.move_status is not MoveStatus.SCORED:
+        why = _NO_MOVES.get(
+            sheet.move_status, f"none adds {sheet.min_gain:g} expected points or more"
+        )
+        typer.echo(f"    sheet: {size}; no moves: {why}")
+        return
+    typer.echo(f"    sheet: {size}; {len(sheet.moves)} moves, {len(sheet.move_sets)} combinations")
+    for m in sheet.moves:
+        typer.echo(
+            f"      {m.id} add {m.add_name}, drop {m.drop_name}: {m.gain:+.1f} "
+            f"({m.games_added:+d} games)"
+        )
+    best = _best_set(sheet)
+    plan = f"{sum(m.gain for m in sheet.engine_plan):+.1f}" if sheet.engine_plan else "none"
+    if best is not None and sheet.no_move_points is not None:
+        typer.echo(
+            f"      best combination: {' + '.join(best.move_ids)}, "
+            f"{best.points - sheet.no_move_points:+.1f} (engine plan: {plan})"
+        )
+
+
+def _best_set(sheet: DailyFactSheet) -> FactMoveSet | None:
+    """The highest unrounded total among sets with at least one order `step_gains` accepts;
+    ties go to fewer moves, then move ids."""
+
+    def makeable(s: FactMoveSet) -> bool:
+        for order in permutations(s.move_ids):
+            try:
+                sheet.step_gains(order)
+            except MoveChoiceError:
+                continue
+            return True
+        return False
+
+    ok = [s for s in sheet.move_sets if makeable(s)]
+    return min(ok, key=lambda s: (-s.points, len(s.move_ids), s.move_ids), default=None)
 
 
 @app.command("weekly")
