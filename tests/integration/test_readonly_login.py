@@ -39,6 +39,10 @@ def apply_login(engine: Engine) -> None:
 def drop_login(engine: Engine) -> None:
     with engine.begin() as conn:
         if conn.exec_driver_sql("select 1 from pg_roles where rolname = 'fh_readonly'").first():
+            # Lock every table first, as the setup does, so this only ever waits on autovacuum.
+            # DROP OWNED alone deadlocked with its vacuum in CI (2026-11-30).
+            for table in public_tables(conn):
+                conn.exec_driver_sql(f'LOCK TABLE public."{table}" IN ACCESS EXCLUSIVE MODE')
             conn.exec_driver_sql("DROP OWNED BY fh_readonly")
             conn.exec_driver_sql("DROP ROLE fh_readonly")
 

@@ -34,13 +34,13 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `pipeline/` | `snapshot.py`, `onboarding.py` (`fh league add`), `fixtures.py` (`fh fixtures record`), `ingest.py`. |
 | `observability/` | `logs.py` (structlog with secret redaction), `tracing.py` (LangSmith), `alerts.py` (ntfy). |
 | `cli/` | `fh version | keygen | doctor | snapshot | league add/list | fixtures record | ingest | run daily | run weekly`. |
-| Empty, waiting | `brain`, `delivery`, `evaluation`, `api`, `mcp_server` (docstring only). |
+| Empty, waiting | `brain`, `delivery`, `api`, `mcp_server` (docstring only). |
 
 **Added in M2:**
 
 | Area | What exists |
 |---|---|
-| `engine/` | Pure math: `scoring` (each league's weights and bonuses on the shared box score), `distributions` (projection blended with game logs, spread shrunk to a league prior), `lock_in` (backward induction, plus `week_value` for a week's lock-in value), `head_to_head` (ranks and pairs both teams' starters, ADR 0037), `schedule` (daily lineups, most specific slot first), `valuation`, `win_probability`, `streaming`, `baselines`, `reconcile`. |
+| `engine/` | Pure math: `scoring` (each league's weights and bonuses on the shared box score), `distributions` (projection blended with game logs, spread shrunk to a league prior), `lock_in` (backward induction, plus `week_value` for a week's lock-in value), `head_to_head` (ranks and pairs both teams' starters, ADR 0037), `schedule` (daily lineups, most specific slot first), `valuation`, `win_probability`, `streaming`, `stream_lineups` (the three lineups each streaming call saves for scoring, ADR 0041), `baselines`, `reconcile`. |
 | `facts/` | `lock_in.py`, `weekly.py` (FactSheet v1: banked points, the rest of the week, adds left, `period_mismatch`), `availability.py` (out or suspended players get no season fallback). |
 | `registry/` | `calls.log_call`: append-only, deduped, tip-off guard. |
 | `reports/` | `daily.py` (lock-or-pass cards; in a lock-in league, the opponent-locks card, ADR 0037), `weekly.py`, `head_to_head.py` (the lock-in card both reports share), `html.py` (local pages). |
@@ -55,9 +55,10 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `pipeline/` | `raw_upload.py`, `freshness.py` (the completion marker and `--require-snapshot-today`), `morning.py` (when a morning set counts as complete). |
 | `adapters/` | `cloud_run.py`: one job starts the next, as its own service account (the morning chain, ADR 0028). |
 | `observability/` | `healthchecks.py`: start, success and fail pings; a ping never raises. |
-| `cli/` | `_common.py` (`watched`, `crash_guard`, `REPORTED_EXIT` = 3), `_runs.py` (retries, one ending per run, `start_next`), `report.py` (`fh report open`), `raw.py`, plus `fh migrate`. |
+| `cli/` | `_common.py` (`watched`, `crash_guard`, `REPORTED_EXIT` = 3), `_runs.py` (retries, one ending per run, `start_next`), `report.py` (`fh report open`, `fh report grades`), `raw.py`, plus `fh migrate`. |
 | Outside `src/` | `Dockerfile` (one image for every job), `.github/workflows/deploy.yml | container.yml | snapshot.yml`, `scripts/gcp-setup.sh | gcp-secrets.sh | fh-prod.sh | healthchecks-setup.sh`, and `scripts/jobs.conf`, the one table of jobs that Cloud Scheduler, the chain's permissions and Healthchecks are all set from. `tests/unit/test_workflows.py` and `test_scripts.py` hold the workflow, the scripts and that table to each other. |
-| Still empty | `brain`, `mcp_server` (M4), `evaluation` (M6). |
+| `evaluation/` | Scores the engine's saved lock-or-pass, streaming and matchup-odds calls (ADR 0041). `metrics.py`: the rules, the bootstrap and the summary, with no database access. `grader.py`: loads the calls, box scores, rules and matchups. `fh report grades` (`cli/report.py`) prints the results from a read-only transaction. Nothing is saved. Saved grades come in M6. |
+| Still empty | `brain`, `mcp_server` (M4). |
 
 **Added in M3 (part 4, the phone app):** none of it is Python and none of it is under `src/`, so the import contracts don't apply; `web/` has its own checks (`.github/workflows/web.yml`).
 

@@ -232,7 +232,7 @@ def _move(index: int, rec: Recommendation) -> Card:
         ),
         reason=f"Comes out ahead {rec.confidence:.0%} of the time, judging by the games' spread.",
         recommendation_id=rec.id,
-        data=dict(d),
+        data={k: v for k, v in d.items() if k != "lineups"},  # saved for grading, not shown
     )
 
 

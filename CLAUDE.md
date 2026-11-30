@@ -20,6 +20,7 @@ uv run fh raw upload [--dry-run]          # copy local raw snapshots to R2 (neve
 uv run fh ingest                          # load leagues + snapshots into the database (idempotent)
 uv run fh migrate                         # bring DATABASE_URL's schema to head (the deploy runs this in the cloud)
 uv run fh report open [weekly]            # show the latest report saved in the database
+uv run fh report grades [--calls]         # score the engine's saved calls (ADR 0041); read-only, saves nothing
 uv run fh serve                           # the phone app's API (Cloud Run runs this; needs DATABASE_URL and FH_SUPABASE_URL)
 uv run fh openapi > web/openapi.json      # the API's committed schema (a test fails when it drifts)
 cd web && npm ci                          # the phone app: install (Node 24 per web/.node-version; npm 11 per packageManager)

@@ -51,6 +51,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0038](0038-one-gateway-with-limited-attempts.md) | One gateway to Claude, with at most two attempts, validated answers and a locked-down client | Accepted · 2026-11-29 |
 | [0039](0039-a-trace-failure-means-no-ai-draft.md) | A trace failure means no AI draft: the answer is thrown away, the cost kept, and the gateway stops | Accepted · 2026-11-29 |
 | [0040](0040-spending-limits.md) | Spending limits: a price table, a worst-case reservation before each call, and a limit per run | Accepted · 2026-11-29 |
+| [0041](0041-how-the-engines-saved-calls-are-scored.md) | How the engine's saved calls are scored: against the simple choice, from what was known at the time; streaming calls save the lineups that needs, and no grades are saved yet | Accepted · 2026-11-29 |
 
 ## Template
 

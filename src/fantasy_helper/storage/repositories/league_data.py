@@ -1,6 +1,7 @@
 """Per-league data: settings versions, teams, daily rosters, matchups and transactions."""
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
@@ -207,6 +208,34 @@ def latest_rules(session: Session, league_id: UUID) -> tuple[int, LeagueRules] |
     # The stored JSON includes the computed content_hash, which isn't an input field.
     fields = {k: v for k, v in row.rules.items() if k != "content_hash"}
     return row.version, LeagueRules.model_validate(fields)
+
+
+def rules_at_version(session: Session, league_id: UUID, version: int) -> LeagueRules | None:
+    """The league's rules at one exact settings version, or None if that version isn't saved.
+    Never falls back to the latest: a call is graded by the rules it was made under."""
+    row = session.scalars(
+        select(LeagueSettingsVersionRow).where(
+            LeagueSettingsVersionRow.league_id == league_id,
+            LeagueSettingsVersionRow.version == version,
+        )
+    ).first()
+    if row is None or not isinstance(row.rules, dict):
+        return None  # saved rules that aren't a JSON object can't be read: no rules
+    fields = {k: v for k, v in row.rules.items() if k != "content_hash"}
+    return LeagueRules.model_validate(fields)
+
+
+def matchups_in_periods(
+    session: Session, league_id: UUID, periods: Sequence[int]
+) -> list[MatchupRow]:
+    """Every matchup of a league in the given periods, for one batch read."""
+    return list(
+        session.scalars(
+            select(MatchupRow).where(
+                MatchupRow.league_id == league_id, MatchupRow.period.in_(list(periods))
+            )
+        )
+    )
 
 
 def latest_roster(
