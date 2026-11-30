@@ -42,3 +42,25 @@ def test_the_next_job_in_the_morning_chain_is_unset_unless_the_deploy_sets_it(
     job = "projects/fantasy-helper-123456/locations/us-east4/jobs/weekly"
     monkeypatch.setenv("FH_NEXT_JOB", job)
     assert Settings().next_job == job
+
+
+def test_brain_settings_have_safe_defaults() -> None:
+    settings = Settings()
+    assert settings.brain_model == "claude-sonnet-5-5"
+    assert settings.brain_effort == "medium"
+    assert str(settings.brain_run_limit_usd) == "1.00"
+
+
+@pytest.mark.parametrize("limit", ["0", "-1", "nan", "inf", "abc"])
+def test_a_brain_run_limit_must_be_a_real_amount_above_zero(
+    monkeypatch: pytest.MonkeyPatch, limit: str
+) -> None:
+    monkeypatch.setenv("FH_BRAIN_RUN_LIMIT_USD", limit)
+    with pytest.raises(ValueError, match=r"FH_BRAIN_RUN_LIMIT_USD|brain_run_limit_usd"):
+        Settings()
+
+
+def test_brain_effort_is_low_or_medium(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FH_BRAIN_EFFORT", "high")
+    with pytest.raises(ValueError, match=r"FH_BRAIN_EFFORT|brain_effort"):
+        Settings()

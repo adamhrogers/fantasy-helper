@@ -58,7 +58,8 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `cli/` | `_common.py` (`watched`, `crash_guard`, `REPORTED_EXIT` = 3), `_runs.py` (retries, one ending per run, `start_next`), `report.py` (`fh report open`, `fh report grades`), `raw.py`, plus `fh migrate`. |
 | Outside `src/` | `Dockerfile` (one image for every job), `.github/workflows/deploy.yml | container.yml | snapshot.yml`, `scripts/gcp-setup.sh | gcp-secrets.sh | fh-prod.sh | healthchecks-setup.sh`, and `scripts/jobs.conf`, the one table of jobs that Cloud Scheduler, the chain's permissions and Healthchecks are all set from. `tests/unit/test_workflows.py` and `test_scripts.py` hold the workflow, the scripts and that table to each other. |
 | `evaluation/` | Scores the engine's saved lock-or-pass, streaming and matchup-odds calls (ADR 0041). `metrics.py`: the rules, the bootstrap and the summary, with no database access. `grader.py`: loads the calls, box scores, rules and matchups. `fh report grades` (`cli/report.py`) prints the results from a read-only transaction. Nothing is saved. Saved grades come in M6. |
-| Still empty | `brain`, `mcp_server` (M4). |
+| `brain/` (M4, PR A1) | The app's only route to Claude (ADRs 0038 to 0040). `pricing.py`: the dated price table. `budget.py`: the spending limit for one run. `gateway.py`: the checks, attempts, costs and the trace rule. `live.py`: the only place that creates a Claude client. `check.py` and `cli/brain.py`: `fh brain check`, one paid call on made-up data. No agent uses it yet. |
+| Still empty | `mcp_server` (M4). |
 
 **Added in M3 (part 4, the phone app):** none of it is Python and none of it is under `src/`, so the import contracts don't apply; `web/` has its own checks (`.github/workflows/web.yml`).
 

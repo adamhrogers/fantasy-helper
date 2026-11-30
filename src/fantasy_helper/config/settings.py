@@ -7,6 +7,7 @@ Values in `.env` are read by this process only and are never exported to your sh
 Claude API key cannot leak into the shell you run Claude Code in.
 """
 
+from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -93,6 +94,13 @@ class Settings(BaseSettings):
 
     # Used from M4. Deliberately not ANTHROPIC_API_KEY (spec: Cost and tokens).
     anthropic_api_key: SecretStr | None = Field(default=None, alias="FH_ANTHROPIC_API_KEY")
+
+    # The model gateway (ADR 0038 to 0040). The limit is the most one run may spend, in dollars.
+    brain_model: str = Field(default="claude-sonnet-5-5", alias="FH_BRAIN_MODEL")
+    brain_effort: Literal["low", "medium"] = Field(default="medium", alias="FH_BRAIN_EFFORT")
+    brain_run_limit_usd: Decimal = Field(
+        default=Decimal("1.00"), alias="FH_BRAIN_RUN_LIMIT_USD", gt=0, allow_inf_nan=False
+    )
 
 
 def origins(settings: Settings) -> list[str]:
