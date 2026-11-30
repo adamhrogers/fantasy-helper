@@ -1,5 +1,6 @@
 """The registry's storage: insert once, never update (ADR 0005)."""
 
+from collections.abc import Sequence
 from uuid import UUID
 
 from sqlalchemy import select
@@ -72,3 +73,24 @@ def for_league(session: Session, league_id: UUID) -> list[Recommendation]:
         .order_by(RecommendationRow.created_at)
     )
     return [to_domain(r) for r in rows]
+
+
+def calls_for_grading(
+    session: Session, league_ids: Sequence[UUID], *, agent_setup: str, call_types: Sequence[str]
+) -> list[RecommendationRow]:
+    """The saved rows (with their `dedupe_key`, which `to_domain` drops) of one producer's
+    non-shadow calls of some types, for the grader. Rows come back as saved: nothing here
+    validates a call, because a row that can't be read must become one "unreadable call", not
+    stop the run."""
+    return list(
+        session.scalars(
+            select(RecommendationRow)
+            .where(
+                RecommendationRow.league_id.in_(list(league_ids)),
+                RecommendationRow.call_type.in_(list(call_types)),
+                RecommendationRow.is_shadow.is_(False),
+                RecommendationRow.producer["agent_setup"].astext == agent_setup,
+            )
+            .order_by(RecommendationRow.created_at, RecommendationRow.dedupe_key)
+        )
+    )
