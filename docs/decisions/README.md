@@ -48,6 +48,9 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0033](0033-the-daily-report-says-what-happened-in-every-league.md) | The daily report says what happened in every league, in that league's own scoring | Accepted · 2026-11-16 |
 | [0034](0034-locks-come-from-the-user.md) | Locks come from the user: a one-tap "I locked this" is data in its own table, never a call | Accepted · 2026-11-23 |
 | [0037](0037-lock-in-v2-the-opponents-locks-and-the-matchup.md) | Lock-in v2: the user taps the opponent's locks too, lock-in leagues get a real mid-week chance to win, and a head-to-head card pairs both teams' starters | Accepted · 2026-11-29 (stages 1 and 2 of 3) |
+| [0038](0038-one-gateway-with-limited-attempts.md) | One gateway to Claude, with at most two attempts, validated answers and a locked-down client | Accepted · 2026-11-29 |
+| [0039](0039-a-trace-failure-means-no-ai-draft.md) | A trace failure means no AI draft: the answer is thrown away, the cost kept, and the gateway stops | Accepted · 2026-11-29 |
+| [0040](0040-spending-limits.md) | Spending limits: a price table, a worst-case reservation before each call, and a limit per run | Accepted · 2026-11-29 |
 
 ## Template
 

@@ -29,6 +29,7 @@ cd web && npm run gen:api                 # regenerate src/api/schema.d.ts after
 uv run fh run daily [--dry-run] [--open]  # ingest, lock-or-pass calls (logged), recap cards, daily report page
 uv run fh run weekly [--open]             # ingest, weekly overview per league (FactSheets, calls)
 uv run fh push test                       # a test notification to the owner's devices (the cloud runs it: docs/runbooks/phone-app.md Part 3)
+uv run fh brain check [--effort low|medium]  # ONE real, paid Claude call on made-up data, traced (a failed first try may be retried once, so at most two) (you run it in your own Terminal; shows the worst-case cost and asks first; never from Claude Code)
 uv run fh backup run|verify|restore    # copy what can't be rebuilt to the locked backup bucket (the cloud runs it at 09:17); check one; load one into an EMPTY scratch database
 scripts/backup-drill.sh                   # restore the newest real backup into a throwaway local Postgres and compare every table (docs/runbooks/backups.md)
 uv run fh fixtures record                 # re-record redacted fixtures (then update contract test counts)

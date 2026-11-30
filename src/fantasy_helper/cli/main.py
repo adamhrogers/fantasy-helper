@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from fantasy_helper import __version__
 from fantasy_helper.adapters._http import make_client
 from fantasy_helper.adapters.espn.public import GAME_LOG_DEPTH
-from fantasy_helper.cli import backup, fixtures, leagues, push, raw, report, run, serve
+from fantasy_helper.cli import backup, brain, fixtures, leagues, push, raw, report, run, serve
 from fantasy_helper.cli._common import REPORTED_EXIT, alert_crash, fail, watched
 from fantasy_helper.cli._runs import start_next
 from fantasy_helper.cli.doctor import Check, Status, run_checks
@@ -55,6 +55,7 @@ app.add_typer(raw.app, name="raw")
 app.add_typer(backup.app, name="backup")
 app.add_typer(push.app, name="push")
 app.add_typer(report.app, name="report")
+app.add_typer(brain.app, name="brain")
 app.command("ingest")(ingest_command)
 app.command("serve")(serve.serve)
 app.command("openapi")(serve.openapi)

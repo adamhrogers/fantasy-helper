@@ -53,6 +53,17 @@ Values live in **Bitwarden** and in the places listed below, never in this repo 
 
 **Good to know:** GitHub prints an environment's variables in a run's log, and this repository's logs are public, so the Google Cloud project ID and number can be read there. They identify the project and grant nothing; hiding them means storing them as `prod` secrets instead ([m3-plan.md](../m3-plan.md), decision 6).
 
+## Setting up the Claude keys on the laptop (2026-11-29)
+
+Never paste a key into chat, and never run the paid command through Claude Code.
+
+1. Sign in to the Claude Console. Creating a workspace needs an organization admin. Set up billing if needed.
+2. [Create a workspace](https://platform.claude.com/settings/workspaces/new) just for these reports. Don't use the Default Workspace: its spend limit might not count some other usage, such as the Console playground.
+3. Open [Spend limits](https://platform.claude.com/settings/spend-limits). Under **Workspace limits**, choose the new workspace, click **Set limit** next to **Monthly spend limit** and enter $25. Add an email alert if it is offered.
+4. Create a key that only works in that workspace, and save it in your password manager.
+5. In your own editor, open `.env` and set `FH_ANTHROPIC_API_KEY`, `LANGSMITH_API_KEY` and `LANGSMITH_TRACING=true`, and check `LANGSMITH_PROJECT`. EU accounts also need `LANGSMITH_ENDPOINT`. Never set `ANTHROPIC_API_KEY` for this app. Optional: `FH_BRAIN_MODEL`, `FH_BRAIN_EFFORT` and `FH_BRAIN_RUN_LIMIT_USD` (see `.env.example`).
+6. In your own Terminal, run `uv run fh brain check`. It shows the worst-case cost and asks before it sends anything. It sends made-up data only, to Anthropic and LangSmith.
+
 ## Coming in M3 parts 3 to 5 (planned names; [m3-plan.md](../m3-plan.md))
 
 **The first three rows belong to the API (Phase 2, [ADR 0029](../decisions/0029-the-phone-apps-api.md)):** `scripts/gcp-setup.sh infra` creates the `fh-api` account and the empty secrets, you fill them with `scripts/gcp-secrets.sh` ([phone-app.md](phone-app.md)), and only `fh-api` can read them. They are not in use until Phase 2 deploys. **The two `fh-vapid-*` rows are Phase 4's (ADR 0030):** `scripts/gcp-setup.sh infra` creates them empty and says who may read each, `scripts/vapid-setup.sh` fills both with a pair it makes itself, and only the report jobs can read the private half. `fh-app-origins` is also read by the report jobs now.
