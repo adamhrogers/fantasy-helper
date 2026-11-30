@@ -19,7 +19,7 @@ from fantasy_helper.facts.weekly import (
     period_started_before,
 )
 from fantasy_helper.pipeline.reconcile import unsettled_teams
-from fantasy_helper.pipeline.weekly import protected_from_drops
+from fantasy_helper.pipeline.stream_setup import protected_from_drops
 
 NOW = datetime(2026, 11, 6, 20, 0, tzinfo=UTC)  # Friday 3 p.m. ET
 TODAY = date(2026, 11, 6)

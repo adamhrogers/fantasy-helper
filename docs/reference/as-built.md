@@ -40,11 +40,11 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 
 | Area | What exists |
 |---|---|
-| `engine/` | Pure math: `scoring` (each league's weights and bonuses on the shared box score), `distributions` (projection blended with game logs, spread shrunk to a league prior), `lock_in` (backward induction, plus `week_value` for a week's lock-in value), `head_to_head` (ranks and pairs both teams' starters, ADR 0037), `schedule` (daily lineups, most specific slot first), `valuation`, `win_probability`, `streaming`, `stream_lineups` (the three lineups each streaming call saves for scoring, ADR 0041), `baselines`, `reconcile`. |
-| `facts/` | `lock_in.py`, `weekly.py` (FactSheet v1: banked points, the rest of the week, adds left, `period_mismatch`), `availability.py` (out or suspended players get no season fallback). |
+| `engine/` | Pure math: `scoring` (each league's weights and bonuses on the shared box score), `distributions` (projection blended with game logs, spread shrunk to a league prior), `lock_in` (backward induction, plus `week_value` for a week's lock-in value), `head_to_head` (ranks and pairs both teams' starters, ADR 0037), `schedule` (daily lineups, most specific slot first), `valuation`, `win_probability`, `streaming`, `stream_sets` (scored moves and a total for every allowed set, for the daily sheet, ADR 0042), `stream_lineups` (the three lineups each streaming call saves for scoring, ADR 0041), `baselines`, `reconcile`. |
+| `facts/` | `lock_in.py`, `weekly.py` (FactSheet v1: banked points, the rest of the week, adds left, `period_mismatch`), `availability.py` (out or suspended players get no season fallback). The saved daily sheet (`DailyFactSheet`, `domain/facts.py`) is built in `pipeline/daily_sheet.py` (ADR 0042). |
 | `registry/` | `calls.log_call`: append-only, deduped, tip-off guard. |
 | `reports/` | `daily.py` (lock-or-pass cards; in a lock-in league, the opponent-locks card, ADR 0037), `weekly.py`, `head_to_head.py` (the lock-in card both reports share), `html.py` (local pages). |
-| `pipeline/` | `daily.py`, `weekly.py`, `lock_calls.py`, `reconcile.py` (the daily check), `retry.py` (`run_with_retries`: retries only failures a retry can fix). |
+| `pipeline/` | `daily.py`, `daily_sheet.py` (the saved daily sheet, ADR 0042), `stream_setup.py` (the streaming setup daily and weekly share), `weekly.py`, `lock_calls.py`, `reconcile.py` (the daily check), `retry.py` (`run_with_retries`: retries only failures a retry can fix). |
 | `observability/` | `events.py`: `RunEvents` (ops-only ntfy, [runbooks/run-events.md](../runbooks/run-events.md)). |
 
 **Added in M3 (parts 1 and 2):**
