@@ -48,6 +48,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0033](0033-the-daily-report-says-what-happened-in-every-league.md) | The daily report says what happened in every league, in that league's own scoring | Accepted · 2026-11-16 |
 | [0034](0034-locks-come-from-the-user.md) | Locks come from the user: a one-tap "I locked this" is data in its own table, never a call | Accepted · 2026-11-23 |
 | [0037](0037-lock-in-v2-the-opponents-locks-and-the-matchup.md) | Lock-in v2: the user taps the opponent's locks too, lock-in leagues get a real mid-week chance to win, and a head-to-head card pairs both teams' starters | Accepted · 2026-11-29 (stages 1 and 2 of 3) |
+| [0041](0041-how-the-engines-saved-calls-are-scored.md) | How the engine's saved calls are scored: against the simple choice, from what was known at the time; streaming calls save the lineups that needs, and no grades are saved yet | Accepted · 2026-11-29 |
 
 ## Template
 

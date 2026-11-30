@@ -65,6 +65,7 @@ from fantasy_helper.engine.recap import DAY_TOLERANCE
 from fantasy_helper.engine.running_totals import running_totals
 from fantasy_helper.engine.schedule import PlayerWeek, WeekProjection, fill_day, project_week
 from fantasy_helper.engine.schedule import starting_slots as expand_slots
+from fantasy_helper.engine.stream_lineups import Lineup, MoveLineups, move_lineups
 from fantasy_helper.engine.streaming import StreamMove, plan_streams
 from fantasy_helper.engine.valuation import replacement_levels, value_over_replacement
 from fantasy_helper.engine.win_probability import win_probability
@@ -627,7 +628,11 @@ def _calls(
         ))  # fmt: skip
     baseline_add = top_projected_free_agent([fa.week for fa in ws.free_agents])
     fa_by_id = {fa.player_id: fa for fa in ws.free_agents}
-    for move in sheet.moves:
+    lineups = move_lineups(
+        [p.week for p in ws.mine.active], [fa.week for fa in ws.free_agents],
+        ws.rules.roster_slots, [(m.add, m.drop) for m in sheet.moves], baseline_add=baseline_add,
+    )  # fmt: skip
+    for move, move_lines in zip(sheet.moves, lineups, strict=True):
         added = fa_by_id.get(move.add)
         sd = math.sqrt(sum(d.sd**2 for _, d in added.week.games)) if added else 0.0
         confidence = normal_cdf(move.gain / sd) if sd > 0 else 1.0
@@ -650,10 +655,24 @@ def _calls(
             Recommendation.model_validate(base | {
                 "call_type": CallType.STREAM, "claim": claim, "expected_value": move.gain,
                 "confidence": round(confidence, 3), "baseline_call": baseline,
-                "detail": move.model_dump(mode="json") | {"week": ws.week},
+                "detail": move.model_dump(mode="json")
+                | {"week": ws.week, "lineups": _lineups_json(move_lines)},
             }),
         ))  # fmt: skip
     return calls
+
+
+def _lineups_json(lines: MoveLineups) -> dict[str, object]:
+    def one(lineup: Lineup | None) -> dict[str, list[str]] | None:
+        if lineup is None:
+            return None
+        return {
+            str(pid): [d.isoformat() for d in sorted(days)]
+            for pid, days in sorted(lineup.items(), key=lambda kv: str(kv[0]))
+        }
+
+    return {"no_move": one(lines.no_move), "engine": one(lines.engine),
+            "baseline": one(lines.baseline)}  # fmt: skip
 
 
 def weekly_summary(result: WeeklyResult, attempts: int) -> tuple[str, list[str]]:
