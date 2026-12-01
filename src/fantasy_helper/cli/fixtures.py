@@ -4,6 +4,7 @@
 only, redacted to an allowlist and verified before anything is written. It reads no database.
 """
 
+import uuid
 from pathlib import Path
 from typing import Annotated
 
@@ -78,17 +79,21 @@ def record(
 
 def _record_draft(root: Path) -> None:
     # Imported here: the league path above doesn't need the model libraries.
-    from fantasy_helper.brain.draft import made_up_request
+    from fantasy_helper.brain.briefing import brief
+    from fantasy_helper.brain.draft import made_up_request, made_up_sheet
+    from fantasy_helper.brain.guardrails import check, counts
     from fantasy_helper.brain.recording import UnsafeRecordingError, redact_reply, verify_clean
-    from fantasy_helper.cli.brain import confirm_paid_call, make_gateway, run_made_up_draft
+    from fantasy_helper.cli.brain import confirm_paid_call, make_gateway
 
     settings = get_settings()
     effort = settings.brain_effort
-    confirm_paid_call(settings, made_up_request(run_id="preview"), effort, "recording")
+    request = made_up_request(run_id=str(uuid.uuid4()))
+    confirm_paid_call(settings, request, effort, "recording")
     replies: list[bytes] = []
-    outcome = run_made_up_draft(make_gateway(settings, effort, on_reply=replies.append))
-    typer.echo(f"outcome: {outcome.result.outcome}")
-    if not outcome.result.ok or not replies:
+    # One gateway call (and its retry), not the writer: a recording needs one reply, not a rewrite.
+    result = make_gateway(settings, effort, on_reply=replies.append).run(request)
+    typer.echo(f"outcome: {result.outcome}")
+    if not result.ok or not replies:
         raise fail("nothing written: the call did not succeed")
     try:
         body = redact_reply(replies[-1])
@@ -103,5 +108,6 @@ def _record_draft(root: Path) -> None:
     written = write_fixtures([fixture], root, SystemClock().now(), only=frozenset({fixture.path}))
     for path in written:
         typer.echo(f"✓ {path}  {path.stat().st_size / 1024:.1f} KB (redacted and verified)")
-    for problem in outcome.problems:
-        typer.echo(f"  shape problem (recorded anyway): {problem}")
+    verdict = check(result.answer, brief(made_up_sheet()))
+    for kind, n in sorted(counts(verdict.problems).items()):
+        typer.echo(f"  guardrail rejections (recorded anyway): {kind} {n}")

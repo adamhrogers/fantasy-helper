@@ -66,8 +66,8 @@ Sizes: S is small, M is medium and L is large. Every PR needs the project checks
 | PR | What it adds | What you can see or try | Size | Needs |
 |---|---|---|---|---|
 | **A1** (merged, PR #56) | Gateway, tracing, cost and spending checks, `fh brain check` | **First real model call**, on made-up data. See the answer, trace ID, tokens and cost. | M | – |
-| **A2** (built, not merged) | LangGraph `baseline` graph, `ReportDraft` and a redacted recording | A made-up draft, labelled "not checked". You record one response. | M | A1 |
-| **A3** | Guardrails, one rewrite and the engine-only fallback | Bad drafts getting caught, at no cost. Then **your first real-data preview**, using a saved weekly sheet from the dev database. | L | A2 |
+| **A2** (merged, PR #58) | LangGraph `baseline` graph, `ReportDraft` and a redacted recording | A made-up draft, labelled "not checked". You record one response. | M | A1 |
+| **A3** (built, not merged) | Guardrails, one rewrite and the engine-only fallback | Bad drafts getting caught, at no cost. Then **your first real-data preview**, using a saved weekly sheet from the dev database. | L | A2 |
 | **A4** | Prompt manifest and `baseline` setup | The setup and prompt version on each preview. CI fails if a prompt changes without a new version. | S | A2 |
 | **A5** (merged, PR #57) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
 | **A6** | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
@@ -83,7 +83,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - The schema sent to Claude leaves out unsupported limits, such as lengths, ranges and recursion. Code checks lengths and counts.
 - Structured output always uses `method="json_schema"`, never forced tool calls.
 - Extend `fh fixtures record` to record one response to the **made-up** sheet. Save only the response body, with IDs and thinking removed, and never the headers. You run it by hand. It's a paid, traced call.
-- **Status (2026-11-30): built, not merged.** `domain/drafts.py`, `brain/draft.py` (the made-up sheet and prompt `baseline-draft-1`), `brain/graph.py` (write → measure; the graph runs untraced, and each gateway attempt is traced with the run, `league:synthetic`, setup and prompt tags), `brain/recording.py` (an allowlist redactor plus an independent check before anything is written). `fh brain draft` shows a draft labelled NOT CHECKED; `fh fixtures record --draft` writes `tests/fixtures/recorded/brain/baseline_draft.json`. Neither reads the database. The contract test skips until Adam records the reply.
+- **Status (2026-11-30): merged** (PR #58). `domain/drafts.py`, `brain/draft.py` (the made-up sheet and prompt `baseline-draft-1`), `brain/graph.py` (write → measure; the graph runs untraced, and each gateway attempt is traced with the run, `league:synthetic`, setup and prompt tags), `brain/recording.py` (an allowlist redactor plus an independent check before anything is written). `fh brain draft` shows a draft labelled NOT CHECKED; `fh fixtures record --draft` writes `tests/fixtures/recorded/brain/baseline_draft.json`. Neither reads the database. The contract test skips until Adam records the reply.
 
 **A3: guardrails.** Checks run in this order: schema, facts and numbers, then allowed moves.
 - The AI uses placeholders for facts, players and teams. Code fills in the values, so a correct number can't end up next to the wrong player.
@@ -91,6 +91,8 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - Rewrites start fresh from the facts and a list of problems. They don't replay the AI's earlier thinking.
 - Code always adds the required lock cards. Tests prove that a draft can't hide or reverse one.
 - **Limit:** code can't check every claim made in words, such as "much better". Some harmless number words may be rejected. Start strict and measure how often that happens.
+- **Time:** no extra step deadline. At most 3 attempts per league (the first write, the gateway's retry and the rewrite) × 180 seconds is 9 minutes, under the 10-minute AI step.
+- **Status (2026-11-30): built, not merged** (ADRs 0043 and 0044). `brain/briefing.py` turns a weekly or daily sheet into placeholders, facts, move cards and lock cards; `brain/guardrails.py` checks and fills a draft and counts problems by reason; `brain/graph.py` runs write → check → one fresh rewrite and falls back to the engine-only report with its reasons, never raising; `brain/bad_drafts.py` holds the free examples. `pipeline/brain_preview.py` loads the owner's latest saved weekly sheet in a read-only transaction. `fh brain bad-drafts` is free; `fh brain preview [--league UUID]` is one paid run that Adam does by hand, and it saves nothing.
 
 **A4: prompts**
 - Keep prompts and setups inside `src/fantasy_helper/brain/`. The Docker image only copies `src`, so it wouldn't include the planned `evals/setups/` folder. Evals can read the packaged copies, and an ADR will record the change.

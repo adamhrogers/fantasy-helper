@@ -53,6 +53,8 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0040](0040-spending-limits.md) | Spending limits: a price table, a worst-case reservation before each call, and a limit per run | Accepted · 2026-11-29 |
 | [0041](0041-how-the-engines-saved-calls-are-scored.md) | How the engine's saved calls are scored: against the simple choice, from what was known at the time; streaming calls save the lineups that needs, and no grades are saved yet | Accepted · 2026-11-29 |
 | [0042](0042-saved-daily-sheets-include-scored-move-combinations.md) | Saved daily sheets include scored move combinations: up to six moves chosen for variety, an unrounded total for every allowed set, and the stored row's ID | Accepted · 2026-11-30 |
+| [0043](0043-the-ai-chooses-moves-but-cant-change-locks.md) | The AI chooses moves but can't change locks: moves only from the sheet, gains computed by code, lock-or-pass calls always added by code, and confidence is low, medium or high | Accepted · 2026-11-30 |
+| [0044](0044-number-checks-use-placeholders.md) | Number checks use placeholders: the AI types no number, name or team, code fills them from the sheet, one fresh rewrite, then the engine-only report | Accepted · 2026-11-30 |
 
 ## Template
 
