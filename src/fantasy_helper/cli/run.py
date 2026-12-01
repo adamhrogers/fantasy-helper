@@ -29,6 +29,7 @@ from fantasy_helper.cli._runs import (
     start_next,
 )
 from fantasy_helper.config import get_settings
+from fantasy_helper.domain._base import new_id
 from fantasy_helper.domain.facts import DailyFactSheet, FactMoveSet, MoveChoiceError, MoveStatus
 from fantasy_helper.domain.ports import SystemClock
 from fantasy_helper.domain.reports import ReportKind
@@ -39,7 +40,7 @@ from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summar
 from fantasy_helper.pipeline.freshness import require_snapshot_today
 from fantasy_helper.pipeline.weekly import WeeklyResult, run_weekly, weekly_summary
 from fantasy_helper.storage.raw_store import RawStore
-from fantasy_helper.storage.repositories import users
+from fantasy_helper.storage.repositories import brain_attempts, users
 from fantasy_helper.storage.repositories.runs import record_run
 
 app = typer.Typer(help="Run the scheduled jobs by hand.", no_args_is_help=True)
@@ -68,6 +69,7 @@ def daily(
     settings = get_settings()
     clock = SystemClock()
     started = clock.now()
+    run_id = new_id()  # made now, so the run's model attempts can carry it (ADR 0047)
     events = events_from_settings(settings, RunKind.DAILY, label="Daily run")
     # Everything, including reading the settings, runs inside the watchdog: a bad secret fails the
     # check at once (and the phone hears) instead of an hour later at the end of its grace.
@@ -99,6 +101,7 @@ def daily(
             after_stop="Nothing new was saved.",
             log_failed=lambda run: record_run_safely(url, run),
             sleep=_sleep,
+            run_id=run_id,
         )
 
         names = {str(lg.league.id): lg.league.name for lg in result.leagues}
@@ -129,6 +132,7 @@ def daily(
             problems=problems,
             errors=result.ingest.errors + result.ingest.warnings,
             log_run=lambda run: record_run_safely(url, run),
+            run_id=run_id,
         )
         if open_report and path is not None:
             webbrowser.open(path.resolve().as_uri())
@@ -165,9 +169,12 @@ def _run_once(
 
 
 def record_run_safely(url: str, run: RunRecord) -> None:
+    """Log the run with what its model attempts cost (ADR 0047), read in the same transaction
+    that writes the row, so the total always equals the sum of the run's saved attempts."""
     try:
         with transaction(url) as session:
-            record_run(session, run)
+            cost = brain_attempts.run_cost(session, run.id)
+            record_run(session, run.model_copy(update={"model_cost_usd": cost}))
     except Exception as exc:  # the run's outcome still reaches the terminal and the phone
         typer.echo(f"⚠ run log not written ({type(exc).__name__})", err=True)
 
@@ -274,6 +281,7 @@ def weekly(
     settings = get_settings()
     clock = SystemClock()
     started = clock.now()
+    run_id = new_id()  # made now, so the run's model attempts can carry it (ADR 0047)
     events = events_from_settings(settings, RunKind.WEEKLY, label="Weekly run")
     with (
         watched(heartbeat_from_settings(settings, "weekly")),
@@ -308,6 +316,7 @@ def weekly(
             after_stop="Nothing new was saved.",
             log_failed=lambda run: record_run_safely(url, run),
             sleep=_sleep,
+            run_id=run_id,
         )
 
         names = {str(lg.league.id): lg.league.name for lg in result.leagues}
@@ -343,6 +352,7 @@ def weekly(
             problems=problems,
             errors=result.ingest.errors + result.ingest.warnings,
             log_run=lambda run: record_run_safely(url, run),
+            run_id=run_id,
         )
         if open_report and path is not None:
             webbrowser.open(path.resolve().as_uri())

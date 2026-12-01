@@ -98,8 +98,14 @@ BACKED_UP: frozenset[str] = frozenset(
         "reports",
         "push_subscriptions",
         "runs",
+        "brain_attempts",
     }
 )
+
+# Backed-up tables that a later migration added, with that migration's revision. A backup taken
+# before it has no file for the table and a database restored at that revision has no such
+# table, so both are left out for it: an older backup still verifies and restores.
+ADDED_AT: dict[str, str] = {"brain_attempts": "0010"}
 
 # Every other table, and how it comes back (all of it from the raw store, by `fh ingest`, or the
 # next weekly run). A table that is neither here nor above fails the classification test.
@@ -116,9 +122,20 @@ REBUILDABLE: dict[str, str] = {
 }
 
 
-def backed_up_tables() -> list[Table]:
-    """The backed-up tables, parents before the tables that point at them."""
-    return [t for t in Base.metadata.sorted_tables if t.name in BACKED_UP]
+def backed_up_at(revision: str | None = None) -> frozenset[str]:
+    """The backed-up tables a database at `revision` has (all of them when it's None)."""
+    if revision is None:
+        return BACKED_UP
+    return frozenset(
+        name for name in BACKED_UP if name not in ADDED_AT or int(ADDED_AT[name]) <= int(revision)
+    )
+
+
+def backed_up_tables(revision: str | None = None) -> list[Table]:
+    """The backed-up tables (at `revision`, see `backed_up_at`), parents before the tables that
+    point at them."""
+    names = backed_up_at(revision)
+    return [t for t in Base.metadata.sorted_tables if t.name in names]
 
 
 # --------------------------------------------------------------------------- column codecs
@@ -301,7 +318,7 @@ def create_backup(
             revision = _revision(connection)
             if revision is None:
                 raise BackupError("the database has no migration revision: nothing to back up")
-            dumps = [_dump_table(connection, table) for table in backed_up_tables()]
+            dumps = [_dump_table(connection, table) for table in backed_up_tables(revision)]
     entries = []
     for dump in dumps:
         name = f"{prefix}/{dump.table}.jsonl.gz"
@@ -384,9 +401,10 @@ def _read_and_check(
     problems = []
     contents: dict[str, bytes] = {}
     names = {t.name for t in manifest.tables}
-    if names != BACKED_UP:
-        left_out = ", ".join(sorted(BACKED_UP - names)) or "none"
-        extra = ", ".join(sorted(names - BACKED_UP)) or "none"
+    expected = backed_up_at(manifest.revision)
+    if names != expected:
+        left_out = ", ".join(sorted(expected - names)) or "none"
+        extra = ", ".join(sorted(names - expected)) or "none"
         problems.append(
             f"tables differ from what this code backs up (missing: {left_out}; extra: {extra})"
         )
@@ -452,7 +470,7 @@ def restore_backup(
                 f"the database is at revision {found or 'none'} and the backup is at "
                 f"{manifest.revision}: migrate it to {manifest.revision} first"
             )
-        tables = backed_up_tables()
+        tables = backed_up_tables(manifest.revision)
         for table in tables:
             if connection.execute(select(table).limit(1)).first() is not None:
                 raise BackupError(
@@ -482,7 +500,7 @@ def compare_with_manifest(connection: Connection, manifest: BackupManifest) -> l
     the committed database."""
     problems = []
     entries = {t.name: t for t in manifest.tables}
-    for table in backed_up_tables():
+    for table in backed_up_tables(manifest.revision):
         entry = entries.get(table.name)
         if entry is None:
             problems.append(f"{table.name}: not in the manifest")

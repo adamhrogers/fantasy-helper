@@ -17,7 +17,7 @@ from fantasy_helper.brain.bad_drafts import GOOD_DAILY
 from fantasy_helper.brain.briefing import brief
 from fantasy_helper.brain.check import check_request
 from fantasy_helper.brain.draft import draft_prompt, made_up_sheet, rewrite_prompt
-from fantasy_helper.brain.gateway import BrainRequest, GatewayResult, Outcome
+from fantasy_helper.brain.gateway import AttemptHook, BrainRequest, GatewayResult, Outcome
 from fantasy_helper.brain.graph import run_writer
 from fantasy_helper.brain.prompts import (
     PromptCatalogError,
@@ -170,7 +170,9 @@ class _Model:
     def __init__(self) -> None:
         self.requests: list[BrainRequest] = []
 
-    def run(self, request: BrainRequest, *, max_attempts: int = 2) -> GatewayResult:
+    def run(
+        self, request: BrainRequest, *, max_attempts: int = 2, on_attempt: AttemptHook | None = None
+    ) -> GatewayResult:
         self.requests.append(request)
         item = {"candidate_id": "m1", "text": "Add {p2}: 7 more games.", "confidence": "high"}
         bad = {**GOOD_DAILY, "items": [{**item, "challenge": None}]}  # a typed digit

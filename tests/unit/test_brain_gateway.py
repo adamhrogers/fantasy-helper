@@ -9,6 +9,8 @@ import pytest
 from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.check import CheckAnswer, check_request
 from fantasy_helper.brain.gateway import (
+    ATTEMPT_NOT_SAVED,
+    Attempt,
     ErrorKind,
     ExecutorError,
     ExecutorResponse,
@@ -572,3 +574,69 @@ def test_ctrl_c_still_finishes_the_trace_and_the_interrupt_goes_on() -> None:
     with pytest.raises(KeyboardInterrupt):
         make(Interrupted(), tracer).run(REQUEST)
     assert [t.finished for t in tracer.traces] == [1]
+
+
+# --- the attempt hook (ADR 0047) ----------------------------------------------------------------
+
+
+class _Seen:
+    def __init__(self, fail_on: int | None = None) -> None:
+        self.seen: list[tuple[Attempt, object]] = []
+        self.fail_on = fail_on
+
+    def __call__(self, attempt: Attempt, answer: object) -> None:
+        self.seen.append((attempt, answer))
+        if len(self.seen) == self.fail_on:
+            raise RuntimeError(SECRET)
+
+
+def test_the_hook_sees_every_attempt_as_it_ends_with_the_answer_only_when_ok() -> None:
+    seen = _Seen()
+    result = make(FakeExecutor(err(ErrorKind.SERVER, 500), ok())).run(REQUEST, on_attempt=seen)
+    assert result.ok
+    assert [a for a, _ in seen.seen] == list(result.attempts)
+    assert [answer for _, answer in seen.seen] == [None, result.answer]
+
+
+def test_the_hook_gets_no_answer_when_the_trace_was_not_sent() -> None:
+    seen = _Seen()
+    result = make(FakeExecutor(ok()), FakeTracer("send_error")).run(REQUEST, on_attempt=seen)
+    assert result.outcome is Outcome.TRACE_FAILED
+    assert [answer for _, answer in seen.seen] == [None]
+
+
+def test_a_hook_that_fails_halts_every_later_call_and_throws_the_answer_away(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    executor = FakeExecutor(ok(), ok())
+    gateway = make(executor)
+    result = gateway.run(REQUEST, on_attempt=_Seen(fail_on=1))
+    assert result.outcome is Outcome.HALTED
+    assert result.answer is None
+    assert result.detail == ATTEMPT_NOT_SAVED
+    assert len(result.attempts) == 1  # its spending is still in the result
+    assert gateway.run(REQUEST).outcome is Outcome.HALTED  # no more calls, ever
+    assert len(executor.calls) == 1
+    assert SECRET not in capsys.readouterr().err
+
+
+def test_a_hook_that_fails_on_the_first_attempt_prevents_the_retry() -> None:
+    executor = FakeExecutor(err(ErrorKind.SERVER, 500), ok())
+    result = make(executor).run(REQUEST, on_attempt=_Seen(fail_on=1))
+    assert result.outcome is Outcome.HALTED
+    assert len(executor.calls) == 1
+
+
+def test_earlier_spending_shrinks_what_this_run_may_spend() -> None:
+    worst = _worst()
+    gateway = Gateway(
+        executor=FakeExecutor(ok()),
+        tracer=FakeTracer(),
+        budget=Budget(Decimal("1.00"), already_spent=Decimal("1.00") - worst + Decimal("0.000001")),
+        model=MODEL,
+        effort="medium",
+        clock=iter(float(n) for n in range(0, 1000, 2)).__next__,
+        sleep=lambda _s: None,
+        wall_clock=lambda: NOW,
+    )
+    assert gateway.run(REQUEST).outcome is Outcome.OVER_BUDGET

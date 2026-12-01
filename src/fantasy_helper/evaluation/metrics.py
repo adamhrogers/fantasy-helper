@@ -19,7 +19,12 @@ from typing import Any
 from uuid import UUID
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE, matchup_week_bounds
-from fantasy_helper.domain.recommendations import MIN_GRADED_CALLS, CallOutcome, CallType
+from fantasy_helper.domain.recommendations import (
+    AI_KEY_PREFIX,
+    MIN_GRADED_CALLS,
+    CallOutcome,
+    CallType,
+)
 from fantasy_helper.engine.distributions import GameDistribution
 from fantasy_helper.engine.lock_in import continuation_values, value_of_waiting
 
@@ -286,8 +291,31 @@ def _key_week(text: str) -> int | None:
     return int(text) if _KEY_WEEK.fullmatch(text) else None
 
 
+def ai_setup_of_key(key: str) -> str | None:
+    """The AI setup an `ai:` key names (ADR 0046), whether or not the rest can be read; None
+    for any other key."""
+    pieces = key.split(":")
+    return pieces[1] if len(pieces) >= 2 and pieces[0] == AI_KEY_PREFIX else None
+
+
+def _engine_pieces(key: str) -> list[str] | None:
+    """The engine key's parts. An AI key is `ai:{setup}:{date}:{engine key}`: its setup must be
+    non-empty and its date a real date written as YYYY-MM-DD, or none of it can be read."""
+    pieces = key.split(":")
+    if pieces[0] != AI_KEY_PREFIX:
+        return pieces
+    if len(pieces) < 4 or not pieces[1]:
+        return None
+    day = _day(pieces[2])
+    if day is None or day.isoformat() != pieces[2]:
+        return None
+    return pieces[3:]
+
+
 def _key_parts(call: SavedCall, prefix: str, parts: int) -> list[str] | None:
-    pieces = call.key.split(":")
+    pieces = _engine_pieces(call.key)
+    if pieces is None:
+        return None
     return pieces if len(pieces) == parts and pieces[0] == prefix else None
 
 
@@ -761,13 +789,23 @@ def _first_order(call: SavedCall) -> tuple[datetime, str]:
     return (call.created_at, call.key)
 
 
-def headline_calls(calls: Sequence[SavedCall]) -> tuple[list[SavedCall], list[SavedCall]]:
-    """(headline calls, repeats). Lock or pass: every call is a headline call. Streaming: the
-    first call for each league, week and added player. Odds: the first for each league and
-    week. First is the earliest `created_at`, then the key that sorts first. A call whose key
-    can't be read is its own headline call, so nothing is guessed into another's group."""
+def headline_calls(
+    calls: Sequence[SavedCall], agent_setup: str = ENGINE_AGENT_SETUP
+) -> tuple[list[SavedCall], list[SavedCall]]:
+    """(headline calls, repeats) of one producer. Lock or pass: every call is a headline call.
+    Streaming: the first call for each league, week and added player. Odds: the first for each
+    league and week. First is the earliest `created_at`, then the key that sorts first. A call
+    whose key can't be read is its own headline call, so nothing is guessed into another's group.
+
+    One producer is graded at a time (ADR 0046): the engine's pass takes only keys without an
+    AI setup, and an AI setup's pass only `ai:` keys naming it, so an AI call and its engine twin
+    are never counted together. An AI setup's calls from different report dates share a group:
+    each move counts once a week."""
+    wanted = None if agent_setup == ENGINE_AGENT_SETUP else agent_setup
     groups: dict[tuple[object, ...], list[SavedCall]] = defaultdict(list)
     for call in calls:
+        if ai_setup_of_key(call.key) != wanted:
+            continue
         group: tuple[object, ...]
         if call.call_type == CallType.STREAM.value:
             stream = _stream_key(call)

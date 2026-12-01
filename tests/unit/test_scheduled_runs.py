@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 import pytest
 from typer.testing import CliRunner
@@ -564,3 +565,27 @@ def test_the_push_settings_are_read_only_by_the_run_that_has_something_to_send(
     result = runner.invoke(app, ["run", "daily"])
     assert result.exit_code == 0, result.output
     assert h.logged[0].status is RunStatus.SUCCEEDED
+
+
+@pytest.mark.parametrize("command", ["daily", "weekly"])
+def test_a_run_is_logged_under_the_id_it_got_at_the_start_whether_it_finished_or_not(
+    h: Harness, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, command: str
+) -> None:
+    """The run's model attempts carry the ID made at the start, and its cost is summed by that ID
+    (ADR 0047), so the logged run must use the same one on every path."""
+    made = UUID(int=47)
+    monkeypatch.setattr(cli_run, "new_id", lambda: made)
+    snapshot_from(monkeypatch, tmp_path, today())
+    monkeypatch.setattr(cli_run, "run_daily", clean_daily(h))
+    monkeypatch.setattr(
+        cli_run, "run_weekly", lambda *_a, **_k: WeeklyResult(ingest=IngestReport())
+    )
+    assert runner.invoke(app, ["run", command]).exit_code == 0
+    no_snapshot_yet(monkeypatch, tmp_path)
+    assert (
+        runner.invoke(app, ["run", command, "--require-snapshot-today"]).exit_code == REPORTED_EXIT
+    )
+    assert [(r.id, r.status) for r in h.logged] == [
+        (made, RunStatus.SUCCEEDED),
+        (made, RunStatus.FAILED),
+    ]

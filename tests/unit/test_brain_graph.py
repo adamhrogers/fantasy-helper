@@ -24,12 +24,13 @@ from fantasy_helper.brain.draft import (
 )
 from fantasy_helper.brain.gateway import (
     LEAGUE_TAG_SYNTHETIC,
+    AttemptHook,
     BrainRequest,
     ErrorKind,
     Gateway,
     GatewayResult,
 )
-from fantasy_helper.brain.graph import MAX_TOTAL_ATTEMPTS, run_writer
+from fantasy_helper.brain.graph import MAX_TOTAL_ATTEMPTS, WriterAttempt, reuse, run_writer
 from fantasy_helper.brain.guardrails import ProblemKind
 from fantasy_helper.domain.drafts import ReportDraft
 from tests.fake_brain import FakeExecutor, FakeTracer, err, ok
@@ -170,9 +171,15 @@ def test_the_rewrite_is_given_only_the_attempts_left() -> None:
             self.inner = inner
             self.asked: list[int] = []
 
-        def run(self, request: BrainRequest, *, max_attempts: int = 2) -> GatewayResult:
+        def run(
+            self,
+            request: BrainRequest,
+            *,
+            max_attempts: int = 2,
+            on_attempt: AttemptHook | None = None,
+        ) -> GatewayResult:
             self.asked.append(max_attempts)
-            return self.inner.run(request, max_attempts=max_attempts)
+            return self.inner.run(request, max_attempts=max_attempts, on_attempt=on_attempt)
 
     clean = Spy(gateway(FakeExecutor(ok(BAD_DAILY), ok(BAD_DAILY))))
     run_writer(clean, daily(), "r", LEAGUE_TAG_SYNTHETIC)
@@ -204,7 +211,13 @@ def test_a_spending_stop_falls_back_without_a_call() -> None:
 
 def test_an_error_inside_the_writer_keeps_the_engine_report(log: _Log) -> None:
     class Broken:
-        def run(self, request: BrainRequest, *, max_attempts: int = 2) -> GatewayResult:
+        def run(
+            self,
+            request: BrainRequest,
+            *,
+            max_attempts: int = 2,
+            on_attempt: AttemptHook | None = None,
+        ) -> GatewayResult:
             raise RuntimeError("boom")
 
     lock = brief(made_up_lock_sheet())
@@ -309,3 +322,74 @@ def test_the_made_up_ids_are_obviously_made_up() -> None:
         ids += [m.add for m in sheet.moves] + [m.drop for m in sheet.moves]
         assert all(str(i).startswith("00000000-0000-4000-8000-") for i in ids)
         assert all(isinstance(i, uuid.UUID) for i in ids)
+
+
+# --- the attempt hook and reuse (ADR 0047) ------------------------------------------------------
+
+
+def _hooked(executor: FakeExecutor, fail_on: int | None = None) -> tuple[Any, list[WriterAttempt]]:
+    seen: list[WriterAttempt] = []
+
+    def hook(attempt: WriterAttempt) -> None:
+        seen.append(attempt)
+        if len(seen) == fail_on:
+            raise RuntimeError("the database is down")
+
+    result = run_writer(gateway(executor), daily(), "run-1", LEAGUE_TAG_SYNTHETIC, on_attempt=hook)
+    return result, seen
+
+
+def test_attempts_are_numbered_across_the_retry_and_the_rewrite() -> None:
+    executor = FakeExecutor(err(ErrorKind.SERVER, 500), ok(BAD_DAILY), ok(GOOD_DAILY))
+    result, seen = _hooked(executor)
+    assert result.accepted is not None
+    assert [s.number for s in seen] == [1, 2, 3] == list(range(1, MAX_TOTAL_ATTEMPTS + 1))
+    assert [s.attempt for s in seen] == [a for c in result.calls for a in c.attempts]
+    labels = [s.request.prompt_version for s in seen]
+    assert labels[0] == labels[1] != labels[2]
+    assert labels[2].startswith("writer-rewrite")
+
+
+def test_only_a_draft_that_passed_the_guardrails_is_handed_on() -> None:
+    result, seen = _hooked(FakeExecutor(ok(BAD_DAILY), ok(GOOD_DAILY)))
+    assert seen[0].draft is None  # answered, but failed the guardrails
+    assert seen[1].draft == ReportDraft.model_validate(GOOD_DAILY)
+    assert result.accepted is not None
+
+
+def test_a_draft_that_never_passes_is_never_handed_on() -> None:
+    result, seen = _hooked(FakeExecutor(ok(BAD_DAILY), ok(BAD_DAILY)))
+    assert result.fell_back
+    assert [s.draft for s in seen] == [None, None]
+
+
+def test_a_failed_save_stops_the_calls_and_falls_back_to_the_engine_only_report() -> None:
+    executor = FakeExecutor(ok(BAD_DAILY), ok(GOOD_DAILY))
+    result, seen = _hooked(executor, fail_on=1)
+    assert result.fell_back
+    assert result.fallback_reasons == ("the model call ended: halted",)
+    assert len(executor.calls) == 1  # no rewrite was sent
+    assert len(seen) == 1
+
+
+def test_a_failed_save_of_a_good_draft_still_throws_it_away() -> None:
+    result, _ = _hooked(FakeExecutor(ok(GOOD_DAILY)), fail_on=1)
+    assert result.fell_back
+    assert result.accepted is None
+
+
+def test_a_reused_draft_is_checked_again_and_costs_nothing() -> None:
+    result = reuse(daily(), ReportDraft.model_validate(GOOD_DAILY))
+    assert result.accepted is not None
+    assert result.calls == ()
+    assert result.cost == 0
+    assert result.attempts == 0
+    assert result.fallback_reasons == ()
+
+
+def test_a_reused_draft_that_no_longer_passes_falls_back() -> None:
+    result = reuse(daily(), ReportDraft.model_validate(BAD_DAILY))
+    assert result.fell_back
+    assert result.fallback_reasons == ("the saved draft no longer passes the guardrails",)
+    assert result.rejections
+    assert result.engine_moves == daily().engine_moves

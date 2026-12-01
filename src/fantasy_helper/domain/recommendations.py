@@ -4,6 +4,7 @@ Records are insert-only. Grades are written separately once the outcome window c
 (spec: Evaluation and grading; docs/architecture.md §8).
 """
 
+from datetime import date
 from enum import StrEnum
 from typing import Self
 from uuid import UUID
@@ -31,6 +32,23 @@ def lock_or_pass_key(player_id: UUID, game_id: UUID) -> str:
     """The registry's dedupe key for a lock-or-pass call: one call per player per lockable game.
     The lock a user records (ADR 0034) is matched to its call by this key."""
     return f"lock_or_pass:{player_id}:{game_id}"
+
+
+def stream_key(week: int, add: UUID, drop: UUID) -> str:
+    """The registry's dedupe key for the engine's streaming call: one key per league, week, add
+    and drop, whichever report logs it first (ADR 0041)."""
+    return f"stream:{week}:{add}:{drop}"
+
+
+AI_KEY_PREFIX = "ai"
+
+
+def ai_key(setup: str, report_date: date, engine_key: str) -> str:
+    """The registry's dedupe key for an AI call: its own row beside the engine's (ADR 0046).
+    The setup and date come first, so the engine's key is the rest, unchanged."""
+    if not setup or ":" in setup:
+        raise ValueError("an AI setup name must be non-empty and contain no ':'")
+    return f"{AI_KEY_PREFIX}:{setup}:{report_date.isoformat()}:{engine_key}"
 
 
 class Action(StrEnum):

@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 import typer
 
@@ -12,6 +13,7 @@ from fantasy_helper.adapters import cloud_run
 from fantasy_helper.cli._common import REPORTED_EXIT, transaction
 from fantasy_helper.config import Settings
 from fantasy_helper.delivery.push import sender_from_settings
+from fantasy_helper.domain._base import new_id
 from fantasy_helper.domain.reports import ReportDocument, ReportKind
 from fantasy_helper.domain.runs import RunKind, RunRecord, RunStatus
 from fantasy_helper.observability.events import RunEvents
@@ -41,10 +43,15 @@ def run_to_completion[T](
     after_stop: str,
     log_failed: Callable[[RunRecord], None],
     sleep: Callable[[float], None] = time.sleep,
+    run_id: UUID | None = None,
 ) -> tuple[T, int]:
     """Run `once` with retries. When the run can't finish, log it as failed, tell the phone what
     kind of failure it was (never the exception's text, which can hold league data), and exit
-    REPORTED_EXIT: the phone already knows."""
+    REPORTED_EXIT: the phone already knows.
+
+    `run_id` is the run's ID, made when the run starts so its model attempts carry it (ADR 0047);
+    the failed run is logged under it, and `log_failed` adds up what those attempts cost: $0 for
+    a run that never reached the AI step."""
     try:
         return run_with_retries(
             once,
@@ -61,7 +68,8 @@ def run_to_completion[T](
     except RunStoppedError as stop:
         cause = stop.__cause__
         log_failed(RunRecord(
-            kind=kind, status=RunStatus.FAILED, started_at=started, ended_at=now(),
+            id=run_id or new_id(), kind=kind, status=RunStatus.FAILED, started_at=started,
+            ended_at=now(),
             errors=(f"{type(cause).__name__}: {cause}"[:500],),
         ))  # fmt: skip
         events.failed(f"Stopped: {outcome(stop.kind, stop.attempts)}. {after_stop}")
@@ -81,6 +89,7 @@ def finish_run(
     problems: list[str],
     errors: Sequence[str],
     log_run: Callable[[RunRecord], None],
+    run_id: UUID | None = None,
 ) -> RunStatus:
     """The end of a daily or weekly run: log it and tell the phone, once.
 
@@ -88,10 +97,14 @@ def finish_run(
     yet linked, a matchup that spans two weeks, or a database nearing its quota, are sent to the
     phone as a warning and recorded as DEGRADED, but they don't make the run exit non-zero: a
     condition that lasts for weeks would otherwise raise a "down" alert every morning and bury the
-    failures that matter (ADR 0026)."""
+    failures that matter (ADR 0026).
+
+    The run is logged under `run_id` (see `run_to_completion`), and `log_run` adds up what its
+    model attempts cost."""
     status = RunStatus.SUCCEEDED if not failed_parts and not problems else RunStatus.DEGRADED
     log_run(RunRecord(
-        kind=kind, status=status, started_at=started, ended_at=ended, errors=tuple(errors),
+        id=run_id or new_id(), kind=kind, status=status, started_at=started, ended_at=ended,
+        errors=tuple(errors),
     ))  # fmt: skip
     if failed_parts:
         events.failed(detail, problems, urgent=urgent)
