@@ -112,7 +112,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - **For A6:** use the stored sheet ID. Update the grader and ADR 0041 for `ai:` keys before B2 logs AI calls.
 
 **A6: log and registry helpers.** Uses the next free migration number (0010 today).
-- **Status (2026-11-30): built, not merged** (ADRs 0046 and 0047, migration 0010). The table, repository, AI registry rows, grader, run costs, backup and `fh brain costs` are done. Connecting `fh brain preview` (save each attempt, reuse a matching draft, the $1 limit across reruns, stop after a failed save) is A6's second step, now that A4 (PR #60) is merged.
+- **Status (2026-11-30): built, not merged** (ADRs 0046 and 0047, migration 0010). The table, repository, AI registry rows, grader, run costs, backup and `fh brain costs` are done. Its second step, connecting `fh brain preview` (save each attempt, reuse a matching draft for $0, the $1 limit across reruns, stop after a failed save), is built on the same branch (PR #61, 2026-12-01). Still to do by hand: a real-data preview, repeated to confirm the second run costs nothing.
 - The new append-only table blocks updates and deletes, and has row-level security, no policies and a league link. Its typed columns cover:
   - app run ID, purpose, report kind and date, sheet ID and hash, and attempt number
   - setup, model, effort and prompt version

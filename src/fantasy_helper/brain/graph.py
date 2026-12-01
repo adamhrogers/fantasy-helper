@@ -17,10 +17,17 @@ rewrite, a trace failure, a spending stop, a timeout, or an error in this code),
 engine-only report: the engine's moves and lock calls, with the reasons recorded. `run_writer`
 never raises.
 
+`on_attempt` sees every attempt as soon as it ends, numbered across the graph, with its draft only
+when that draft passed the guardrails: the attempt log saves it (ADR 0047). If saving fails, the
+gateway makes no more calls and the result is the engine-only report.
+
+`reuse` checks a draft saved earlier for exactly these inputs, with no call (ADR 0047).
+
 The graph itself runs with tracing off: only the gateway's attempts are traced, through the
 attempt tracer that checks delivery.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any, Protocol, TypedDict
@@ -29,8 +36,16 @@ from langgraph.graph import END, START, StateGraph
 
 from fantasy_helper.brain.briefing import Briefing
 from fantasy_helper.brain.draft import SETUP, first_request, rewrite_request
-from fantasy_helper.brain.gateway import MAX_ATTEMPTS, BrainRequest, GatewayResult
+from fantasy_helper.brain.gateway import (
+    MAX_ATTEMPTS,
+    Attempt,
+    AttemptHook,
+    BrainRequest,
+    GatewayResult,
+    Outcome,
+)
 from fantasy_helper.brain.guardrails import CheckedDraft, Problem, Verdict, check, counts
+from fantasy_helper.domain.drafts import ReportDraft
 from fantasy_helper.domain.facts import FactLockChoice, FactMove
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.observability.tracing import untraced
@@ -42,7 +57,26 @@ MAX_REWRITES = 1
 
 
 class RunsRequests(Protocol):
-    def run(self, request: BrainRequest, *, max_attempts: int = MAX_ATTEMPTS) -> GatewayResult: ...
+    def run(
+        self,
+        request: BrainRequest,
+        *,
+        max_attempts: int = MAX_ATTEMPTS,
+        on_attempt: AttemptHook | None = None,
+    ) -> GatewayResult: ...
+
+
+@dataclass(frozen=True)
+class WriterAttempt:
+    """One attempt, as the attempt log needs it."""
+
+    number: int  # 1 to MAX_TOTAL_ATTEMPTS, across the write, its retry and the rewrite
+    request: BrainRequest  # its setup and prompt version
+    attempt: Attempt
+    draft: ReportDraft | None  # only an accepted draft: answered OK and passed the guardrails
+
+
+WriterAttemptHook = Callable[[WriterAttempt], None]
 
 
 @dataclass(frozen=True)
@@ -88,15 +122,41 @@ class _Run:
     briefing: Briefing
     run_id: str
     league: str
+    on_attempt: WriterAttemptHook | None = None
     rewrites: int = 0
     prompts: list[str] = field(default_factory=list)
     # Kept here as well as in the state, so an error mid-graph still records what was spent.
     calls: list[GatewayResult] = field(default_factory=list)
     verdicts: list[Verdict] = field(default_factory=list)
+    numbered: int = 0
+    # The answer the hook already checked, and its verdict, so `check` doesn't do it twice.
+    checked: tuple[object, Verdict] | None = None
+
+    def hook(self, request: BrainRequest) -> AttemptHook | None:
+        report = self.on_attempt
+        if report is None:
+            return None
+
+        def seen(attempt: Attempt, answer: object) -> None:
+            self.numbered += 1
+            draft: ReportDraft | None = None
+            if attempt.outcome is Outcome.OK and isinstance(answer, ReportDraft):
+                verdict = self.verdict(answer)
+                draft = answer if verdict.ok else None
+            report(WriterAttempt(self.numbered, request, attempt, draft))
+
+        return seen
+
+    def verdict(self, answer: object) -> Verdict:
+        if self.checked is not None and self.checked[0] is answer:
+            return self.checked[1]
+        verdict = check(answer, self.briefing)
+        self.checked = (answer, verdict)
+        return verdict
 
     def call(self, state: _State, request: BrainRequest, max_attempts: int) -> _State:
         self.prompts.append(request.prompt_version)
-        result = self.gateway.run(request, max_attempts=max_attempts)
+        result = self.gateway.run(request, max_attempts=max_attempts, on_attempt=self.hook(request))
         self.calls.append(result)
         calls = [*state.get("calls", []), result]
         if not result.ok:
@@ -108,7 +168,7 @@ class _Run:
         return self.call(state, request, MAX_ATTEMPTS)
 
     def check(self, state: _State) -> _State:
-        verdict = check(state["calls"][-1].answer, self.briefing)
+        verdict = self.verdict(state["calls"][-1].answer)
         self.verdicts.append(verdict)
         return {"verdicts": [*state.get("verdicts", []), verdict]}
 
@@ -155,10 +215,17 @@ def _final_reasons(state: _State, rewrites: int) -> list[str]:
     return reasons
 
 
-def run_writer(gateway: RunsRequests, briefing: Briefing, run_id: str, league: str) -> WriterResult:
+def run_writer(
+    gateway: RunsRequests,
+    briefing: Briefing,
+    run_id: str,
+    league: str,
+    *,
+    on_attempt: WriterAttemptHook | None = None,
+) -> WriterResult:
     """One league's draft: a checked draft, or the engine-only report with its reasons. Never
     raises. `league` is an internal id or `synthetic`, never a name."""
-    run = _Run(gateway, briefing, run_id, league)
+    run = _Run(gateway, briefing, run_id, league, on_attempt)
     reasons: list[str]
     try:
         graph = _build(run)
@@ -201,3 +268,17 @@ def run_writer(gateway: RunsRequests, briefing: Briefing, run_id: str, league: s
             rejections=result.rejection_counts,
         )
     return result
+
+
+def reuse(briefing: Briefing, draft: ReportDraft) -> WriterResult:
+    """A draft saved earlier for exactly these inputs (ADR 0047), checked again: code fills its
+    numbers from this briefing. No call, no cost. If it no longer passes, the engine-only report."""
+    verdict = check(draft, briefing)
+    return WriterResult(
+        accepted=verdict.checked,
+        fallback_reasons=() if verdict.ok else ("the saved draft no longer passes the guardrails",),
+        rejections=verdict.problems,
+        calls=(),
+        lock_calls=tuple(lock.choice for lock in briefing.locks),
+        engine_moves=briefing.engine_moves,
+    )

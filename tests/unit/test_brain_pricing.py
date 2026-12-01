@@ -157,3 +157,21 @@ def test_budget_refuses_an_over_limit_reservation() -> None:
 def test_budget_limit_must_be_positive(limit: str) -> None:
     with pytest.raises(ValueError, match="more than zero"):
         Budget(Decimal(limit))
+
+
+def test_earlier_spending_counts_against_the_limit() -> None:
+    budget = Budget(Decimal("1.00"), already_spent=Decimal("0.70"))
+    assert budget.spent == Decimal("0.70")
+    assert budget.can_reserve(Decimal("0.30"))
+    assert not budget.can_reserve(Decimal("0.31"))
+    with pytest.raises(ValueError, match="limit"):
+        budget.reserve(Decimal("0.31"))
+
+
+def test_earlier_spending_at_the_limit_leaves_nothing() -> None:
+    assert not Budget(Decimal("1.00"), already_spent=Decimal("1.00")).can_reserve(Decimal("0.01"))
+
+
+def test_earlier_spending_cannot_be_negative() -> None:
+    with pytest.raises(ValueError, match="less than zero"):
+        Budget(Decimal("1.00"), already_spent=Decimal("-0.01"))

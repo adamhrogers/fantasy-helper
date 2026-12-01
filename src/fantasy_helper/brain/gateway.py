@@ -208,6 +208,15 @@ class Attempt:
     trace_problem: str | None = None
 
 
+AttemptHook = Callable[[Attempt, BaseModel | None], None]
+"""Called right after each attempt ends, with its answer only when the gateway would return it: the
+attempt is OK and its trace was sent (otherwise None). The attempt log saves it here (ADR 0047). If
+it raises, the attempt was not recorded, so the gateway makes no more calls at all and the answer
+is thrown away."""
+
+ATTEMPT_NOT_SAVED = "an attempt could not be saved"
+
+
 @dataclass(frozen=True)
 class GatewayResult:
     outcome: Outcome
@@ -271,13 +280,21 @@ class Gateway:
     wall_clock: Callable[[], datetime] = _now
     _halted: str | None = field(default=None, init=False)
 
-    def run(self, request: BrainRequest, *, max_attempts: int = MAX_ATTEMPTS) -> GatewayResult:
+    def run(
+        self,
+        request: BrainRequest,
+        *,
+        max_attempts: int = MAX_ATTEMPTS,
+        on_attempt: AttemptHook | None = None,
+    ) -> GatewayResult:
         # The libraries underneath can log request or provider text, even after this returns (a
         # late trace send): silent for the rest of the process, before anything is sent.
         mute_third_party_output()
-        return self._run(request, max_attempts)
+        return self._run(request, max_attempts, on_attempt)
 
-    def _run(self, request: BrainRequest, max_attempts: int) -> GatewayResult:
+    def _run(
+        self, request: BrainRequest, max_attempts: int, on_attempt: AttemptHook | None
+    ) -> GatewayResult:
         attempts: list[Attempt] = []
 
         def stop(outcome: Outcome, detail: str, max_cost: Decimal | None = None) -> GatewayResult:
@@ -326,6 +343,15 @@ class Gateway:
                 self.executor, run_id, trace, request, estimated_input, max_cost
             )
             attempts.append(attempt)
+            if on_attempt is not None:
+                try:
+                    usable = attempt.outcome is Outcome.OK and attempt.trace_problem is None
+                    on_attempt(attempt, answer if usable else None)
+                except Exception as exc:
+                    # Spending that isn't recorded can't be counted: stop every later call.
+                    self._halted = ATTEMPT_NOT_SAVED
+                    log.error("brain_attempt_not_saved", error_type=type(exc).__name__)
+                    return self._result(Outcome.HALTED, None, attempts, max_cost, ATTEMPT_NOT_SAVED)
             if attempt.trace_problem is not None:
                 self._halted = "a trace was not sent"
                 log.error("brain_trace_failed", reason=attempt.trace_problem)
