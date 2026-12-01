@@ -68,7 +68,7 @@ Sizes: S is small, M is medium and L is large. Every PR needs the project checks
 | **A1** (merged, PR #56) | Gateway, tracing, cost and spending checks, `fh brain check` | **First real model call**, on made-up data. See the answer, trace ID, tokens and cost. | M | – |
 | **A2** (merged, PR #58) | LangGraph `baseline` graph, `ReportDraft` and a redacted recording | A made-up draft, labelled "not checked". You record one response. | M | A1 |
 | **A3** (merged, PR #59; real-data preview deferred) | Guardrails, one rewrite and the engine-only fallback | Bad drafts getting caught, at no cost. Then **your first real-data preview**, using a saved weekly sheet from the dev database. | L | A2 |
-| **A4** | Prompt manifest and `baseline` setup | The setup and prompt version on each preview. CI fails if a prompt changes without a new version. | S | A2 |
+| **A4** (merged, PR #60) | Prompt manifest and `baseline` setup | The setup and prompt version on each preview. CI fails if a prompt changes without a new version. | S | A2 |
 | **A5** (merged, PR #57) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
 | **A6** | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
 | **A7** | Read-only, in-process MCP server v1 | `fh brain tools` lists the tools and runs one on dev data, with no model call. | M | Saved data only |
@@ -95,6 +95,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - **Status (2026-11-30): merged, PR #59** (ADRs 0043 and 0044). `brain/briefing.py` turns a weekly or daily sheet into placeholders, facts, move cards and lock cards; `brain/guardrails.py` checks and fills a draft and counts problems by reason; `brain/graph.py` runs write → check → one fresh rewrite and falls back to the engine-only report with its reasons, never raising; `brain/bad_drafts.py` holds the free examples. `pipeline/brain_preview.py` loads the owner's latest saved weekly sheet in a read-only transaction. `fh brain bad-drafts` is free; `fh brain preview [--league UUID]` is one paid run that Adam does by hand, and it saves nothing. The first real-data preview is deferred (2026-11-30): the dev database has no saved weekly sheet (the real ones are saved by the cloud runs, in prod). It's picked up with A6's preview log.
 
 **A4: prompts**
+- **Status (2026-11-30): built, not merged** (ADR 0045). `brain/prompts/` holds the prompt files, `manifest.toml` (each version's sha256 and why) and `setups/` (`baseline` for the writer, `brain-check` for A1's check). `prompts.render` is the only way to build a request's prompt, and the trace's `setup` and `prompt` tags come from it (`writer-draft-2`, `writer-rewrite-2`, `check-1`). `config.settings.role_model` maps a role to its model and effort. `fh brain setup` (free) lists them. Version 1 of the writer prompts is A3's text; the A2 recorded reply answers `writer-draft-1`.
 - Keep prompts and setups inside `src/fantasy_helper/brain/`. The Docker image only copies `src`, so it wouldn't include the planned `evals/setups/` folder. Evals can read the packaged copies, and an ADR will record the change.
 - The manifest stores each prompt's version and hash. Setups name roles and prompts, while config maps roles to models, so each setting lives in one place.
 - Put stable instructions first and the sheet last. Leave caching off at first, because a shared prompt of about 2K tokens would save little.
@@ -111,7 +112,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - **For A6:** use the stored sheet ID. Update the grader and ADR 0041 for `ai:` keys before B2 logs AI calls.
 
 **A6: log and registry helpers.** Uses the next free migration number (0010 today).
-- **Status (2026-11-30): built, not merged** (ADRs 0046 and 0047, migration 0010). The table, repository, AI registry rows, grader, run costs, backup and `fh brain costs` are done. Connecting `fh brain preview` (save each attempt, reuse a matching draft, the $1 limit across reruns, stop after a failed save) waits for A4, which changes the preview code.
+- **Status (2026-11-30): built, not merged** (ADRs 0046 and 0047, migration 0010). The table, repository, AI registry rows, grader, run costs, backup and `fh brain costs` are done. Connecting `fh brain preview` (save each attempt, reuse a matching draft, the $1 limit across reruns, stop after a failed save) is A6's second step, now that A4 (PR #60) is merged.
 - The new append-only table blocks updates and deletes, and has row-level security, no policies and a league link. Its typed columns cover:
   - app run ID, purpose, report kind and date, sheet ID and hash, and attempt number
   - setup, model, effort and prompt version
@@ -236,7 +237,7 @@ After the deploy that adds A6's table, you'll also need to rerun `scripts/readon
 1. **A1**, then your made-up call. A5 can start alongside it. **Done:** A1 merged (PR #56), and the made-up call ran by hand on 2026-11-30 and came out clean.
 2. **A2**, then you record a response.
 3. **A3** (merged). Your first preview of a real weekly sheet is deferred to A6.
-4. **A4**. Finish **A5** if needed, then preview daily sheets and compare medium with low effort.
+4. **A4** (merged, PR #60). Comparing medium with low effort on daily sheets waits for A6: `fh brain preview` loads only saved weekly sheets, and the real-data preview moved to A6.
 5. **A6**. **A7** can overlap with it if they don't share files, then **A8**. Neither holds up the morning report.
 6. **B1**, then **B2**. Finish any other lane B work that changes the report's calls, then start the five-morning count.
 

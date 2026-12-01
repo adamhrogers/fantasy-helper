@@ -147,6 +147,7 @@ def test_a_whole_preview_run_saves_nothing(
     assert result.exit_code == 0, result.output
     assert "CHECKED DRAFT: passed the guardrails." in result.output
     assert "Nothing was saved" in result.output
+    assert "setup: baseline   prompts: writer-draft-2\n" in result.output  # what was sent
     assert len(model.requests) == 1
     assert len(opened) == 1
     assert row_counts(engine) == before

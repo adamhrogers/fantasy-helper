@@ -36,7 +36,7 @@ def real_names() -> set[str]:
 def made_up_prompts() -> list[str]:
     """Every prompt the free and made-up paths can build: `fh brain draft`, the recording, and
     the bad-draft sheets (with the rewrite's problem list, which repeats nothing new)."""
-    return [made_up_request("r").prompt] + [draft_prompt(make()) for make in SHEETS.values()]
+    return [made_up_request("r").prompt] + [draft_prompt(make()).text for make in SHEETS.values()]
 
 
 def test_no_real_name_reaches_a_made_up_prompt() -> None:

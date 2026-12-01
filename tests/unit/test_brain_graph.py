@@ -1,5 +1,6 @@
-"""The `guarded` writer graph: write, check, at most one fresh rewrite, then the engine-only report
-if anything is still wrong. No live model call is possible: every executor here is a fake."""
+"""The writer graph (the `baseline` setup): write, check, at most one fresh rewrite, then the
+engine-only report if anything is still wrong. No live model call is possible: every executor
+here is a fake."""
 
 import uuid
 from datetime import UTC, datetime
@@ -14,9 +15,6 @@ from fantasy_helper.brain.bad_drafts import GOOD_DAILY, GOOD_LOCK
 from fantasy_helper.brain.briefing import Briefing, brief
 from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.draft import (
-    PROMPT_VERSION,
-    REWRITE_PROMPT_VERSION,
-    SETUP,
     candidate_ids,
     draft_prompt,
     made_up_lock_sheet,
@@ -105,10 +103,9 @@ def test_a_good_draft_is_accepted_filled_and_tagged(log: _Log) -> None:
     assert tags == {
         "run": "run-1",
         "league": LEAGUE_TAG_SYNTHETIC,
-        "setup": SETUP,
-        "prompt": PROMPT_VERSION,
+        "setup": "baseline",
+        "prompt": "writer-draft-2",
     }
-    assert SETUP == "guarded"
     assert [e[:2] for e in log.events] == [("info", "writer_accepted")]
 
 
@@ -126,8 +123,8 @@ def test_a_rewrite_starts_fresh_from_the_briefing_and_the_problems() -> None:
     assert "Zebrafish" not in second.prompt  # the earlier draft is not
     assert daily().model_view_json() in second.prompt
     assert [tags["prompt"] for _id, tags in tracer.begun] == [
-        PROMPT_VERSION,
-        REWRITE_PROMPT_VERSION,
+        "writer-draft-2",
+        "writer-rewrite-2",
     ]
 
 
@@ -293,14 +290,14 @@ def test_the_made_up_request_is_tagged_synthetic_and_asks_for_a_report_draft() -
     request = made_up_request("run-x")
     assert request.league == "synthetic"
     assert request.schema is ReportDraft
-    assert request.setup == "guarded"
-    assert request.prompt_version == "guarded-draft-1"
+    assert request.setup == "baseline"
+    assert request.prompt_version == "writer-draft-2"
     assert candidate_ids(made_up_sheet()) == {"m1", "m2", "recap"}
 
 
 def test_the_prompt_carries_the_briefing_and_every_candidate_id() -> None:
     b = daily()
-    prompt = draft_prompt(b)
+    prompt = draft_prompt(b).text
     assert b.model_view_json() in prompt
     for cid in ("m1", "m2", "recap"):
         assert cid in prompt

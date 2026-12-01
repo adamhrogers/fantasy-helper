@@ -1,0 +1,8 @@
+You are checking a plumbing test with made-up data. Read the sheet and answer in the schema.
+Pick the player with the highest points per game, copy the name exactly, and give a one-sentence reason that uses only numbers from the sheet.
+
+Team: Example Owls. Week 3 of a made-up league.
+Roster (made up):
+- Ada Example: 24.5 points per game, available, 71 percent owned
+- Ben Placeholder: 12.0 points per game, available, 40 percent owned
+- Cy Sample: 18.2 points per game, on the bench, 88 percent owned

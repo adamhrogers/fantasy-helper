@@ -1,4 +1,5 @@
-"""The `guarded` writer graph (M4 A3, ADR 0043): write, check, and at most one fresh rewrite.
+"""The writer graph (M4 A3, ADR 0043): write, check, and at most one fresh rewrite. Its prompts
+are the `baseline` setup's (ADR 0045).
 
     write -> check -> (ok) END
                    -> (problems, attempts left) rewrite -> check -> END
@@ -27,7 +28,7 @@ from typing import Any, Protocol, TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from fantasy_helper.brain.briefing import Briefing
-from fantasy_helper.brain.draft import first_request, rewrite_request
+from fantasy_helper.brain.draft import SETUP, first_request, rewrite_request
 from fantasy_helper.brain.gateway import MAX_ATTEMPTS, BrainRequest, GatewayResult
 from fantasy_helper.brain.guardrails import CheckedDraft, Problem, Verdict, check, counts
 from fantasy_helper.domain.facts import FactLockChoice, FactMove
@@ -55,6 +56,8 @@ class WriterResult:
     lock_calls: tuple[FactLockChoice, ...]  # always the engine's calls, accepted or not
     engine_moves: tuple[FactMove, ...]  # the engine's plan, for the engine-only report
     rewrites: int = 0
+    setup: str = SETUP
+    prompts: tuple[str, ...] = ()  # the manifest label of each prompt sent, such as writer-draft-2
 
     @property
     def fell_back(self) -> bool:
@@ -86,11 +89,13 @@ class _Run:
     run_id: str
     league: str
     rewrites: int = 0
+    prompts: list[str] = field(default_factory=list)
     # Kept here as well as in the state, so an error mid-graph still records what was spent.
     calls: list[GatewayResult] = field(default_factory=list)
     verdicts: list[Verdict] = field(default_factory=list)
 
     def call(self, state: _State, request: BrainRequest, max_attempts: int) -> _State:
+        self.prompts.append(request.prompt_version)
         result = self.gateway.run(request, max_attempts=max_attempts)
         self.calls.append(result)
         calls = [*state.get("calls", []), result]
@@ -174,6 +179,7 @@ def run_writer(gateway: RunsRequests, briefing: Briefing, run_id: str, league: s
         lock_calls=tuple(lock.choice for lock in briefing.locks),
         engine_moves=briefing.engine_moves,
         rewrites=run.rewrites,
+        prompts=tuple(run.prompts),
     )
     if result.fell_back:
         log.warning(

@@ -1,0 +1,11 @@
+# The baseline setup (ADR 0045): one writer that drafts the report's words and, when the
+# guardrails reject the draft, writes one fresh rewrite (ADR 0043). Built in M4 A2 to A4.
+#
+# A setup names roles and the prompt each role's steps send. It never names a model: the model
+# and effort for each role are settings (config.settings.role_model).
+
+about = "One writer: a draft, then at most one fresh rewrite."
+
+[roles.writer]
+draft = "writer-draft"
+rewrite = "writer-rewrite"

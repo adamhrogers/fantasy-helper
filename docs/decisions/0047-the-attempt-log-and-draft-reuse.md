@@ -25,5 +25,5 @@ The trace (ADR 0039) and the provider's monthly limit are backups, not the recor
 ## Consequences
 - A crash between an attempt and its save, or two runs at once, could still pay once more than counted; the trace and the provider's limit cover that.
 - The append-only trigger means deleting a league, or archiving and removing a season (ADR 0021), has to drop this table's rows deliberately, as it already must for `recommendations`. Nothing does either today.
-- The scheduled runs make no model calls yet. B2 stamps the run's ID on each attempt from the pipeline, and connects reuse and the cross-run limit there. `fh brain preview` is connected once the prompt manifest (A4) lands.
+- The scheduled runs make no model calls yet. B2 stamps the run's ID on each attempt from the pipeline, and connects reuse and the cross-run limit there. `fh brain preview` is connected in A6's second step, on top of the prompt manifest (A4, ADR 0045).
 - After the deploy that adds the table, `scripts/readonly-setup.sh` must be rerun so the read-only login can read it.
