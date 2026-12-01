@@ -6,7 +6,8 @@ import re
 from collections.abc import Iterator
 from pathlib import Path
 
-from fantasy_helper.brain.draft import made_up_request
+from fantasy_helper.brain.bad_drafts import SHEETS
+from fantasy_helper.brain.draft import draft_prompt, made_up_request
 
 RECORDED = Path(__file__).resolve().parents[1] / "fixtures" / "recorded"
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
@@ -32,15 +33,21 @@ def real_names() -> set[str]:
     return found
 
 
-def test_no_real_name_reaches_the_made_up_prompt() -> None:
+def made_up_prompts() -> list[str]:
+    """Every prompt the free and made-up paths can build: `fh brain draft`, the recording, and
+    the bad-draft sheets (with the rewrite's problem list, which repeats nothing new)."""
+    return [made_up_request("r").prompt] + [draft_prompt(make()) for make in SHEETS.values()]
+
+
+def test_no_real_name_reaches_a_made_up_prompt() -> None:
     names = real_names()
     assert len(names) > 100  # the recordings really were read
-    prompt = made_up_request("r").prompt
-    leaked = sorted(n for n in names if re.search(rf"\b{re.escape(n)}\b", prompt))
-    assert leaked == [], f"{len(leaked)} real names in the made-up prompt"
+    for prompt in made_up_prompts():
+        leaked = sorted(n for n in names if re.search(rf"\b{re.escape(n)}\b", prompt))
+        assert leaked == [], f"{len(leaked)} real names in a made-up prompt"
 
 
-def test_every_id_in_the_made_up_prompt_is_plainly_made_up() -> None:
-    ids = UUID.findall(made_up_request("r").prompt)
-    assert ids
-    assert all(i.startswith("00000000-0000-4000-8000-") for i in ids)
+def test_no_id_reaches_a_made_up_prompt() -> None:
+    """The briefing names everything by placeholder: no sheet, league or player id at all."""
+    for prompt in made_up_prompts():
+        assert UUID.findall(prompt) == []

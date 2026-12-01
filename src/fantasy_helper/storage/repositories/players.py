@@ -11,11 +11,13 @@ from fantasy_helper.storage.tables import (
     GameLockRow,
     InjuryObservationRow,
     LeaguePlayerValueRow,
+    NbaGameRow,
     PlayerExternalIdRow,
     PlayerGameStatRow,
     PlayerRow,
     ProjectionValueRow,
     RosterEntryRow,
+    TeamRow,
 )
 
 
@@ -167,3 +169,23 @@ def resolve_external(session: Session, source: str, external_ids: list[str]) -> 
         )
     )
     return {ext: pid for ext, pid in rows}
+
+
+@dataclass(frozen=True)
+class KnownNames:
+    """Every name a written draft must never type (M4 A3): plain data for the guardrails."""
+
+    players: frozenset[str]
+    teams: frozenset[str]  # fantasy team names, every league's
+    codes: frozenset[str]  # NBA team codes
+
+
+def known_names(session: Session) -> KnownNames:
+    players = session.scalars(select(PlayerRow.full_name))
+    teams = session.scalars(select(TeamRow.name))
+    codes = set(session.scalars(select(PlayerRow.nba_team).where(PlayerRow.nba_team.is_not(None))))
+    for home, away in session.execute(
+        select(NbaGameRow.home_team, NbaGameRow.away_team).distinct()
+    ):
+        codes |= {home, away}
+    return KnownNames(frozenset(players), frozenset(teams), frozenset(c for c in codes if c))

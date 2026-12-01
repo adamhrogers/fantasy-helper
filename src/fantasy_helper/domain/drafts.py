@@ -1,4 +1,4 @@
-"""The writer's draft of a daily report (M4 A2).
+"""The writer's draft of a daily or weekly report (M4 A2, A3).
 
 A draft only adds words to what the engine already decided. Each item points at one engine card
 or candidate move by its id (a move's id, a lock call's dedupe key, or `recap`) and explains it;
@@ -22,6 +22,7 @@ MAX_TEXT_CHARS = 400
 MAX_CHALLENGE_CHARS = 300
 MAX_ITEMS = 12
 MAX_CANDIDATE_ID_CHARS = 64
+MAX_MOVES = 6
 
 
 class Confidence(StrEnum):
@@ -46,6 +47,10 @@ class ReportDraft(DomainModel):
 
     summary: str
     items: tuple[DraftItem, ...]
+    # The engine moves the writer keeps, by id, in the order to make them (M4 A3). It may keep
+    # fewer than the engine found, never others; code checks the choice and prices each step.
+    # Empty by default, so a draft written before A3 still parses.
+    moves: tuple[str, ...] = ()
 
     def shape_problems(self) -> tuple[str, ...]:
         """Everything about lengths and counts the schema leaves out, in plain words. Empty when
@@ -73,6 +78,12 @@ class ReportDraft(DomainModel):
                 problems.append(f"item {n}'s text is over {MAX_TEXT_CHARS} characters")
             if item.challenge is not None and len(item.challenge) > MAX_CHALLENGE_CHARS:
                 problems.append(f"item {n}'s challenge is over {MAX_CHALLENGE_CHARS} characters")
+        if len(self.moves) > MAX_MOVES:
+            problems.append(f"more than {MAX_MOVES} moves are kept")
+        for mid in self.moves:
+            if not mid.strip() or len(mid) > MAX_CANDIDATE_ID_CHARS:
+                problems.append(f"a kept move id is blank or over {MAX_CANDIDATE_ID_CHARS} chars")
+                break
         return tuple(problems)
 
     def unknown_candidates(self, known: frozenset[str]) -> tuple[str, ...]:
