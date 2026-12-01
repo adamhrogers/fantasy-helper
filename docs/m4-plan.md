@@ -67,7 +67,7 @@ Sizes: S is small, M is medium and L is large. Every PR needs the project checks
 |---|---|---|---|---|
 | **A1** (merged, PR #56) | Gateway, tracing, cost and spending checks, `fh brain check` | **First real model call**, on made-up data. See the answer, trace ID, tokens and cost. | M | – |
 | **A2** (merged, PR #58) | LangGraph `baseline` graph, `ReportDraft` and a redacted recording | A made-up draft, labelled "not checked". You record one response. | M | A1 |
-| **A3** (built, not merged) | Guardrails, one rewrite and the engine-only fallback | Bad drafts getting caught, at no cost. Then **your first real-data preview**, using a saved weekly sheet from the dev database. | L | A2 |
+| **A3** (merged, PR #59; real-data preview deferred) | Guardrails, one rewrite and the engine-only fallback | Bad drafts getting caught, at no cost. Then **your first real-data preview**, using a saved weekly sheet from the dev database. | L | A2 |
 | **A4** | Prompt manifest and `baseline` setup | The setup and prompt version on each preview. CI fails if a prompt changes without a new version. | S | A2 |
 | **A5** (merged, PR #57) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
 | **A6** | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
@@ -92,7 +92,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - Code always adds the required lock cards. Tests prove that a draft can't hide or reverse one.
 - **Limit:** code can't check every claim made in words, such as "much better". Some harmless number words may be rejected. Start strict and measure how often that happens.
 - **Time:** no extra step deadline. At most 3 attempts per league (the first write, the gateway's retry and the rewrite) × 180 seconds is 9 minutes, under the 10-minute AI step.
-- **Status (2026-11-30): built, not merged** (ADRs 0043 and 0044). `brain/briefing.py` turns a weekly or daily sheet into placeholders, facts, move cards and lock cards; `brain/guardrails.py` checks and fills a draft and counts problems by reason; `brain/graph.py` runs write → check → one fresh rewrite and falls back to the engine-only report with its reasons, never raising; `brain/bad_drafts.py` holds the free examples. `pipeline/brain_preview.py` loads the owner's latest saved weekly sheet in a read-only transaction. `fh brain bad-drafts` is free; `fh brain preview [--league UUID]` is one paid run that Adam does by hand, and it saves nothing.
+- **Status (2026-11-30): merged, PR #59** (ADRs 0043 and 0044). `brain/briefing.py` turns a weekly or daily sheet into placeholders, facts, move cards and lock cards; `brain/guardrails.py` checks and fills a draft and counts problems by reason; `brain/graph.py` runs write → check → one fresh rewrite and falls back to the engine-only report with its reasons, never raising; `brain/bad_drafts.py` holds the free examples. `pipeline/brain_preview.py` loads the owner's latest saved weekly sheet in a read-only transaction. `fh brain bad-drafts` is free; `fh brain preview [--league UUID]` is one paid run that Adam does by hand, and it saves nothing. The first real-data preview is deferred (2026-11-30): the dev database has no saved weekly sheet (the real ones are saved by the cloud runs, in prod). It's picked up with A6's preview log.
 
 **A4: prompts**
 - Keep prompts and setups inside `src/fantasy_helper/brain/`. The Docker image only copies `src`, so it wouldn't include the planned `evals/setups/` folder. Evals can read the packaged copies, and an ADR will record the change.
@@ -234,7 +234,7 @@ After the deploy that adds A6's table, you'll also need to rerun `scripts/readon
 
 1. **A1**, then your made-up call. A5 can start alongside it. **Done:** A1 merged (PR #56), and the made-up call ran by hand on 2026-11-30 and came out clean.
 2. **A2**, then you record a response.
-3. **A3**, then your first preview of a real weekly sheet.
+3. **A3** (merged). Your first preview of a real weekly sheet is deferred to A6.
 4. **A4**. Finish **A5** if needed, then preview daily sheets and compare medium with low effort.
 5. **A6**. **A7** can overlap with it if they don't share files, then **A8**. Neither holds up the morning report.
 6. **B1**, then **B2**. Finish any other lane B work that changes the report's calls, then start the five-morning count.
@@ -336,7 +336,7 @@ Also run `uv run fh brain check --help`, which makes no model call. Report any d
 ## Checking the whole thing
 
 1. **A1 (done by hand on 2026-11-30, clean):** compare the terminal's trace ID and token counts with LangSmith, and check the cost against the prices above. The Console's usage totals are another check, but may lag. Turn tracing off and confirm that no call is made.
-2. **A3:** run the bad-draft examples. Preview a real sheet and compare every number with it. Confirm that nothing is saved.
+2. **A3:** run the bad-draft examples. Preview a real sheet and compare every number with it. Confirm that nothing is saved. (The real-sheet preview is deferred to A6: dev has no saved weekly sheet.)
 3. **A5:** check every combination against the engine, confirm that weekly results haven't changed, and measure the sheets.
 4. **A6:** repeat a preview and confirm there's no new charge. Test the spending limit, a failed log save and a rerun after tip-off in the test database.
 5. **A7–A8:** check each tool's query count, size limit and allowed leagues. Confirm that no tool can write, and compare `evaluate_move` with the engine.
