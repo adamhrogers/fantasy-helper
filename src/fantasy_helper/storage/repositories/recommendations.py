@@ -94,3 +94,13 @@ def calls_for_grading(
             .order_by(RecommendationRow.created_at, RecommendationRow.dedupe_key)
         )
     )
+
+
+def by_key(session: Session, league_id: UUID, dedupe_key: str) -> RecommendationRow | None:
+    """The saved row under one league and key, or None."""
+    return session.scalars(
+        select(RecommendationRow).where(
+            RecommendationRow.league_id == league_id,
+            RecommendationRow.dedupe_key == dedupe_key,
+        )
+    ).one_or_none()

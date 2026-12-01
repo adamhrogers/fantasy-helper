@@ -55,6 +55,8 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0042](0042-saved-daily-sheets-include-scored-move-combinations.md) | Saved daily sheets include scored move combinations: up to six moves chosen for variety, an unrounded total for every allowed set, and the stored row's ID | Accepted · 2026-11-30 |
 | [0043](0043-the-ai-chooses-moves-but-cant-change-locks.md) | The AI chooses moves but can't change locks: moves only from the sheet, gains computed by code, lock-or-pass calls always added by code, and confidence is low, medium or high | Accepted · 2026-11-30 |
 | [0044](0044-number-checks-use-placeholders.md) | Number checks use placeholders: the AI types no number, name or team, code fills them from the sheet, one fresh rewrite, then the engine-only report | Accepted · 2026-11-30 |
+| [0046](0046-ai-and-engine-calls-have-separate-rows.md) | AI and engine calls have separate rows: `ai:{setup}:{date}:{engine key}`, logged once before tip-off, graded one producer per pass, an AI move counted once a week | Accepted · 2026-11-30 |
+| [0047](0047-the-attempt-log-and-draft-reuse.md) | The attempt log and draft reuse: one append-only row per attempt, spending counted across reruns, a matching accepted draft reused for free | Accepted · 2026-11-30 |
 
 ## Template
 

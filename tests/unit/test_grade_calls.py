@@ -13,7 +13,7 @@ from uuid import UUID
 import pytest
 
 from fantasy_helper.domain.league import LeagueFormat  # noqa: F401  (documents the world)
-from fantasy_helper.domain.recommendations import CallType
+from fantasy_helper.domain.recommendations import CallType, ai_key
 from fantasy_helper.evaluation.metrics import (
     ENGINE_AGENT_SETUP,
     Box,
@@ -1328,3 +1328,68 @@ def test_streaming_totals_closer_than_a_billionth_are_equal_so_y_is_0() -> None:
     ahead = sworld(pts(F, S1, 10.0), pts(F, S2, 5.000000003), pts(B, S1, 10.0),
                    pts(B, S2, 5.0), pts(G, S1, 12.0))  # fmt: skip
     assert sgrade(ahead).confidence.value == 1.0
+
+
+# --------------------------------------------------------------------------- AI calls (ADR 0046)
+
+
+def ai(call: SavedCall, setup: str = "brain-a", day: date = D10) -> SavedCall:
+    """The same move as `call`, logged by an AI setup under its own key."""
+    return replace(
+        call, id=UUID(int=call.id.int + 1), key=ai_key(setup, day, call.key)
+    )  # fmt: skip
+
+
+def test_an_ai_call_and_its_engine_twin_are_never_counted_together() -> None:
+    a, d = UUID(int=41), UUID(int=42)
+    engine = stream_call(a, d)
+    twin = ai(engine)
+    heads, repeats = headline_calls([twin, engine])
+    assert ([c.key for c in heads], repeats) == ([engine.key], [])  # the engine's pass only
+    heads, repeats = headline_calls([twin, engine], "brain-a")
+    assert ([c.key for c in heads], repeats) == ([twin.key], [])  # the AI setup's pass only
+
+
+def test_an_ai_move_counts_once_a_week_whatever_the_report_date() -> None:
+    a, d = UUID(int=43), UUID(int=44)
+    first = ai(stream_call(a, d, created=CREATED), day=D10)
+    again = ai(stream_call(a, d, created=CREATED + timedelta(days=2)), day=D12)
+    heads, repeats = headline_calls([again, first], "brain-a")
+    assert [c.key for c in heads] == [first.key]  # the first row, not the later report's
+    assert [c.key for c in repeats] == [again.key]
+
+
+def test_each_ai_setup_is_graded_alone() -> None:
+    a, d = UUID(int=45), UUID(int=46)
+    base = stream_call(a, d)
+    mine, theirs = ai(base, "brain-a"), ai(base, "brain-b")
+    assert [c.key for c in headline_calls([mine, theirs], "brain-a")[0]] == [mine.key]
+    assert [c.key for c in headline_calls([mine, theirs], "brain-b")[0]] == [theirs.key]
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "ai:brain-a:2026-11-10",  # no engine key
+        "ai::2026-11-10:stream:4:x:y",  # no setup
+        "ai:brain-a:not-a-date:stream:4:x:y",  # no date
+        "ai:brain-a:2026-11-1:stream:4:x:y",  # a date not written the one way
+    ],
+)
+def test_a_malformed_ai_key_is_its_own_headline_call(key: str) -> None:
+    a, d1, d2 = UUID(int=47), UUID(int=48), UUID(int=49)
+    broken = replace(stream_call(a, d1), key=key)
+    good = ai(stream_call(a, d2))
+    heads, repeats = headline_calls([broken, good], "brain-a")
+    assert repeats == []  # nothing is guessed into the good call's group
+    assert len(heads) == (2 if key.split(":")[1] == "brain-a" else 1)
+
+
+def test_ai_key_puts_the_setup_and_date_before_the_engine_key() -> None:
+    assert ai_key("brain-a", D10, "stream:4:x:y") == "ai:brain-a:2026-11-10:stream:4:x:y"
+
+
+@pytest.mark.parametrize("setup", ["", "brain:a"])
+def test_ai_key_rejects_a_setup_that_would_break_the_key(setup: str) -> None:
+    with pytest.raises(ValueError, match="AI setup"):
+        ai_key(setup, D10, "stream:4:x:y")

@@ -78,18 +78,25 @@ def _matchup(row: MatchupRow | None, team: str | None) -> Matchup | None:
     return Matchup(has_opponent, winner, side, mine, theirs)
 
 
-def grade_calls(session: Session, owner_id: UUID, now: datetime) -> GradeReport:
-    """Grade the owner's leagues. `now` is read once by the caller."""
+def grade_calls(
+    session: Session,
+    owner_id: UUID,
+    now: datetime,
+    *,
+    agent_setup: str = metrics.ENGINE_AGENT_SETUP,
+) -> GradeReport:
+    """Grade one producer's calls in the owner's leagues: the engine's by default, or one AI
+    setup's (ADR 0046). Producers are never mixed. `now` is read once by the caller."""
     league_list = leagues_repo.list_for_user(session, owner_id)
     leagues = {lg.id: lg for lg in league_list}
     rows = registry.calls_for_grading(
         session,
         list(leagues),
-        agent_setup=metrics.ENGINE_AGENT_SETUP,
+        agent_setup=agent_setup,
         call_types=[t.value for t in metrics.GRADED_TYPES],
     )
     calls = [_saved(r) for r in rows]
-    heads, repeats = metrics.headline_calls(calls)
+    heads, repeats = metrics.headline_calls(calls, agent_setup)
 
     # ---- one batch for each kind of data
     rules: dict[tuple[UUID, int], LeagueRules | None] = {}

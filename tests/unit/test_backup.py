@@ -11,10 +11,12 @@ from sqlalchemy import JSON, Identity, create_engine
 
 from fantasy_helper.config import Settings
 from fantasy_helper.storage.backup import (
+    ADDED_AT,
     BACKED_UP,
     REBUILDABLE,
     BackupError,
     LocalBackupStore,
+    backed_up_at,
     backed_up_tables,
     backup_prefix,
     backup_store_from_settings,
@@ -22,6 +24,7 @@ from fantasy_helper.storage.backup import (
     guard_database,
     latest_prefix,
 )
+from fantasy_helper.storage.migrate import MIGRATIONS_DIR
 from fantasy_helper.storage.tables import Base
 
 NOW = datetime(2026, 11, 23, 14, 17, 5, tzinfo=UTC)
@@ -34,6 +37,19 @@ def test_every_table_is_classified_as_backed_up_or_rebuildable() -> None:
     assert BACKED_UP | set(REBUILDABLE) == tables, sorted(tables - BACKED_UP - set(REBUILDABLE))
     assert not BACKED_UP & set(REBUILDABLE)
     assert all(REBUILDABLE.values())  # each says how it comes back
+
+
+def test_a_table_added_by_a_later_migration_is_left_out_of_older_backups_only() -> None:
+    versions = MIGRATIONS_DIR / "versions"
+    for name, revision in ADDED_AT.items():
+        assert name in BACKED_UP
+        assert list(versions.glob(f"v{revision}_*.py")), f"{name}: no migration {revision}"
+        before = f"{int(revision) - 1:04d}"
+        assert name not in backed_up_at(before)
+        assert name in backed_up_at(revision)
+        assert name not in {t.name for t in backed_up_tables(before)}
+    assert backed_up_at(None) == BACKED_UP
+    assert backed_up_at("0009") == BACKED_UP - {"brain_attempts"}
 
 
 def test_the_backed_up_tables_point_only_at_backed_up_tables() -> None:
@@ -56,9 +72,11 @@ def test_every_backed_up_column_has_a_codec_and_nothing_is_ambiguous() -> None:
         assert table.primary_key.columns, table.name  # rows are written in key order
         for column in table.columns:
             codec_for(table.name, column)  # an unknown type raises here, in CI, not at 09:17
-            # JSON null and SQL NULL both read back as None, so a nullable JSON column couldn't
-            # be restored faithfully; and a generated id would need its sequence moved on.
-            assert not (isinstance(column.type, JSON) and column.nullable), column
+            # JSON null and SQL NULL both read back as None, so a nullable JSON column must
+            # write None as SQL NULL (and its table must refuse JSON null: see the integration
+            # test); and a generated id would need its sequence moved on.
+            if isinstance(column.type, JSON) and column.nullable:
+                assert column.type.none_as_null, column
             assert not isinstance(column.identity, Identity), column
 
 

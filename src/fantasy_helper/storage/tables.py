@@ -18,6 +18,7 @@ from sqlalchemy import (
     REAL,
     BigInteger,
     Boolean,
+    CheckConstraint,
     Date,
     DateTime,
     Float,
@@ -187,7 +188,7 @@ class RunRow(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     sources: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     rows_loaded: Mapped[int] = mapped_column(Integer, server_default=text("0"))
-    model_cost_usd: Mapped[Decimal] = mapped_column(Numeric(10, 4), server_default=text("0"))
+    model_cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6), server_default=text("0"))
     errors: Mapped[list[str]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     shipped_on_time: Mapped[bool | None] = mapped_column(Boolean)
 
@@ -579,3 +580,60 @@ class PushSubscriptionRow(Base):
     user_agent: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ------------------------------------------------------ M4: the AI's attempt log (ADR 0047)
+
+
+class BrainAttemptRow(Base):
+    """One paid (or refused) model attempt, saved right after it ends and never edited: a
+    database trigger rejects UPDATE and DELETE. It is what the $1 limit across reruns adds up,
+    what `runs.model_cost_usd` totals, and where an accepted draft is kept so a rerun reuses it
+    instead of paying again (ADR 0047).
+
+    `app_run_id` is the app run the attempt belongs to. It is not a foreign key: `runs` rows are
+    written only when a run ends, and a preview has no `runs` row at all."""
+
+    __tablename__ = "brain_attempts"
+    __table_args__ = (
+        Index(
+            "ix_brain_attempts_league_id_report_kind_report_date",
+            "league_id",
+            "report_kind",
+            "report_date",
+        ),
+        CheckConstraint("attempt_number >= 1", name="attempt_number_positive"),
+        CheckConstraint("cost_usd >= 0", name="cost_not_negative"),
+        CheckConstraint("draft IS NULL OR outcome = 'ok'", name="draft_only_when_ok"),
+        # never JSON null, so a backup restores a missing draft exactly (SQL NULL either way)
+        CheckConstraint("draft IS NULL OR jsonb_typeof(draft) = 'object'", name="draft_is_object"),
+        CheckConstraint("purpose IN ('report', 'preview')", name="purpose_known"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    app_run_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
+    league_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leagues.id"))
+    purpose: Mapped[str] = mapped_column(Text)  # "report" or "preview"
+    report_kind: Mapped[str] = mapped_column(Text)
+    report_date: Mapped[date] = mapped_column(Date)
+    fact_sheet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("fact_sheets.id"))
+    sheet_hash: Mapped[str] = mapped_column(Text)
+    attempt_number: Mapped[int] = mapped_column(Integer)
+    setup: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(Text)
+    effort: Mapped[str] = mapped_column(Text)
+    prompt_version: Mapped[str] = mapped_column(Text)
+    trace_id: Mapped[uuid.UUID] = mapped_column(Uuid)  # the gateway attempt's id, in LangSmith
+    request_id: Mapped[str | None] = mapped_column(Text)  # the provider's, when it answered
+    outcome: Mapped[str] = mapped_column(Text)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)  # None: usage unknown
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cache_read_tokens: Mapped[int | None] = mapped_column(Integer)
+    cache_write_5m_tokens: Mapped[int | None] = mapped_column(Integer)
+    cache_write_1h_tokens: Mapped[int | None] = mapped_column(Integer)
+    cost_usd: Mapped[Decimal] = mapped_column(Numeric(12, 6))
+    cost_is_estimate: Mapped[bool] = mapped_column(Boolean)
+    draft: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(none_as_null=True)  # SQL NULL, never JSON null: only an accepted draft
+    )

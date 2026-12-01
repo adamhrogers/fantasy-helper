@@ -52,6 +52,7 @@ from fantasy_helper.domain.recommendations import (
     Move,
     OutcomeWindow,
     Recommendation,
+    stream_key,
 )
 from fantasy_helper.domain.reports import ReportDocument
 from fantasy_helper.domain.runs import FailureKind
@@ -616,7 +617,7 @@ def _calls(
             ),
         )  # fmt: skip
         calls.append((
-            f"stream:{ws.week}:{move.add}:{move.drop}",
+            stream_key(ws.week, move.add, move.drop),
             Recommendation.model_validate(base | {
                 "call_type": CallType.STREAM, "claim": claim, "expected_value": move.gain,
                 "confidence": round(confidence, 3), "baseline_call": baseline,
