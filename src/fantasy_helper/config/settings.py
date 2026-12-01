@@ -7,6 +7,7 @@ Values in `.env` are read by this process only and are never exported to your sh
 Claude API key cannot leak into the shell you run Claude Code in.
 """
 
+from dataclasses import dataclass
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
@@ -15,6 +16,8 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BrainEffort = Literal["low", "medium"]
 
 
 class Settings(BaseSettings):
@@ -97,10 +100,30 @@ class Settings(BaseSettings):
 
     # The model gateway (ADR 0038 to 0040). The limit is the most one run may spend, in dollars.
     brain_model: str = Field(default="claude-sonnet-5-5", alias="FH_BRAIN_MODEL")
-    brain_effort: Literal["low", "medium"] = Field(default="medium", alias="FH_BRAIN_EFFORT")
+    brain_effort: BrainEffort = Field(default="medium", alias="FH_BRAIN_EFFORT")
     brain_run_limit_usd: Decimal = Field(
         default=Decimal("1.00"), alias="FH_BRAIN_RUN_LIMIT_USD", gt=0, allow_inf_nan=False
     )
+
+
+# The roles a brain setup may name (ADR 0045). Setups never name a model: this maps each role to
+# the settings it runs on.
+BRAIN_ROLES = ("writer", "check")
+
+
+@dataclass(frozen=True)
+class RoleModel:
+    model: str
+    effort: BrainEffort
+
+
+def role_model(settings: Settings, role: str) -> RoleModel:
+    """The model and effort a brain role runs on. Every role reads FH_BRAIN_MODEL and
+    FH_BRAIN_EFFORT today; a role that needs its own model gets its own setting and its own line
+    here, so each value still lives in one place."""
+    if role not in BRAIN_ROLES:
+        raise KeyError(f"no such brain role: {role}")
+    return RoleModel(model=settings.brain_model, effort=settings.brain_effort)
 
 
 def origins(settings: Settings) -> list[str]:

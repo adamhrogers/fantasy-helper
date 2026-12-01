@@ -193,13 +193,15 @@ def test_the_real_draft_is_traced_and_tagged_synthetic(
     assert result.exit_code == 0, result.output
     assert "CHECKED DRAFT" in result.output
     assert "PRIVATE-THOUGHT" not in result.output
+    assert "setup: baseline   prompt: writer-draft-2" in result.output  # before it asks
+    assert "setup: baseline   prompts: writer-draft-2\n" in result.output  # what was sent
     sent = claude.json_bodies()
     assert len(sent) == 1
     assert sent[0]["output_config"]["format"]["type"] == "json_schema"
     posts = post_parts(ls)
     assert posts  # the attempt was traced
     tags = {tag for p in posts for tag in p.get("tags") or []}
-    for tag in ("league:synthetic", "setup:guarded", "prompt:guarded-draft-1"):
+    for tag in ("league:synthetic", "setup:baseline", "prompt:writer-draft-2"):
         assert tag in tags, tag
     assert any(t.startswith("run:") for t in tags)
     # Only the gateway's attempt is traced: no untagged LangGraph runs.
@@ -216,7 +218,8 @@ def test_the_real_rewrite_is_traced_with_its_own_prompt_version(
     assert "ENGINE-ONLY REPORT" in result.output
     assert len(claude.json_bodies()) == 2  # one write, one rewrite, never more
     tags = {tag for p in post_parts(ls) for tag in p.get("tags") or []}
-    assert {"prompt:guarded-draft-1", "prompt:guarded-rewrite-1"} <= tags
+    assert {"prompt:writer-draft-2", "prompt:writer-rewrite-2"} <= tags
+    assert "setup: baseline   prompts: writer-draft-2, writer-rewrite-2" in result.output
 
 
 def test_recording_writes_only_the_redacted_body(

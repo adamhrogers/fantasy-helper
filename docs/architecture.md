@@ -226,7 +226,7 @@ council  (M8):   load FactSheet → ┌ Analyst ┐
 ```
 
 - **One output contract:** both graphs emit the same `ReportDraft` schema. Registry, grading and shadow runs then compare like with like, and agents can be added one at a time (spec build order).
-- **Agent setups are versioned config** (`evals/setups/*.yaml`): graph, role→model map and prompt versions. The setup ID goes into `producer` on every call.
+- **Agent setups are versioned config inside the package** (`src/fantasy_helper/brain/prompts/`, ADR 0045, which replaced the planned `evals/setups/*.yaml`): each setup names roles and prompt versions, and config maps each role to a model. The setup ID goes into `producer` on every call.
 - **Guardrails:** (1) schema validation; (2) **numeric grounding**: every number in the prose must exist in the FactSheet or come from a tool result; (3) candidate-set check; (4) no stat claims about players missing from the FactSheet.
 - **Graceful degradation:** if the brain fails after retry, the report still ships as the **engine-only** version (the M2 "no AI" overview format), marked as such. The run log records it.
 

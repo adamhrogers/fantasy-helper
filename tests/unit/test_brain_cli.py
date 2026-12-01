@@ -48,7 +48,8 @@ def configured(monkeypatch: pytest.MonkeyPatch) -> None:
 def use(monkeypatch: pytest.MonkeyPatch, built: Gateway) -> list[Settings]:
     made: list[Settings] = []
 
-    def make(settings: Settings, effort: str) -> Gateway:
+    def make(settings: Settings, effort: str, role: str) -> Gateway:
+        assert role == "check"
         made.append(settings)
         return built
 
@@ -78,6 +79,7 @@ def test_it_shows_the_cost_and_the_made_up_warning_before_asking(
     result = runner.invoke(app, ["brain", "check"], input="n\n")
     assert "most it can cost" in result.output
     assert "made-up data" in result.output
+    assert "setup: brain-check   prompt: check-1" in result.output
     assert KEY not in result.output
 
 
@@ -228,7 +230,7 @@ def test_the_effort_option_reaches_the_request(
     monkeypatch.setattr(
         brain_cli,
         "make_gateway",
-        lambda settings, chosen: real(settings, chosen, claude_url=claude.url),
+        lambda settings, chosen, role: real(settings, chosen, role=role, claude_url=claude.url),
     )
     result = runner.invoke(app, ["brain", "check", "--effort", effort], input="y\n")
     assert result.exit_code == 0, result.output

@@ -1,4 +1,4 @@
-"""`fh brain`: the Claude gateway and the guarded writer (ADR 0038, M4 A2 and A3).
+"""`fh brain`: the Claude gateway and the writer (ADR 0038, 0045; M4 A2 to A4).
 
 `check`, `draft` and `preview` make traced, cost-limited calls to Claude. They ask before they
 send anything, and the answer to that question defaults to no. Run them in your own Terminal: they
@@ -6,6 +6,7 @@ cost real money. `check` and `draft` use made-up data; `preview` reads a saved w
 read-only transaction. None of them writes to the database or sends anything to your phone.
 
 `bad-drafts` is free: it runs the guardrails on hand-written drafts, with no model and no database.
+`setup` is free too: it shows each setup's roles, their model and effort, and the prompt versions.
 """
 
 import uuid
@@ -20,6 +21,7 @@ from fantasy_helper.brain.bad_drafts import run_examples
 from fantasy_helper.brain.briefing import brief, number
 from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.check import check_request
+from fantasy_helper.brain.draft import ROLE as WRITER
 from fantasy_helper.brain.draft import first_request, made_up_sheet
 from fantasy_helper.brain.gateway import (
     LEAGUE_TAG_SYNTHETIC,
@@ -32,14 +34,16 @@ from fantasy_helper.brain.gateway import (
 )
 from fantasy_helper.brain.graph import MAX_TOTAL_ATTEMPTS, RunsRequests, WriterResult, run_writer
 from fantasy_helper.brain.pricing import PRICES_CHECKED_ON, worst_case_cost
+from fantasy_helper.brain.prompts import catalog
 from fantasy_helper.cli._common import fail, transaction
 from fantasy_helper.config import Settings, get_settings
+from fantasy_helper.config.settings import role_model
 from fantasy_helper.domain.facts import FactLockChoice
 from fantasy_helper.observability.tracing import LangSmithTracer, tracing_ready
 from fantasy_helper.pipeline.brain_preview import PreviewError, load_preview
 
 app = typer.Typer(
-    help="The Claude gateway and the guarded writer: check, draft, preview, bad drafts.",
+    help="The Claude gateway and the writer: check, draft, preview, bad drafts, setup.",
     no_args_is_help=True,
 )
 
@@ -50,12 +54,13 @@ def make_gateway(
     settings: Settings,
     effort: Effort,
     *,
+    role: str = WRITER,
     claude_url: str | None = None,
     on_reply: Callable[[bytes], None] | None = None,
 ) -> Gateway:
     """The real gateway for these settings. `claude_url` is only for tests, which point it at a
     fake server on this computer; the command never sets it. `on_reply` sees each 200 reply's
-    body (for `fh fixtures record --draft`)."""
+    body (for `fh fixtures record --draft`). The model is the role's (`config.role_model`)."""
     from fantasy_helper.brain.live import LiveExecutor  # slow to import, so only when needed
 
     executor = None
@@ -70,7 +75,7 @@ def make_gateway(
         executor=executor,
         tracer=tracer,
         budget=Budget(settings.brain_run_limit_usd),
-        model=settings.brain_model,
+        model=role_model(settings, role).model,
         effort=effort,
     )
 
@@ -110,8 +115,9 @@ def confirm_paid_call(
 ) -> None:
     """Fails without a key, tracing or a known price; prints the worst-case cost; asks, with no
     as the default. Returns only if the answer was yes."""
+    model = role_model(settings, request.rendered.role).model
     estimate = estimate_input_tokens(request.prompt, request.schema)
-    one = worst_case_cost(settings.brain_model, estimate, request.max_tokens)
+    one = worst_case_cost(model, estimate, request.max_tokens)
 
     if settings.anthropic_api_key is None:
         raise fail("FH_ANTHROPIC_API_KEY is not set (see .env.example)")
@@ -120,7 +126,7 @@ def confirm_paid_call(
             "LangSmith tracing is not set up: set LANGSMITH_API_KEY and LANGSMITH_TRACING=true"
         )
     if one is None:
-        raise fail(f"{settings.brain_model} has no known price, so it won't be called")
+        raise fail(f"{model} has no known price, so it won't be called")
 
     retries = (
         "one retry is possible"
@@ -129,7 +135,8 @@ def confirm_paid_call(
         "also lists the problems, so it can cost a little more"
     )
     about = "about " if attempts > MAX_ATTEMPTS else ""  # a rewrite's prompt is a little longer
-    typer.echo(f"model: {settings.brain_model}   effort: {effort}")
+    typer.echo(f"setup: {request.setup}   prompt: {request.prompt_version}")
+    typer.echo(f"model: {model}   effort: {effort}")
     typer.echo(
         f"most it can cost: {_money(one)} for one attempt, {about}{_money(one * attempts)} for "
         f"the whole {what} ({retries}). The run limit, {_money(settings.brain_run_limit_usd)}, "
@@ -163,10 +170,11 @@ def check(
 ) -> None:
     """Send one made-up request to Claude, trace it, and show what it cost."""
     settings = get_settings()
-    chosen: Effort = effort if effort is not None else settings.brain_effort
     request = check_request(run_id=str(uuid.uuid4()))
+    role = request.rendered.role
+    chosen: Effort = effort if effort is not None else role_model(settings, role).effort
     confirm_paid_call(settings, request, chosen, "check")
-    result = make_gateway(settings, chosen).run(request)
+    result = make_gateway(settings, chosen, role=role).run(request)
     _fail_unless_ok(result, "check")
     assert result.answer is not None  # noqa: S101 (checked above)
     typer.echo("checked answer:")
@@ -174,7 +182,7 @@ def check(
 
 
 def run_made_up_draft(gateway: RunsRequests) -> WriterResult:
-    """The guarded writer on the made-up daily sheet. Reads no database: nothing real can reach
+    """The writer on the made-up daily sheet. Reads no database: nothing real can reach
     the prompt."""
     return run_writer(gateway, brief(made_up_sheet()), str(uuid.uuid4()), LEAGUE_TAG_SYNTHETIC)
 
@@ -222,6 +230,7 @@ def print_writer_result(result: WriterResult) -> None:
     counted = ", ".join(f"{k} {n}" for k, n in sorted(result.rejection_counts.items()))
     typer.echo(f"rejections by reason: {counted or 'none'}")
     typer.echo("")
+    typer.echo(f"setup: {result.setup}   prompts: {', '.join(result.prompts) or 'none sent'}")
     for number_, call in enumerate(result.calls, start=1):
         typer.echo(f"call {number_} ({'write' if number_ == 1 else 'rewrite'}): {call.outcome}")
         _print_result(call)
@@ -237,10 +246,10 @@ def draft(
         Effort | None, typer.Option(help="How hard the model thinks. Default: your setting.")
     ] = None,
 ) -> None:
-    """Write one guarded draft for a made-up sheet: checked, rewritten at most once, or the
+    """Write one checked draft for a made-up sheet: checked, rewritten at most once, or the
     engine-only report. Saves nothing."""
     settings = get_settings()
-    chosen: Effort = effort if effort is not None else settings.brain_effort
+    chosen: Effort = effort if effort is not None else role_model(settings, WRITER).effort
     request = first_request(brief(made_up_sheet()), "preview", LEAGUE_TAG_SYNTHETIC)
     confirm_paid_call(settings, request, chosen, "draft", attempts=MAX_TOTAL_ATTEMPTS)
     print_writer_result(run_made_up_draft(make_gateway(settings, chosen)))
@@ -260,7 +269,7 @@ def preview(
     settings = get_settings()
     if settings.database_url is None:
         raise fail("DATABASE_URL is not set (see .env.example)")
-    chosen: Effort = effort if effort is not None else settings.brain_effort
+    chosen: Effort = effort if effort is not None else role_model(settings, WRITER).effort
     try:
         with transaction(settings.database_url.get_secret_value()) as session:
             loaded = load_preview(session, league)
@@ -303,3 +312,19 @@ def bad_drafts() -> None:
     typer.echo(f"{len(outcomes) - wrong} of {len(outcomes)} judged as expected")
     if wrong:
         raise typer.Exit(code=1)
+
+
+@app.command("setup")
+def setup() -> None:
+    """Show each setup: its roles, the model and effort each role runs on, and the prompt each
+    step sends, with its version and hash. Free: no model call, no database."""
+    settings = get_settings()
+    found = catalog()
+    for name, s in found.setups.items():
+        typer.echo(f"setup {name}: {s.about}")
+        for role, steps in s.roles.items():
+            rm = role_model(settings, role)
+            typer.echo(f"  role {role}: model {rm.model}, effort {rm.effort}")
+            for step, prompt_name in steps.items():
+                prompt = found.prompts[prompt_name]
+                typer.echo(f"    {step}: {prompt.label}  sha256 {prompt.sha256[:12]}")

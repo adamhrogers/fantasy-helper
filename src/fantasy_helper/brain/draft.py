@@ -15,6 +15,7 @@ from uuid import UUID
 
 from fantasy_helper.brain.briefing import RECAP_CANDIDATE, Briefing, brief
 from fantasy_helper.brain.gateway import LEAGUE_TAG_SYNTHETIC, BrainRequest
+from fantasy_helper.brain.prompts import RenderedPrompt, render
 from fantasy_helper.domain.drafts import (
     MAX_CHALLENGE_CHARS,
     MAX_ITEMS,
@@ -40,9 +41,8 @@ from fantasy_helper.domain.facts import (
 )
 from fantasy_helper.domain.recommendations import Action
 
-SETUP = "guarded"
-PROMPT_VERSION = "guarded-draft-1"
-REWRITE_PROMPT_VERSION = "guarded-rewrite-1"
+SETUP = "baseline"  # brain/prompts/setups/baseline.toml (ADR 0045)
+ROLE = "writer"
 
 __all__ = ["RECAP_CANDIDATE"]  # re-exported for callers that named it here in A2
 
@@ -240,78 +240,38 @@ def candidate_ids(sheet: DailyFactSheet | FactSheet) -> frozenset[str]:
     return brief(sheet).candidates()
 
 
-def _instructions(b: Briefing) -> str:
-    ids = ", ".join(sorted(b.candidates())) or "(none)"
-    report = "weekly overview" if b.kind is SheetKind.WEEKLY else "daily report"
-    return (
-        f"You write the words of a fantasy basketball {report}. The engine has made every "
-        "decision and computed every number. You choose which of its moves to keep and explain "
-        "them; you never change a number or a lock-or-pass call.\n"
-        "How to write:\n"
-        "- Never type a number: no digit, no percentage, no number word (one, two, twice, half, "
-        "a couple, third...). Every number is a fact placeholder such as {p1.per_game}, and code "
-        "fills it in.\n"
-        "- Never type a player's or team's name, or a team code. Write its subject placeholder, "
-        'such as {p1} or {t1}. {me} is the reader and is filled in as "you".\n'
-        "- A fact follows its subject in the same sentence, with no other subject placeholder "
-        'between: "{p1} averages {p1.per_game}". A fact marked "about {x}" follows {x}.\n'
-        "- Use only the placeholders listed below, written exactly, with their braces. Braces "
-        "mean nothing else.\n"
-        "- `moves` lists the move ids you keep, in the order to make them. Follow the briefing's "
-        "move_rule. You may keep fewer than the engine found, or none; never others. Each kept "
-        "move needs one item. {mN.gain} is that move's gain at its place in your order, and "
-        "{moves.total} is the kept moves' gains added up.\n"
-        "- Lock-or-pass calls (the `locks`) were made by the engine; code shows each one as "
-        "made. An item named by a lock's id may explain it through its placeholders, such as "
-        "{l1.call}, and takes no challenge. When there are locks, no sentence anywhere may use "
-        "the words lock, pass, wait, hold, skip, tap or bench, and nothing may argue against a "
-        "call.\n"
-        f"- Each item explains one card, named by its candidate_id. Valid ids: {ids}. "
-        "`recap` is last night's recap.\n"
-        "- `challenge` is the strongest reason against a move, or null if there is none worth "
-        "saying. It is always null for a lock's item.\n"
-        "- `confidence` is low, medium or high.\n"
-        f"- Keep the summary under {MAX_SUMMARY_CHARS} characters, each text under "
-        f"{MAX_TEXT_CHARS}, each challenge under {MAX_CHALLENGE_CHARS}, and at most "
-        f"{MAX_ITEMS} items, one per id.\n\n"
-        "The briefing (JSON):\n" + b.model_view_json()
-    )
+def _values(b: Briefing) -> dict[str, str]:
+    """What the writer's templates are filled with: the stable limits, then this sheet's kind,
+    candidate ids and briefing (which the templates put last)."""
+    return {
+        "max_summary": str(MAX_SUMMARY_CHARS),
+        "max_text": str(MAX_TEXT_CHARS),
+        "max_challenge": str(MAX_CHALLENGE_CHARS),
+        "max_items": str(MAX_ITEMS),
+        "report": "weekly overview" if b.kind is SheetKind.WEEKLY else "daily report",
+        "ids": ", ".join(sorted(b.candidates())) or "(none)",
+        "briefing": b.model_view_json(),
+    }
 
 
-def draft_prompt(b: Briefing) -> str:
-    return _instructions(b)
+def draft_prompt(b: Briefing) -> RenderedPrompt:
+    return render(SETUP, ROLE, "draft", **_values(b))
 
 
-def rewrite_prompt(b: Briefing, problems: Sequence[str]) -> str:
+def rewrite_prompt(b: Briefing, problems: Sequence[str]) -> RenderedPrompt:
     """A fresh start: the same instructions and briefing, plus what was wrong. Never the earlier
     draft."""
     listed = "\n".join(f"- {p}" for p in problems)
-    return (
-        _instructions(b)
-        + "\n\nAn earlier draft for this briefing was rejected. Write a new draft from the "
-        "briefing above, avoiding these problems:\n" + listed
-    )
+    return render(SETUP, ROLE, "rewrite", **_values(b), problems=listed)
 
 
 def first_request(b: Briefing, run_id: str, league: str) -> BrainRequest:
-    return BrainRequest(
-        prompt=draft_prompt(b),
-        schema=ReportDraft,
-        run_id=run_id,
-        setup=SETUP,
-        prompt_version=PROMPT_VERSION,
-        league=league,
-    )
+    return BrainRequest(rendered=draft_prompt(b), schema=ReportDraft, run_id=run_id, league=league)
 
 
 def rewrite_request(b: Briefing, problems: Sequence[str], run_id: str, league: str) -> BrainRequest:
     return BrainRequest(
-        prompt=rewrite_prompt(b, problems),
-        schema=ReportDraft,
-        run_id=run_id,
-        setup=SETUP,
-        prompt_version=REWRITE_PROMPT_VERSION,
-        league=league,
+        rendered=rewrite_prompt(b, problems), schema=ReportDraft, run_id=run_id, league=league
     )
 
 
