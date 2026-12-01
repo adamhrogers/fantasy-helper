@@ -9,7 +9,6 @@ import pytest
 from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.check import CheckAnswer, check_request
 from fantasy_helper.brain.gateway import (
-    BrainRequest,
     ErrorKind,
     ExecutorError,
     ExecutorResponse,
@@ -370,19 +369,8 @@ def test_cache_tokens_count_towards_the_input_estimate() -> None:
 
 
 def test_the_estimate_counts_a_token_per_byte_plus_overhead() -> None:
-    small = BrainRequest(
-        prompt="héllo",
-        schema=CheckAnswer,
-        run_id="r",
-        setup="s",
-        prompt_version="v",
-        league="synthetic",
-    )
-    empty = BrainRequest(
-        prompt="", schema=CheckAnswer, run_id="r", setup="s", prompt_version="v", league="synthetic"
-    )
-    assert estimate_input_tokens(small.prompt, CheckAnswer) - estimate_input_tokens(
-        empty.prompt, CheckAnswer
+    assert estimate_input_tokens("héllo", CheckAnswer) - estimate_input_tokens(
+        "", CheckAnswer
     ) == len("héllo".encode())
     assert estimate_input_tokens("", CheckAnswer) > 2000
 

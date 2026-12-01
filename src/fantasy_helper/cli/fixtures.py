@@ -84,10 +84,11 @@ def _record_draft(root: Path) -> None:
     from fantasy_helper.brain.guardrails import check, counts
     from fantasy_helper.brain.recording import UnsafeRecordingError, redact_reply, verify_clean
     from fantasy_helper.cli.brain import confirm_paid_call, make_gateway
+    from fantasy_helper.config.settings import role_model
 
     settings = get_settings()
-    effort = settings.brain_effort
     request = made_up_request(run_id=str(uuid.uuid4()))
+    effort = role_model(settings, request.rendered.role).effort
     confirm_paid_call(settings, request, effort, "recording")
     replies: list[bytes] = []
     # One gateway call (and its retry), not the writer: a recording needs one reply, not a rewrite.

@@ -1,0 +1,37 @@
+# Every version of every prompt in this folder, oldest first (ADR 0045).
+#
+# A prompt's text never changes without a new version. To change one: edit its .txt file, then
+# add an entry below its last one with the next version number, the file's new sha256 and why it
+# changed. Never edit or remove an earlier entry: logged runs and recorded replies name it.
+# `uv run pytest tests/unit/test_brain_prompts.py` prints the hash to add.
+#
+# A prompt is sent as `<name>-<version>` (for example writer-draft-2): on the trace's `prompt`
+# tag, on `fh brain` output, and later on the AI's registry rows.
+#
+# Version 1 of writer-draft and writer-rewrite is the text A3 (PR #59) built in Python; its hash
+# is of that text written as a template, as these files are. No file of it is kept.
+
+[[check]]
+version = 1
+sha256 = "eebad76c6d5fd413ad72e86814d69950199f8cfd686b199a71d66b97a82ae8ba"
+why = "A1's plumbing check on a made-up sheet (fh brain check). Moved here unchanged."
+
+[[writer-draft]]
+version = 1
+sha256 = "c0d92fbd61dcd04fbe4f00a86719e6f22b4afaf760662906e904969c9ff574c3"
+why = "A2 and A3's draft prompt (tagged guarded-draft-1 then). The A2 recorded reply, tests/fixtures/recorded/brain/baseline_draft.json, answers this version."
+
+[[writer-draft]]
+version = 2
+sha256 = "9a5592b76f114a395dc854d4285cd7788242134997380d6d54ecb98c914d2e9a"
+why = "Stable instructions first, the sheet last: the report kind and the valid ids moved from the instructions to a line just before the briefing, so the instructions are the same for every sheet. Placeholders are now 'listed in the briefing', not 'below'. No rule changed."
+
+[[writer-rewrite]]
+version = 1
+sha256 = "73ade66aba5dbadf0892fc70904ddf868f770b31e9e851dcdc4355ceebeb39b6"
+why = "A3's rewrite prompt (tagged guarded-rewrite-1 then): the draft prompt, then the problems."
+
+[[writer-rewrite]]
+version = 2
+sha256 = "13d7c89487a4be49b96b354490baaebaa9ea7582d558d7c3789f55815f3a4b15"
+why = "Follows writer-draft 2: the same reordered text, then the problems, so the two share their opening."

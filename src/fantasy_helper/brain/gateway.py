@@ -27,6 +27,7 @@ from pydantic import BaseModel, ValidationError
 
 from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.pricing import TokenUsage, cost_of, worst_case_cost
+from fantasy_helper.brain.prompts import RenderedPrompt
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.observability.tracing import mute_third_party_output
 
@@ -168,14 +169,28 @@ class Tracer(Protocol):
 
 @dataclass(frozen=True)
 class BrainRequest:
-    prompt: str
+    """One call. The prompt is a `RenderedPrompt`, which only `brain.prompts.render` makes, so
+    every request sends a manifest prompt and names its setup and prompt version (ADR 0045)."""
+
+    rendered: RenderedPrompt
     schema: type[BaseModel]
     run_id: str  # the app's run, tagged on every attempt
-    setup: str
-    prompt_version: str
     league: str  # an internal league id, or "synthetic". Never a league name.
     max_tokens: int = MAX_OUTPUT_TOKENS
     timeout_seconds: float = REQUEST_TIMEOUT_SECONDS
+
+    @property
+    def prompt(self) -> str:
+        return self.rendered.text
+
+    @property
+    def setup(self) -> str:
+        return self.rendered.setup
+
+    @property
+    def prompt_version(self) -> str:
+        """The prompt's manifest label, such as `writer-draft-2`."""
+        return self.rendered.label
 
 
 @dataclass(frozen=True)

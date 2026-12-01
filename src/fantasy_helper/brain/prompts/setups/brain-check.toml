@@ -1,0 +1,7 @@
+# `fh brain check` (ADR 0038): one made-up request that proves the route to Claude works. It is
+# not a report setup.
+
+about = "The plumbing check on a made-up sheet."
+
+[roles.check]
+ask = "check"

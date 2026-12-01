@@ -1,0 +1,2 @@
+# Prompt files are hashed byte for byte (ADR 0045): never change their line endings.
+src/fantasy_helper/brain/prompts/** -text
