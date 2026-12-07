@@ -71,7 +71,7 @@ Sizes: S is small, M is medium and L is large. Every PR needs the project checks
 | **A4** (merged, PR #60) | Prompt manifest and `baseline` setup | The setup and prompt version on each preview. CI fails if a prompt changes without a new version. | S | A2 |
 | **A5** (merged, PR #57) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
 | **A6** (merged, PR #61) | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
-| **A7** | Read-only, in-process MCP server v1 | `fh brain tools` lists the tools and runs one on dev data, with no model call. | M | Saved data only |
+| **A7** (built, not merged) | Read-only, in-process MCP server v1 | `fh brain tools` lists the tools and runs one on dev data, with no model call. | M | Saved data only |
 | **A8** | `evaluate_move` MCP tool | Score a move by hand and get the engine's answer. | M | A5, A7 |
 
 This follows your order, with two additions. A5 is needed because daily sheets aren't saved today, and A6 has to come before scheduled calls. `evaluate_move` is separate because it runs the engine instead of only reading data.
@@ -132,6 +132,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - A7 adds `search_players`, `get_player_cards`, `get_league_context`, `get_free_agents` and `get_call_history`. Each makes one indexed query, accepts batches where useful and returns short, capped JSON. No tool can write data.
 - Code sets the user and allowed leagues. The model can't.
 - `get_takes` and `get_news` come later, once M5 and the news adapter provide their data.
+- **A7 status (2026-12-07): built, not merged** (ADR 0049). `mcp_server/server.py` (the five tools, each one SELECT in a read-only transaction, results capped at 8,000 characters), `mcp_server/scope.py` (the user and leagues, set by code), `mcp_server/client.py` (`connected_tools`: the tools as LangChain tools over in-memory MCP), `storage/repositories/tool_reads.py` (the queries) and `fh brain tools` (free; lists the tools, or runs one on the owner's leagues). Limits found: cards for players on other teams have no weekly value (`league_player_values` holds only my players and free agents), and free agents and league context are as fresh as the last weekly run.
 
 ## Tracing
 
@@ -208,7 +209,7 @@ After the deploy that adds A6's table, you'll also need to rerun `scripts/readon
 **Lane B needs:** the gateway and trace results (A1), drafts and the graph (A2), guardrails and fallback (A3), setup and prompt versions (A4), daily sheets and scored moves (A5), and the log and registry helpers (A6). It doesn't need MCP for the nightly report.
 
 - **B1: engine moves in the daily report, without AI.** Log them through the registry with the existing weekly keys. The daily job runs first, so it usually logs a move first. The weekly job then finds that row and doesn't add another. You'll see the new cards on your phone. Needs A5.
-  - **Status (2026-12-07): built, not merged** (ADR 0048, no migration). `pipeline/stream_calls.py` builds each streaming call for both runs; `pipeline.daily` logs the engine's plan in its own savepoint and puts "Engine plan" move cards (`reports/moves.py`) before the recap. Both runs now plan from the week sorted by player ID, so a tie names the same drop. A failure to log the moves is a warning; the recap, report and sheet still ship. Nothing in `web/` changes.
+  - **Status (2026-12-07): merged** (PR #67; ADR 0048, no migration). `pipeline/stream_calls.py` builds each streaming call for both runs; `pipeline.daily` logs the engine's plan in its own savepoint and puts "Engine plan" move cards (`reports/moves.py`) before the recap. Both runs now plan from the week sorted by player ID, so a tie names the same drop. A failure to log the moves is a warning; the recap, report and sheet still ship. Nothing in `web/` changes.
 - **B2: connect the brain.** This includes the cloud keys and rollout. Needs A3–A6, B1 and a recorded response.
   - In `cli/run.py`, the AI step goes after `run_to_completion` (`:85-100`), which commits the engine's work, and before the page is built (`:103`).
   - Use one short transaction per league to check tip-off again, log the AI rows and replace the report. If it fails, the engine-only report stays. Update `result.reports` too, so the page and push match.

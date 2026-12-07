@@ -22,6 +22,7 @@ uv run fh migrate                         # bring DATABASE_URL's schema to head 
 uv run fh report open [weekly]            # show the latest report saved in the database
 uv run fh report grades [--calls]         # score the engine's saved calls (ADR 0041); read-only, saves nothing
 uv run fh brain costs [--limit N]         # what each model attempt and preview cost, and the totals (ADR 0047); free, read-only
+uv run fh brain tools [TOOL] ['{json}']   # list the read-only MCP tools, or run one on the owner's leagues (ADR 0049); free, no model
 uv run fh serve                           # the phone app's API (Cloud Run runs this; needs DATABASE_URL and FH_SUPABASE_URL)
 uv run fh openapi > web/openapi.json      # the API's committed schema (a test fails when it drifts)
 cd web && npm ci                          # the phone app: install (Node 24 per web/.node-version; npm 11 per packageManager)

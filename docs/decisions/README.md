@@ -59,6 +59,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0046](0046-ai-and-engine-calls-have-separate-rows.md) | AI and engine calls have separate rows: `ai:{setup}:{date}:{engine key}`, logged once before tip-off, graded one producer per pass, an AI move counted once a week | Accepted · 2026-11-30 |
 | [0047](0047-the-attempt-log-and-draft-reuse.md) | The attempt log and draft reuse: one append-only row per attempt, spending counted across reruns, a matching accepted draft reused for free | Accepted · 2026-11-30 |
 | [0048](0048-the-daily-report-logs-the-engines-moves.md) | The daily report logs the engine's moves under the weekly keys, built in one place, and both runs break ties by player ID | Accepted · 2026-12-07 |
+| [0049](0049-mcp-tools-are-passed-in-from-above.md) | MCP tools are passed in from above: one in-process, read-only FastMCP server, one query per call in a read-only transaction, code sets the user and leagues, capped JSON | Accepted · 2026-12-07 |
 
 ## Template
 

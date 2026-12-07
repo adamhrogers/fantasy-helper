@@ -248,7 +248,7 @@ Tools are **few, coarse and batched**, because every tool call costs a model rou
 - `get_takes`, `get_news`, `get_call_history`
 - `evaluate_move`
 
-Each reads the read models (§5.4) with one query and returns compact, ID'd JSON with a size cap. LangGraph agents reach them through `langchain-mcp-adapters`, in-process. **There are no write tools in v1**: the app never acts on a league, and writes to the registry are done by pipeline code after guardrails, not by agents. That keeps "log before outcome" deterministic and limits the damage from prompt injection in news text.
+Each reads the read models (§5.4) with one query and returns compact, ID'd JSON with a size cap. The first five are built (A7, ADR 0049): each call runs in a read-only transaction, and code sets the user and leagues a server answers for. LangGraph agents reach them through `langchain-mcp-adapters`, in-process. **There are no write tools in v1**: the app never acts on a league, and writes to the registry are done by pipeline code after guardrails, not by agents. That keeps "log before outcome" deterministic and limits the damage from prompt injection in news text.
 
 ---
 
