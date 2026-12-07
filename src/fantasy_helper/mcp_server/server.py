@@ -292,7 +292,7 @@ class ToolServer:
         if self._engine is None:
             raise ToolError("no database: this server was built only to list its tools")
         with Session(self._engine) as session, session.begin():
-            # Must be the transaction's first statement: Postgres then refuses any write in it.
+            # First, so every statement in this transaction runs read-only: Postgres refuses writes.
             session.execute(text("SET TRANSACTION READ ONLY"))
             try:
                 return fn(session)
