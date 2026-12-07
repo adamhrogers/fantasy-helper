@@ -296,7 +296,8 @@ def test_a_points_league_gets_scored_moves_matching_the_weekly_plan(session: Ses
     assert sheet.no_move_points is not None
     assert sheet.adds is not None
     assert sheet.adds.left > 0
-    assert stream_count(session) == 0  # the daily run logs no streaming calls
+    # The daily run logs the engine's plan (M4 B1): one streaming call per move.
+    assert out.moves == len(sheet.engine_plan) == stream_count(session)
 
     # Saved as JSONB and read back exactly: every total, unrounded, and the hash.
     stored = read_models.fact_sheet_by_id(session, sheet.id)
@@ -312,6 +313,7 @@ def test_a_points_league_gets_scored_moves_matching_the_weekly_plan(session: Ses
         (m.add, m.drop, m.gain, m.games_added) for m in weekly.sheet.moves
     ]
     assert sheet.engine_plan
+    assert stream_count(session) == len(sheet.engine_plan)  # the weekly run added none
 
 
 def test_changed_facts_add_a_row_and_the_first_facts_again_reuse_theirs(session: Session) -> None:

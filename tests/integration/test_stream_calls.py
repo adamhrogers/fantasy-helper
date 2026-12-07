@@ -266,13 +266,13 @@ def test_a_rerun_before_tip_off_keeps_the_first_call_and_its_lineups(session: Se
 
 
 def test_a_stream_call_saved_before_lineups_existed_still_renders() -> None:
-    from fantasy_helper.reports.weekly import _move
+    from fantasy_helper.reports.moves import move_card
     from tests.unit.test_domain import make_recommendation
 
     rec = make_recommendation(
         call_type=CallType.STREAM,
         detail={"add_name": "New Guy", "drop_name": "Old Guy", "gain": 12.3, "games_added": 1},
     )
-    card = _move(0, rec)
+    card = move_card(0, rec, prefix="weekly")
     assert card.kind is CardKind.MOVE
     assert card.data == dict(rec.detail)

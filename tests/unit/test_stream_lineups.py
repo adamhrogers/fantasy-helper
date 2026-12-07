@@ -18,7 +18,7 @@ from fantasy_helper.engine.distributions import GameDistribution
 from fantasy_helper.engine.schedule import PlayerWeek, project_week
 from fantasy_helper.engine.stream_lineups import MoveLineups, move_lineups
 from fantasy_helper.engine.streaming import plan_streams
-from fantasy_helper.pipeline.weekly import _lineups_json
+from fantasy_helper.pipeline.stream_calls import _lineups_json
 
 C, PG, SF = (Position.C,), (Position.PG,), (Position.SF,)
 MON, TUE, WED = date(2026, 11, 2), date(2026, 11, 3), date(2026, 11, 4)

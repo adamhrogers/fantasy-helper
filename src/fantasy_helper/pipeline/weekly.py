@@ -10,6 +10,8 @@ Per league, for the rest of the matchup week:
 - the FactSheet (append-only) and the league's player values (replaced), ADR 0020
 
 The moves and the matchup forecast are calls: logged in the registry before tip-off (ADR 0005).
+The daily run usually logs the same moves first (`pipeline.stream_calls`, ADR 0048): a move it
+already logged is found by its key and shown as logged, never added twice.
 """
 
 import math
@@ -17,13 +19,12 @@ import statistics
 from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 from uuid import UUID
 
 import httpx
 from sqlalchemy.orm import Session
 
-from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.facts import (
     FactAdds,
     FactDay,
@@ -32,7 +33,6 @@ from fantasy_helper.domain.facts import (
     FactHeadToHeadRow,
     FactLeftOut,
     FactMatchup,
-    FactMove,
     FactNoGames,
     FactPlayedGame,
     FactPlayer,
@@ -45,28 +45,20 @@ from fantasy_helper.domain.facts import (
 from fantasy_helper.domain.league import League, LineupMode
 from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.recommendations import (
-    Action,
-    CallInputs,
     CallType,
     Claim,
-    Move,
-    OutcomeWindow,
     Recommendation,
-    stream_key,
 )
 from fantasy_helper.domain.reports import ReportDocument
 from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.domain.totals import RunningTotals, TeamTotals
 from fantasy_helper.domain.users import User
-from fantasy_helper.engine.baselines import top_projected_free_agent
-from fantasy_helper.engine.distributions import normal_cdf
 from fantasy_helper.engine.head_to_head import RankedInput, pair_by_rank
 from fantasy_helper.engine.lock_in import week_value
 from fantasy_helper.engine.recap import DAY_TOLERANCE
 from fantasy_helper.engine.running_totals import running_totals
 from fantasy_helper.engine.schedule import PlayerWeek, WeekProjection, fill_day, project_week
 from fantasy_helper.engine.schedule import starting_slots as expand_slots
-from fantasy_helper.engine.stream_lineups import Lineup, MoveLineups, move_lineups
 from fantasy_helper.engine.win_probability import win_probability
 from fantasy_helper.facts.weekly import (
     BENCHED,
@@ -79,9 +71,9 @@ from fantasy_helper.facts.weekly import (
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, IngestReport, phone_summary, run_ingest
-from fantasy_helper.pipeline.lock_calls import ENGINE_PRODUCER
 from fantasy_helper.pipeline.retry import classify_exception, outcome
-from fantasy_helper.pipeline.stream_setup import stream_setup
+from fantasy_helper.pipeline.stream_calls import call_base, fact_moves, stream_calls
+from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.weekly import weekly_report
 from fantasy_helper.storage.raw_store import RawStore
@@ -463,7 +455,10 @@ def _league_week(
     box_scores: Sequence[PlayerGameStatRow],
 ) -> LeagueWeekly:
     ws = load_weekly(session, league, now=now, box_scores=box_scores)
-    setup = stream_setup(ws)
+    # The plan and its calls come from a copy sorted by player id, as in the daily run, so both
+    # name the same move in an exact tie (ADR 0048). Everything else reads the week as loaded.
+    ordered = by_player_id(ws)
+    setup = stream_setup(ordered)
     points, lock_in, slots, vor = setup.points, setup.lock_in, setup.slots, setup.vor
     mine = _project(ws, ws.mine, points)
     theirs = _project(ws, ws.opponent, points, opponent=True) if ws.opponent else None
@@ -474,7 +469,6 @@ def _league_week(
         if points and theirs is not None and ws.opponent is not None
         else None
     )
-    names = {p.player_id: p.name for p in (*ws.mine.players, *ws.free_agents)}
     fact_sheet = FactSheet(
         league_id=league.id, kind=SheetKind.WEEKLY, week=ws.week, from_day=ws.from_day,
         as_of=now, settings_version=ws.settings_version,
@@ -510,12 +504,7 @@ def _league_week(
             )
             for fa in sorted(ws.free_agents, key=lambda f: -f.expected)[:FREE_AGENTS_IN_SHEET]
         ),
-        moves=tuple(
-            FactMove(add=m.add, add_name=names.get(m.add, "?"), drop=m.drop,
-                     drop_name=names.get(m.drop, "?"), gain=round(m.gain, 1),
-                     games_added=m.games_added)
-            for m in moves
-        ),
+        moves=fact_moves(ordered, moves),
     )  # fmt: skip
     read_models.save_fact_sheet(session, fact_sheet)
     read_models.replace_player_values(session, league.id, _player_values(ws, mine, vor, now))
@@ -523,7 +512,7 @@ def _league_week(
     logged: list[tuple[str, Recommendation]] = []
     new = 0
     if ws.first_tip_utc is not None and ws.first_tip_utc > now:
-        for key, rec in _calls(ws, fact_sheet, user, now):
+        for key, rec in _calls(ordered, fact_sheet, user, now):
             stored, created = log_call(session, rec, key, now=now)
             logged.append((key, stored))
             new += int(created)
@@ -563,17 +552,9 @@ def _player_values(
 def _calls(
     ws: WeeklySheet, sheet: FactSheet, user: User, now: datetime
 ) -> list[tuple[str, Recommendation]]:
-    assert ws.first_tip_utc is not None  # noqa: S101 (checked by the caller)
-    week_over = datetime.combine(ws.week_end + timedelta(days=1), time(8), NBA_TIMEZONE)
-    window = OutcomeWindow(start=ws.first_tip_utc, end=week_over)
-    inputs = CallInputs(
-        projection_snapshot_ids=ws.projection_snapshot_ids, settings_version=ws.settings_version
-    )
-    base = {
-        "created_at": now, "league_id": ws.league.id, "user_id": user.id,
-        "platform": ws.league.platform, "format": ws.rules.format, "inputs": inputs,
-        "producer": ENGINE_PRODUCER, "outcome_window": window, "first_tip_utc": ws.first_tip_utc,
-    }  # fmt: skip
+    """The matchup forecast, then the streaming moves. `ws` is the sorted copy the moves came
+    from (`by_player_id`): the daily run logs the same moves from the same copy (ADR 0048)."""
+    base = call_base(ws, user, now)
     calls: list[tuple[str, Recommendation]] = []
     if sheet.matchup is not None and sheet.matchup.win_probability is not None:
         m = sheet.matchup
@@ -592,53 +573,7 @@ def _calls(
                 "detail": m.model_dump(mode="json") | {"week": ws.week},
             }),
         ))  # fmt: skip
-    baseline_add = top_projected_free_agent([fa.week for fa in ws.free_agents])
-    fa_by_id = {fa.player_id: fa for fa in ws.free_agents}
-    lineups = move_lineups(
-        [p.week for p in ws.mine.active], [fa.week for fa in ws.free_agents],
-        ws.rules.roster_slots, [(m.add, m.drop) for m in sheet.moves], baseline_add=baseline_add,
-    )  # fmt: skip
-    for move, move_lines in zip(sheet.moves, lineups, strict=True):
-        added = fa_by_id.get(move.add)
-        sd = math.sqrt(sum(d.sd**2 for _, d in added.week.games)) if added else 0.0
-        confidence = normal_cdf(move.gain / sd) if sd > 0 else 1.0
-        claim = Claim(
-            text=f"Add {move.add_name}, drop {move.drop_name}: +{move.gain:.1f} expected points "
-            f"this week ({move.games_added} more games started)",
-            moves=(Move(action=Action.ADD, player_id=move.add),
-                   Move(action=Action.DROP, player_id=move.drop)),
-        )  # fmt: skip
-        baseline = Claim(
-            text="Add the free agent with the best projection per game",
-            moves=(
-                (Move(action=Action.ADD, player_id=baseline_add),
-                 Move(action=Action.DROP, player_id=move.drop))
-                if baseline_add else ()
-            ),
-        )  # fmt: skip
-        calls.append((
-            stream_key(ws.week, move.add, move.drop),
-            Recommendation.model_validate(base | {
-                "call_type": CallType.STREAM, "claim": claim, "expected_value": move.gain,
-                "confidence": round(confidence, 3), "baseline_call": baseline,
-                "detail": move.model_dump(mode="json")
-                | {"week": ws.week, "lineups": _lineups_json(move_lines)},
-            }),
-        ))  # fmt: skip
-    return calls
-
-
-def _lineups_json(lines: MoveLineups) -> dict[str, object]:
-    def one(lineup: Lineup | None) -> dict[str, list[str]] | None:
-        if lineup is None:
-            return None
-        return {
-            str(pid): [d.isoformat() for d in sorted(days)]
-            for pid, days in sorted(lineup.items(), key=lambda kv: str(kv[0]))
-        }
-
-    return {"no_move": one(lines.no_move), "engine": one(lines.engine),
-            "baseline": one(lines.baseline)}  # fmt: skip
+    return calls + stream_calls(ws, sheet.moves, user=user, now=now)
 
 
 def weekly_summary(result: WeeklyResult, attempts: int) -> tuple[str, list[str]]:
