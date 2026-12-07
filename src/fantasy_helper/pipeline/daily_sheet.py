@@ -54,7 +54,7 @@ from fantasy_helper.facts.daily import DailySheet, MatchupDay, MatchupMode, Side
 from fantasy_helper.facts.lock_in import LockInSheet
 from fantasy_helper.facts.weekly import WeeklySheet, WeekPlayer
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES
-from fantasy_helper.pipeline.stream_setup import stream_setup
+from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
 from fantasy_helper.reports.recap import (
     PICKUPS_SHOWN,
     STANDOUTS_SHOWN,
@@ -143,10 +143,6 @@ def _NoMoves(lock_in: bool) -> _Moves:  # noqa: N802 (reads as a constructor)
     return _Moves(status=MoveStatus.LOCK_IN if lock_in else MoveStatus.CATEGORIES)
 
 
-def _by_id(players: Iterable[WeekPlayer]) -> tuple[WeekPlayer, ...]:
-    return tuple(sorted(players, key=lambda p: p.player_id))
-
-
 def _moves(ws: WeeklySheet, rules: LeagueRules) -> _Moves:
     """The status, the scored moves and every set's total, from a copy of the week sorted by
     player id: database row order isn't fixed and could decide ties (ADR 0042)."""
@@ -164,11 +160,7 @@ def _moves(ws: WeeklySheet, rules: LeagueRules) -> _Moves:
     if adds.left <= 0:
         return _Moves(status=MoveStatus.NO_ADDS_LEFT, adds=adds)
 
-    ordered = replace(
-        ws,
-        mine=replace(ws.mine, players=_by_id(ws.mine.players)),
-        free_agents=_by_id(ws.free_agents),
-    )
+    ordered = by_player_id(ws)
     setup = stream_setup(ordered)
     scored = score_moves(
         setup.roster,

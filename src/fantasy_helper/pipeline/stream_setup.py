@@ -5,12 +5,13 @@ slots, each of my players' value over replacement, who is never dropped, the act
 free agents as `PlayerWeek`s, and the engine's greedy plan. Kept apart from `pipeline.weekly`
 and `pipeline.daily` so neither imports the other.
 
-The inputs are used in the order the sheet holds them. Weekly passes its sheet as loaded, so its
-results don't change; the daily sheet passes a copy sorted by player id (ADR 0042).
+The inputs are used in the order the sheet holds them. Both the weekly plan and the daily sheet
+pass a copy sorted by player id (`by_player_id`), so an exact tie names the same move in both
+and the daily run's logged call is the one the weekly run finds (ADRs 0042 and 0048).
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, replace
 from uuid import UUID
 
 from fantasy_helper.domain.league import LineupMode, RosterSlot
@@ -35,6 +36,21 @@ class StreamSetup:
     def moves_allowed(self) -> bool:
         """Streaming moves are planned only in daily-lineup points leagues."""
         return self.points and not self.lock_in
+
+
+def _sorted(players: Iterable[WeekPlayer]) -> tuple[WeekPlayer, ...]:
+    return tuple(sorted(players, key=lambda p: p.player_id))
+
+
+def by_player_id(ws: WeeklySheet) -> WeeklySheet:
+    """A copy of the week with my players and the free agents sorted by player id: database row
+    order isn't fixed and could decide ties (ADR 0042). The streaming plan and the lineups its
+    calls are graded against come from this copy, in the weekly run and the daily one alike."""
+    return replace(
+        ws,
+        mine=replace(ws.mine, players=_sorted(ws.mine.players)),
+        free_agents=_sorted(ws.free_agents),
+    )
 
 
 def protected_from_drops(players: Sequence[WeekPlayer], vor: dict[UUID, float]) -> frozenset[UUID]:

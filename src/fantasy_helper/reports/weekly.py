@@ -8,11 +8,12 @@ from uuid import UUID
 
 from pydantic import JsonValue
 
-from fantasy_helper.domain.facts import FactAdds, FactSheet, LeftOut
+from fantasy_helper.domain.facts import FactSheet, LeftOut
 from fantasy_helper.domain.recommendations import CallType, Recommendation
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind, bullets
 from fantasy_helper.engine.recap import DAY_TOLERANCE
 from fantasy_helper.reports.head_to_head import head_to_head_card
+from fantasy_helper.reports.moves import adds_left, move_card
 
 BELOW_REPLACEMENT_SHOWN = 3
 
@@ -37,7 +38,7 @@ def weekly_report(
     lineup = _lineup(sheet)
     if lineup is not None:
         cards.append(lineup)
-    cards += [_move(i, rec) for i, rec in enumerate(moves)]
+    cards += [move_card(i, rec, prefix="weekly") for i, rec in enumerate(moves)]
     below = _below_replacement(sheet)
     if below is not None:
         cards.append(below)
@@ -170,12 +171,6 @@ def _games(sheet: FactSheet, lock_in: bool) -> Card:
     )
 
 
-def adds_left(adds: FactAdds) -> str:
-    """ "3 of 4 adds left this week", for a league that limits adds."""
-    plural = "s" if adds.allowed != 1 else ""
-    return f"{adds.left} of {adds.allowed} add{plural} left this week"
-
-
 _WHY = {
     LeftOut.OUT: "not expected to play",
     LeftOut.NO_PROJECTION: "no projection for the game",
@@ -213,26 +208,6 @@ def _lineup(sheet: FactSheet) -> Card | None:
             "days": [d.model_dump(mode="json") for d in sheet.days if d.left_out],
             "without_games": [g.model_dump(mode="json") for g in sheet.without_games],
         },
-    )
-
-
-def _move(index: int, rec: Recommendation) -> Card:
-    d = rec.detail
-    added = int(d["games_added"])  # type: ignore[arg-type]
-    return Card(
-        id=f"weekly-move-{index}",
-        kind=CardKind.MOVE,
-        title=f"Add {d['add_name']}, drop {d['drop_name']}"[:120],
-        body="",
-        items=bullets(
-            [
-                f"+{float(d['gain']):.1f} expected points this week",  # type: ignore[arg-type]
-                f"{added} more game{'s' if added != 1 else ''} in a starting slot",
-            ]
-        ),
-        reason=f"Comes out ahead {rec.confidence:.0%} of the time, judging by the games' spread.",
-        recommendation_id=rec.id,
-        data={k: v for k, v in d.items() if k != "lineups"},  # saved for grading, not shown
     )
 
 
