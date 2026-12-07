@@ -31,5 +31,5 @@ The weekly plan gives each move's gain assuming the earlier moves were made. If 
 
 ## Consequences
 
-- In an exact tie, the daily and weekly plans may name different drops. **B1 must settle this before it logs any moves.**
+- In an exact tie, the daily and weekly plans may name different drops. **B1 must settle this before it logs any moves.** Settled by ADR 0048 (2026-12-07): both now plan from the week sorted by player ID.
 - Real sizes, and whether six moves is usually enough, are still to be checked from the `daily_sheet_saved` log lines after the first scheduled runs. The saved bytes are compared with ADR 0021's estimate then.

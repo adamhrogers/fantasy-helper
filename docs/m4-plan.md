@@ -112,7 +112,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - **For A6:** use the stored sheet ID. Update the grader and ADR 0041 for `ai:` keys before B2 logs AI calls.
 
 **A6: log and registry helpers.** Uses the next free migration number (0010 today).
-- **Status (2026-11-30): built, not merged** (ADRs 0046 and 0047, migration 0010). The table, repository, AI registry rows, grader, run costs, backup and `fh brain costs` are done. Its second step, connecting `fh brain preview` (save each attempt, reuse a matching draft for $0, the $1 limit across reruns, stop after a failed save), is built on the same branch (PR #61, 2026-12-01). Still to do by hand: a real-data preview, repeated to confirm the second run costs nothing.
+- **Status: merged** (PR #61, 2026-12-01; ADRs 0046 and 0047, migration 0010). The table, repository, AI registry rows, grader, run costs, backup and `fh brain costs` are done. Its second step, connecting `fh brain preview` (save each attempt, reuse a matching draft for $0, the $1 limit across reruns, stop after a failed save), is built on the same branch (PR #61, 2026-12-01). Still to do by hand: a real-data preview, repeated to confirm the second run costs nothing.
 - The new append-only table blocks updates and deletes, and has row-level security, no policies and a league link. Its typed columns cover:
   - app run ID, purpose, report kind and date, sheet ID and hash, and attempt number
   - setup, model, effort and prompt version
@@ -209,6 +209,7 @@ After the deploy that adds A6's table, you'll also need to rerun `scripts/readon
 **Lane B needs:** the gateway and trace results (A1), drafts and the graph (A2), guardrails and fallback (A3), setup and prompt versions (A4), daily sheets and scored moves (A5), and the log and registry helpers (A6). It doesn't need MCP for the nightly report.
 
 - **B1: engine moves in the daily report, without AI.** Log them through the registry with the existing weekly keys. The daily job runs first, so it usually logs a move first. The weekly job then finds that row and doesn't add another. You'll see the new cards on your phone. Needs A5.
+  - **Status (2026-12-07): merged** (PR #67; ADR 0048, no migration). `pipeline/stream_calls.py` builds each streaming call for both runs; `pipeline.daily` logs the engine's plan in its own savepoint and puts "Engine plan" move cards (`reports/moves.py`) before the recap. Both runs now plan from the week sorted by player ID, so a tie names the same drop. A failure to log the moves is a warning; the recap, report and sheet still ship. Nothing in `web/` changes.
 - **B2: connect the brain.** This includes the cloud keys and rollout. Needs A3–A6, B1 and a recorded response.
   - In `cli/run.py`, the AI step goes after `run_to_completion` (`:85-100`), which commits the engine's work, and before the page is built (`:103`).
   - Use one short transaction per league to check tip-off again, log the AI rows and replace the report. If it fails, the engine-only report stays. Update `result.reports` too, so the page and push match.
