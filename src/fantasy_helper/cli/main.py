@@ -15,6 +15,7 @@ from fantasy_helper.cli import (
     backup,
     brain,
     brain_costs,
+    brain_tools,
     fixtures,
     leagues,
     push,
@@ -68,6 +69,7 @@ app.add_typer(push.app, name="push")
 app.add_typer(report.app, name="report")
 app.add_typer(brain.app, name="brain")
 brain.app.command("costs")(brain_costs.costs)
+brain.app.command("tools")(brain_tools.tools)
 app.command("ingest")(ingest_command)
 app.command("serve")(serve.serve)
 app.command("openapi")(serve.openapi)

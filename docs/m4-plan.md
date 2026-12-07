@@ -70,8 +70,8 @@ Sizes: S is small, M is medium and L is large. Every PR needs the project checks
 | **A3** (merged, PR #59; real-data preview deferred) | Guardrails, one rewrite and the engine-only fallback | Bad drafts getting caught, at no cost. Then **your first real-data preview**, using a saved weekly sheet from the dev database. | L | A2 |
 | **A4** (merged, PR #60) | Prompt manifest and `baseline` setup | The setup and prompt version on each preview. CI fails if a prompt changes without a new version. | S | A2 |
 | **A5** (merged, PR #57) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
-| **A6** | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
-| **A7** | Read-only, in-process MCP server v1 | `fh brain tools` lists the tools and runs one on dev data, with no model call. | M | Saved data only |
+| **A6** (merged, PR #61) | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
+| **A7** (built, not merged) | Read-only, in-process MCP server v1 | `fh brain tools` lists the tools and runs one on dev data, with no model call. | M | Saved data only |
 | **A8** | `evaluate_move` MCP tool | Score a move by hand and get the engine's answer. | M | A5, A7 |
 
 This follows your order, with two additions. A5 is needed because daily sheets aren't saved today, and A6 has to come before scheduled calls. `evaluate_move` is separate because it runs the engine instead of only reading data.
@@ -132,6 +132,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - A7 adds `search_players`, `get_player_cards`, `get_league_context`, `get_free_agents` and `get_call_history`. Each makes one indexed query, accepts batches where useful and returns short, capped JSON. No tool can write data.
 - Code sets the user and allowed leagues. The model can't.
 - `get_takes` and `get_news` come later, once M5 and the news adapter provide their data.
+- **A7 status (2026-12-07): built, not merged** (ADR 0049). `mcp_server/server.py` (the five tools, each one SELECT in a read-only transaction, results capped at 8,000 characters), `mcp_server/scope.py` (the user and leagues, set by code), `mcp_server/client.py` (`connected_tools`: the tools as LangChain tools over in-memory MCP), `storage/repositories/tool_reads.py` (the queries) and `fh brain tools` (free; lists the tools, or runs one on the owner's leagues). Limits found: cards for players on other teams have no weekly value (`league_player_values` holds only my players and free agents), and free agents and league context are as fresh as the last weekly run.
 
 ## Tracing
 
