@@ -1,11 +1,14 @@
-"""The read-only tool server (M4 A7, ADR 0049): one FastMCP server over our own read models.
+"""The read-only tool server (M4 A7 and A8, ADRs 0049 and 0050): one FastMCP server over our own
+data.
 
-Five tools, few and coarse because every tool call costs a model round trip (architecture §7.4,
-ADR 0020): `search_players`, `get_player_cards`, `get_league_context`, `get_free_agents` and
-`get_call_history`. Each one:
+Six tools, few and coarse because every tool call costs a model round trip (architecture §7.4,
+ADR 0020): `search_players`, `get_player_cards`, `get_league_context`, `get_free_agents`,
+`get_call_history` and `evaluate_move`. Each one:
 
 - runs inside a read-only transaction (`SET TRANSACTION READ ONLY`), so Postgres refuses any
-  write, and makes exactly one SELECT (`storage.repositories.tool_reads`);
+  write. The five readers make exactly one SELECT (`storage.repositories.tool_reads`);
+  `evaluate_move` runs the engine on the week as the daily run loads it (`facts.weekly`), once per
+  league per `WEEK_TTL_SECONDS`, and scores moves from that (ADR 0050);
 - answers only for the user and leagues in its `ToolScope`, which code sets; a model can't widen it;
 - returns compact JSON of at most `MAX_RESULT_CHARS`, trimming its longest list (and saying so)
   rather than going over.
@@ -16,8 +19,11 @@ server runs in-process: `mcp_server.client.connected_tools` hands its tools to L
 """
 
 import json
+import threading
+import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from typing import Annotated, Any, Literal, TypeVar
 from uuid import UUID
 
@@ -25,16 +31,23 @@ import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import BaseModel, Field
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.facts import FactSheet
-from fantasy_helper.domain.league import LeagueRules, ScoringType
+from fantasy_helper.domain.league import League, LeagueRules, LineupMode, ScoringType
 from fantasy_helper.domain.stats import Stat, StatLine
+from fantasy_helper.engine.move_check import Swap, check_swaps
 from fantasy_helper.engine.scoring import game_points
+from fantasy_helper.engine.stream_sets import ScoredMoves, score_moves
+from fantasy_helper.engine.streaming import MIN_GAIN
+from fantasy_helper.facts.lock_in import MissingFactsError
+from fantasy_helper.facts.weekly import IR, WeeklySheet, WeekPlayer, load_weekly
 from fantasy_helper.identity.names import normalize_name
 from fantasy_helper.mcp_server.scope import LeagueScope, ToolScope
+from fantasy_helper.pipeline.stream_setup import StreamSetup, by_player_id, stream_setup
+from fantasy_helper.storage.repositories import leagues as league_repo
 from fantasy_helper.storage.repositories import tool_reads
 from fantasy_helper.storage.repositories.tool_reads import (
     Injury,
@@ -50,6 +63,7 @@ TOOL_NAMES = (
     "get_league_context",
     "get_free_agents",
     "get_call_history",
+    "evaluate_move",
 )
 MAX_RESULT_CHARS = 8_000  # about 2K tokens: a tool result never crowds out the conversation
 MAX_NAMES = 10
@@ -60,6 +74,8 @@ MAX_FREE_AGENTS = 25
 MAX_CALLS = 30
 CONTEXT_FREE_AGENTS = 5
 NOTE_CHARS = 120  # injury notes are provider text: kept short
+MAX_EVAL_MOVES = 3
+WEEK_TTL_SECONDS = 15 * 60  # evaluate_move reuses a league's loaded week this long
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True)
 
@@ -277,13 +293,58 @@ def _sheet(as_of: datetime, data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+class MoveIn(BaseModel):
+    """One add/drop move for `evaluate_move`."""
+
+    add_id: str = Field(description="The free agent to add, an id from search_players")
+    drop_id: str = Field(description="My player to drop, an id from search_players")
+    day: date | None = Field(
+        default=None, description="The first day the move counts (YYYY-MM-DD); omit for today"
+    )
+
+
+@dataclass(frozen=True)
+class LoadedWeek:
+    """What `evaluate_move` scores against: the week as the daily run loads it, sorted by player
+    id (`by_player_id`, so ties fall as they do in the daily sheet), the streaming setup and the
+    engine's own scored moves (None when it scores none: no add limit, or no adds left)."""
+
+    sheet: WeeklySheet
+    setup: StreamSetup
+    scored: ScoredMoves | None
+    loaded_at: datetime
+
+
+WeekLoader = Callable[[Session, League, datetime], WeeklySheet]
+
+
+def _load_weekly(session: Session, league: League, now: datetime) -> WeeklySheet:
+    return load_weekly(session, league, now=now)
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
 class ToolServer:
     """The tools' bodies, bound to one database engine and one scope. `build_server` registers
-    them on a FastMCP server; tests may call them directly."""
+    them on a FastMCP server; tests may call them directly. `now` and `load_week` are seams for
+    tests."""
 
-    def __init__(self, engine: Engine | None, scope: ToolScope) -> None:
+    def __init__(
+        self,
+        engine: Engine | None,
+        scope: ToolScope,
+        *,
+        now: Callable[[], datetime] = _now,
+        load_week: WeekLoader = _load_weekly,
+    ) -> None:
         self._engine = engine
         self.scope = scope
+        self._now = now
+        self._load_week = load_week
+        self._weeks: dict[UUID, tuple[float, LoadedWeek]] = {}
+        self._weeks_lock = threading.Lock()
 
     # -------------------------------------------------------------------------------- plumbing
 
@@ -422,12 +483,147 @@ class ToolServer:
             }
         )
 
+    # --------------------------------------------------------------------------- evaluate_move
 
-def build_server(engine: Engine | None, scope: ToolScope) -> FastMCP:
-    """The FastMCP server with the five read-only tools, answering for `scope` only. Each tool
+    def week(self, league: LeagueScope) -> LoadedWeek:
+        """The league's week, loaded at most once per `WEEK_TTL_SECONDS` by this server. The
+        load is many reads (schedule, rosters, projections, box scores) in one read-only
+        transaction; the engine work after it reads nothing."""
+        with self._weeks_lock:
+            cached = self._weeks.get(league.id)
+            if cached is not None and time.monotonic() - cached[0] < WEEK_TTL_SECONDS:
+                return cached[1]
+            now = self._now()
+
+            def load(session: Session) -> WeeklySheet:
+                found = league_repo.get_for_user(session, self.scope.user_id, league.id)
+                if found is None:
+                    raise ToolError("no such league")
+                try:
+                    return self._load_week(session, found, now)
+                except MissingFactsError as exc:
+                    raise ToolError(f"this league's week can't be loaded yet: {exc}") from exc
+
+            sheet = by_player_id(self.read(load))
+            setup = stream_setup(sheet)
+            scored = None
+            if setup.moves_allowed and sheet.adds_left:
+                scored = score_moves(
+                    setup.roster, setup.free_agents, setup.slots, adds_left=sheet.adds_left,
+                    keep=setup.keep, plan=setup.moves, min_gain=MIN_GAIN,
+                )  # fmt: skip
+            loaded = LoadedWeek(sheet, setup, scored, now)
+            self._weeks[league.id] = (time.monotonic(), loaded)
+            return loaded
+
+    def evaluate_move(self, moves: list[MoveIn], league_id: str | None) -> str:
+        league = self.league(league_id)
+        if not moves or len(moves) > MAX_EVAL_MOVES:
+            raise ToolError(f"pass 1 to {MAX_EVAL_MOVES} moves")
+        rules = league.rules
+        if rules is None:
+            raise ToolError("this league's settings aren't loaded yet")
+        if rules.lineup_mode is LineupMode.LOCK_IN:
+            raise ToolError(
+                "lineups lock in this league, so the engine plans no add/drop moves here"
+            )
+        if not rules.scoring.weights:
+            raise ToolError("a categories league: the engine scores moves only in points leagues")
+        try:
+            pairs = [(UUID(m.add_id), UUID(m.drop_id), m.day) for m in moves]
+        except ValueError as exc:
+            raise ToolError("player ids come from search_players") from exc
+        adds = [a for a, _, _ in pairs]
+        drops = [d for _, d, _ in pairs]
+        if len(set(adds)) < len(adds) or len(set(drops)) < len(drops):
+            raise ToolError("each player can be added or dropped only once")
+
+        loaded = self.week(league)
+        ws = loaded.sheet
+        mine = {p.player_id: p for p in ws.mine.players}
+        free = {p.player_id: p for p in ws.free_agents}
+        for add, drop, day in pairs:
+            if add in mine:
+                raise ToolError(f"{mine[add].name} is already on your team")
+            if add not in free:
+                raise ToolError(
+                    f"{add} isn't a free agent with a game left this week that can still be "
+                    "added: rostered, or no projected games left"
+                )
+            if drop not in mine:
+                raise ToolError(f"{drop} isn't on your team")
+            if day is not None and not ws.from_day <= day <= ws.week_end:
+                raise ToolError(
+                    f"day must be from {ws.from_day.isoformat()} to {ws.week_end.isoformat()}"
+                )
+
+        swaps = [Swap(free[a].week, d, None if day == ws.from_day else day) for a, d, day in pairs]
+        check = check_swaps(loaded.setup.roster, loaded.setup.slots, swaps)
+        engine_ids = (
+            {} if loaded.scored is None else {(m.add, m.drop): m.id for m in loaded.scored.moves}
+        )
+
+        warnings: list[str] = []
+        for _, drop, _ in pairs:
+            p = mine[drop]
+            if p.slot == IR:
+                warnings.append(f"{p.name} is on IR: he starts no games either way")
+            elif drop in loaded.setup.keep:
+                warnings.append(
+                    f"the engine never drops {p.name}: above replacement on his season average, "
+                    "or under 3 games this season"
+                )
+        if ws.adds_left is not None and len(pairs) > ws.adds_left:
+            warnings.append(f"{len(pairs)} moves, but {ws.adds_left} adds left this week")
+
+        def who(p: WeekPlayer) -> dict[str, Any]:
+            return {"id": str(p.player_id), "name": p.name, "team": p.nba_team}
+
+        def score(points: float, gain: float, games: int) -> dict[str, Any]:
+            return {"points": _r(points), "gain": _r(gain), "games_added": games}
+
+        payload: dict[str, Any] = {
+            "league_id": str(league.id),
+            "week": ws.week,
+            "from_day": ws.from_day.isoformat(),
+            "week_end": ws.week_end.isoformat(),
+            "as_of": _when(loaded.loaded_at),
+            "adds": None
+            if ws.adds_left is None or ws.adds_allowed is None
+            else {"allowed": ws.adds_allowed, "left": ws.adds_left},
+            "engine_min_gain": MIN_GAIN,
+            "no_move_points": _r(check.no_move_points),
+            "moves": [
+                {
+                    "add": who(free[add]),
+                    "drop": who(mine[drop]),
+                    "day": (day or ws.from_day).isoformat(),
+                    **score(s.points, s.gain, s.games_added),
+                    "engine_move": engine_ids.get((add, drop))
+                    if day in (None, ws.from_day)
+                    else None,
+                }
+                for (add, drop, day), s in zip(pairs, check.each, strict=True)
+            ],
+            "together": None
+            if len(pairs) == 1
+            else score(check.together.points, check.together.gain, check.together.games_added),
+            "warnings": warnings,
+        }
+        return capped(payload)
+
+
+def build_server(
+    engine: Engine | None,
+    scope: ToolScope,
+    *,
+    now: Callable[[], datetime] = _now,
+    load_week: WeekLoader = _load_weekly,
+) -> FastMCP:
+    """The FastMCP server with the six read-only tools, answering for `scope` only. Each tool
     runs its database work on a worker thread, so a server inside an async app doesn't block.
     With no engine it can list its tools, and every call is refused."""
-    tools = ToolServer(engine, scope)
+    tools = ToolServer(engine, scope, now=now, load_week=load_week)
     server = FastMCP(SERVER_NAME, log_level="WARNING")
 
     async def search_players(
@@ -471,8 +667,19 @@ def build_server(engine: Engine | None, scope: ToolScope) -> FastMCP:
         engine's expected value and who made it. Read-only: it never logs a call."""
         return await anyio.to_thread.run_sync(tools.get_call_history, league_id, call_type, limit)
 
+    async def evaluate_move(
+        moves: Annotated[list[MoveIn], Field(description=f"1 to {MAX_EVAL_MOVES} add/drop moves")],
+        league_id: Annotated[str | None, Field(description="Omit when there is one league")] = None,
+    ) -> str:
+        """Score add/drop moves in a daily-lineup points league with the engine: this week's
+        expected started points with no move and with each move (and all of them together), the
+        gain, started games added, and which of the engine's own moves it is, if any. A move can
+        start on a later day this week. Read-only: it never makes or logs a move."""
+        return await anyio.to_thread.run_sync(tools.evaluate_move, moves, league_id)
+
     for fn in (
-        search_players, get_player_cards, get_league_context, get_free_agents, get_call_history
+        search_players, get_player_cards, get_league_context, get_free_agents, get_call_history,
+        evaluate_move,
     ):  # fmt: skip
         server.add_tool(fn, annotations=READ_ONLY, structured_output=False)
     return server

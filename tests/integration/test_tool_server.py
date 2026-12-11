@@ -236,7 +236,7 @@ def ok(world: World, tool: str, args: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
-def test_the_server_has_exactly_the_five_read_only_tools() -> None:
+def test_the_server_has_exactly_the_six_read_only_tools() -> None:
     server = build_server(None, ToolScope(user_id=uuid4()))
     tools = asyncio.run(server.list_tools())
     assert tuple(t.name for t in tools) == TOOL_NAMES
