@@ -33,7 +33,7 @@ The brain reaches our data only through one read-only FastMCP server that runs i
 
 ## Consequences
 
-- `league_player_values` holds only my players and the free agents the weekly run looked at. A card for a player on another team shows who holds him and his recent games, with `this_week` set to null. Valuing every rostered player would be a change to the weekly run, not to the tools.
+- `league_player_values` holds only my players and the free agents the weekly run looked at. A card for a player on another team shows who holds him and his recent games, with `this_week` set to null. Valuing every rostered player would be a change to the weekly run, not to the tools. **Amended by [ADR 0051](0051-the-weekly-run-values-every-rostered-player.md) (2026-12-07):** the weekly run now values every rostered player, so rival cards show `this_week` too.
 - Free agents and league context are as fresh as the last weekly run (each result carries its `as_of`). Players picked up since then are left out of `get_free_agents`, using the latest saved rosters.
 - Call history leaves out shadow calls (never shown to the user) and has no grades yet, since grades aren't saved (ADR 0041).
 - The chat backend (M4b) opens `mcp_server.client.connected_tools` around a conversation and passes the tools to its graph. The nightly report makes no tool calls (architecture §5.4).

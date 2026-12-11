@@ -73,7 +73,7 @@ from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, IngestReport, phone_summary, run_ingest
 from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.pipeline.stream_calls import call_base, fact_moves, stream_calls
-from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
+from fantasy_helper.pipeline.stream_setup import StreamSetup, by_player_id, stream_setup
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.weekly import weekly_report
 from fantasy_helper.storage.raw_store import RawStore
@@ -454,7 +454,7 @@ def _league_week(
     now: datetime,
     box_scores: Sequence[PlayerGameStatRow],
 ) -> LeagueWeekly:
-    ws = load_weekly(session, league, now=now, box_scores=box_scores)
+    ws = load_weekly(session, league, now=now, box_scores=box_scores, all_teams=True)
     # The plan and its calls come from a copy sorted by player id, as in the daily run, so both
     # name the same move in an exact tie (ADR 0048). Everything else reads the week as loaded.
     ordered = by_player_id(ws)
@@ -507,7 +507,11 @@ def _league_week(
         moves=fact_moves(ordered, moves),
     )  # fmt: skip
     read_models.save_fact_sheet(session, fact_sheet)
-    read_models.replace_player_values(session, league.id, _player_values(ws, mine, vor, now))
+    rivals = [(ws.opponent, theirs)] if ws.opponent is not None and theirs is not None else []
+    rivals += [(t, _project(ws, t, points, opponent=True)) for t in ws.others]
+    read_models.replace_player_values(
+        session, league.id, _player_values(ws, mine, vor, now, rivals=rivals, setup=setup)
+    )
 
     logged: list[tuple[str, Recommendation]] = []
     new = 0
@@ -528,18 +532,34 @@ def _league_week(
 
 
 def _player_values(
-    ws: WeeklySheet, mine: WeekProjection, vor: dict[UUID, float], now: datetime
+    ws: WeeklySheet,
+    mine: WeekProjection,
+    vor: dict[UUID, float],
+    now: datetime,
+    *,
+    rivals: Sequence[tuple[TeamWeek, WeekProjection]],
+    setup: StreamSetup,
 ) -> list[dict[str, object]]:
+    """A row for every rostered player and every free agent the run looked at. Rivals (the
+    opponent and every other team) are valued like mine: startable games from their own team's
+    projected lineup, value over replacement against the same free agents (ADR 0051)."""
     rows: list[dict[str, object]] = []
-    for p in ws.mine.players:
-        rows.append({
-            "player_id": p.player_id, "as_of": now, "team_external_id": ws.mine.team_external_id,
-            "slot": p.slot, "games_left": len(p.week.games),
-            "startable_left": mine.started_games(p.player_id), "per_game": round(p.per_game, 2),
-            "value_over_replacement": (
-                round(vor[p.player_id], 2) if p.player_id in vor else None
-            ),
-        })  # fmt: skip
+
+    def team_rows(team: TeamWeek, projection: WeekProjection, values: dict[UUID, float]) -> None:
+        for p in team.players:
+            rows.append({
+                "player_id": p.player_id, "as_of": now, "team_external_id": team.team_external_id,
+                "slot": p.slot, "games_left": len(p.week.games),
+                "startable_left": projection.started_games(p.player_id),
+                "per_game": round(p.per_game, 2),
+                "value_over_replacement": (
+                    round(values[p.player_id], 2) if p.player_id in values else None
+                ),
+            })  # fmt: skip
+
+    team_rows(ws.mine, mine, vor)
+    for team, projection in rivals:
+        team_rows(team, projection, setup.vor_of(team.players))
     for fa in ws.free_agents:
         rows.append({
             "player_id": fa.player_id, "as_of": now, "team_external_id": None, "slot": "FA",

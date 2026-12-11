@@ -159,6 +159,7 @@ def seed(url: str, engine: Engine) -> World:
         values: tuple[tuple[str, str | None, str, float, int], ...] = (
             ("Nikola Jokić", "1", "C", 55.04, 3), ("Jalen Free", None, "FA", 30.0, 4),
             ("Picked Up", None, "FA", 40.0, 4), ("Hidden Gem", None, "FA", 20.0, 2),
+            ("Rival Guy", "2", "BE", 25.0, 2),  # the weekly run values rivals too (ADR 0051)
         )  # fmt: skip
         for who, holder, slot, per_game, games in values:
             s.add(LeaguePlayerValueRow(
@@ -277,7 +278,8 @@ def test_player_cards_in_one_query(world: World) -> None:
     assert jokic["recent"][2] == {"date": (TODAY - timedelta(days=3)).isoformat(), "played": False}
 
     assert rival["held_by"] == "Rival Team"
-    assert rival["this_week"] is None  # the weekly run values only my players and free agents
+    assert rival["this_week"]["per_game"] == 25.0  # rivals are valued too (ADR 0051)
+    assert rival["this_week"]["games_left"] == 2
     assert pj["held_by"] == "free agent"  # on an older roster only
     assert pj["recent"] == []
 
@@ -294,7 +296,8 @@ def test_a_categories_league_shows_its_category_stats_not_points(world: World) -
 def test_free_agents_leave_out_anyone_picked_up_since_the_weekly_run(world: World) -> None:
     out = ok(world, "get_free_agents", {"league_id": str(world.points)})
     names = [fa["name"] for fa in out["free_agents"]]
-    assert names == ["Jalen Free", "Hidden Gem"]  # by points over the games left
+    # By points over the games left; a rival's row (Rival Guy) is never a free agent.
+    assert names == ["Jalen Free", "Hidden Gem"]
     centers = ok(world, "get_free_agents", {"league_id": str(world.points), "position": "C"})
     assert [fa["name"] for fa in centers["free_agents"]] == ["Hidden Gem"]
     one = ok(world, "get_free_agents", {"league_id": str(world.points), "limit": 1})
