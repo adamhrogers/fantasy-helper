@@ -213,18 +213,18 @@ def test_the_weekly_run_builds_every_league_and_stores_its_facts(
     calls = count(session, RecommendationRow.id)
     assert sheets == 3
     assert values > 0
-    for lg in result.leagues:  # rival players are valued too, for the tool server (ADR 0051)
+    for weekly in result.leagues:  # rival players are valued too, for the tool server (ADR 0051)
         lpv = LeaguePlayerValueRow
         valued = session.execute(
             select(lpv.player_id, lpv.team_external_id, lpv.value_over_replacement).where(
-                lpv.league_id == lg.league.id
+                lpv.league_id == weekly.league.id
             )
         ).all()
-        rostered = {pid for _, pid, _ in league_data.latest_rosters(session, lg.league.id)}
-        rivals = [v for v in valued if v[1] not in (None, lg.league.my_team_external_id)]
+        rostered = {pid for _, pid, _ in league_data.latest_rosters(session, weekly.league.id)}
+        rivals = [v for v in valued if v[1] not in (None, weekly.league.my_team_external_id)]
         assert rivals
         assert {v[0] for v in rivals} <= rostered
-        if lg.league.name == "Points":
+        if weekly.league.name == "Points":
             assert all(v[2] is not None for v in rivals)
     assert count(session, ReportRow.id) == 3  # each league's overview is saved for the app
     saved = saved_reports.for_user(session, owner.id, ReportKind.WEEKLY)
