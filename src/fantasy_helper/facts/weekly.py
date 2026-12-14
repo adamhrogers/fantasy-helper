@@ -129,6 +129,9 @@ class WeeklySheet:
     # the All-Star break): the opponent and banked points can't be read by calendar week, so
     # the matchup forecast is skipped rather than guessed.
     period_mismatch: bool = False
+    # Every other rostered team (not mine, not the opponent), loaded only when asked for: the
+    # weekly run values every rostered player for the tool server's cards (ADR 0051).
+    others: tuple[TeamWeek, ...] = ()
 
 
 def load_weekly(
@@ -137,8 +140,11 @@ def load_weekly(
     *,
     now: datetime,
     box_scores: Sequence[PlayerGameStatRow] | None = None,
+    all_teams: bool = False,
 ) -> WeeklySheet:
-    """`box_scores` lets a run load the season's box scores once for every league."""
+    """`box_scores` lets a run load the season's box scores once for every league. `all_teams`
+    also builds every other rostered team (`others`); their players are already loaded, so it
+    adds no query, only their games' distributions."""
     rules_row = league_data.latest_rules(session, league.id)
     opening = nba.season_start(session, league.season)
     if rules_row is None or opening is None or league.my_team_external_id is None:
@@ -275,6 +281,10 @@ def load_weekly(
         my_banked_by_day=my_daily, their_banked_by_day=their_daily,
         my_banked_reported=reported, their_banked_reported=their_reported,
         period_mismatch=mismatch,
+        others=tuple(
+            team(t) for t in sorted({t for t, _, _ in rosters})
+            if t not in (league.my_team_external_id, opp_id)
+        ) if all_teams else (),
     )  # fmt: skip
 
 
