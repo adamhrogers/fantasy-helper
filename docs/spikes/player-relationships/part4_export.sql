@@ -4,16 +4,17 @@
 with games as (
   select id, espn_game_id, tip_utc from nba_games
   where season = 2027 and tip_utc >= '2026-11-06' and tip_utc < now()
+), ids as (
+  select player_id, min(external_id) as espn_id from player_external_ids
+  where source = 'espn' and player_id in (select player_id from player_game_stats where played)
+  group by player_id
 ), logs as (
   select p.player_id, p.game_id, p.game_date, p.team, p.played, g.espn_game_id, c.moment, c.cutoff
-  from player_game_stats p join games g on g.id = p.game_id
+  from player_game_stats p join games g on g.id = p.game_id join ids on ids.player_id = p.player_id
   cross join lateral (values
     ('last', g.tip_utc),
     ('morning', (p.game_date + time '08:00') at time zone 'America/New_York')
   ) as c (moment, cutoff)
-), ids as (
-  select player_id, min(external_id) as espn_id from player_external_ids
-  where source = 'espn' group by player_id
 ), projected as (
   select distinct on (l.player_id, l.game_id, l.moment)
     l.player_id, l.game_id, l.moment, s.pulled_at, r.games, r.minutes,
