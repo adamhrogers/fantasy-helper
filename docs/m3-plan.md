@@ -23,7 +23,7 @@ Phases 2 to 5 are one branch and one PR each, merged by Adam, because the deploy
 ## How to use this plan
 
 1. **Check the status table against reality before trusting it.** `git log origin/main --oneline -10`, `gh pr list`, `scripts/gcp-setup.sh show`. A session can end between a merge and a doc update.
-2. **Start each phase by restating its plan to Adam in a few lines and waiting for "go".** He approves plans before code, and approves every commit, push, PR and installed job separately ([session-handoff.md](session-handoff.md), "How we work").
+2. **Start each phase by restating its plan to Adam in a few lines and waiting for "go".** He approves plans before code, and approves every installed job separately ([session-handoff.md](session-handoff.md), "How we work").
 3. **Check each outside fact the phase depends on before building on it.** The ones Phase 5 rests on are in [Outside facts](#outside-facts-checked-2026-11-15), read from the vendors' own docs. Vendor dashboards and flags change; a five-minute re-read is cheaper than a wrong build.
 4. **Stop and ask** when a step would touch prod data in a way this plan doesn't name, when a secret would have to pass through the chat, or when a "Decision for Adam" below is still open and the phase needs it.
 5. **End each phase** by updating the status table, the handoff's "Where things stand" and "What's next", the roadmap's M3 status and the runbook the phase touched, in the same PR as the code.

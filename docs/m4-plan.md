@@ -61,7 +61,7 @@ These eight started as my recommendations. You approved them with the plan, with
 
 ## Lane A, PR by PR
 
-Sizes: S is small, M is medium and L is large. Every PR needs the project checks, a `judge` PASS and your OK before it's committed, pushed or opened. You merge.
+Sizes: S is small, M is medium and L is large. Every PR needs the project checks to pass before it's committed, pushed or opened. You merge.
 
 | PR | What it adds | What you can see or try | Size | Needs |
 |---|---|---|---|---|
@@ -257,7 +257,7 @@ Write one ADR per choice, in the PR that makes it. The next number is 0038, but 
 | A7 | (10) MCP tools are passed in from above. |
 | B2 | (11) The AI step runs after the engine's work is committed. |
 
-## Brief for `builder`: A1
+## Brief: A1
 
 **Goal.** Add the app's only route to Claude, plus `fh brain check`, which makes one traced, cost-limited call using made-up data. Later model features will depend on these safety rules. **Never run the live call, read `.env`, or ask for or use a key.**
 
@@ -335,7 +335,7 @@ Also run `uv run fh brain check --help`, which makes no model call. Report any d
 
 **Not part of A1:** real league data, `ReportDraft`, LangGraph, prompt files, database changes, pipeline or cloud changes, recording a response, or the smoke-trace fix. Don't commit, push or open a PR.
 
-**Done when:** everything above works and all checks pass. Report the package findings with evidence, the files changed, the test results, and anything skipped or uncertain. Then `judge` reviews it. After you approve the push, you run the made-up call **before merging**. A1 is ready to merge once that call succeeds, its trace appears in LangSmith, the token counts match and the cost is correct. The app never reads the trace back, so check for it in LangSmith yourself.
+**Done when:** everything above works and all checks pass. Report the package findings with evidence, the files changed, the test results, and anything skipped or uncertain. After you approve the push, you run the made-up call **before merging**. A1 is ready to merge once that call succeeds, its trace appears in LangSmith, the token counts match and the cost is correct. The app never reads the trace back, so check for it in LangSmith yourself.
 
 ## Checking the whole thing
 
@@ -357,4 +357,4 @@ Sources checked on 2026-11-29: [prices](https://platform.claude.com/docs/en/abou
 
 ## What the approval covers
 
-The approval covers this plan. **It doesn't approve a commit, push, PR or paid call.** Each one needs its own OK from you, and so does starting A1.
+The approval covers this plan. **It doesn't approve a paid call.** Each one needs its own OK from you, and so does starting A1.

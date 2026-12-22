@@ -67,6 +67,10 @@ Every turn re-sends everything already in the conversation, so what a session lo
 7. **One ADR per architecture choice** in `docs/decisions/`: what, why, what was rejected.
 8. **Daily snapshots are never skipped or rewritten.** A missed day can't be recovered (ADR 0014).
 9. **One box score per player and game, for every league** (ADR 0022). Leagues differ only in their rules, read from each league's own settings. Never assume scoring from a platform, and never score from platform-reported points (those are only checks).
+10. **Never run `fh brain check`.** It's a paid call only Adam runs.
+11. **Never read `.env` files or print a secret.**
+12. **Never run `scripts/fh-prod.sh` or read prod secrets.** Give Adam the command to run.
+13. **Never merge a PR.** Adam merges.
 
 ## Architecture contracts (enforced by `lint-imports`)
 

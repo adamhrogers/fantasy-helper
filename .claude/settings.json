@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(.env)",
+      "Read(.env.local)",
+
+      "Bash(uv run fh brain check *)",
+      "Bash(fh brain check *)",
+      "Bash(.venv/bin/fh brain check *)",
+
+      "Bash(scripts/fh-prod.sh *)",
+      "Bash(./scripts/fh-prod.sh *)",
+      "Bash(bash scripts/fh-prod.sh *)",
+      "Bash(gcloud secrets versions access *)",
+
+      "Bash(gh pr merge *)",
+      "Bash(gh api *merge*)",
+      "mcp__ccd_pr__set_auto_merge",
+
+      "Edit(/tests/fixtures/recorded/**)",
+
+      "Edit(/data/raw/**)",
+      "Bash(gcloud scheduler jobs pause *)",
+      "Bash(gcloud scheduler jobs delete *)",
+      "Bash(gcloud run jobs delete *)"
+    ]
+  }
+}
