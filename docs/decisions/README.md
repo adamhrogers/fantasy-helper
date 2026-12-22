@@ -61,6 +61,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0048](0048-the-daily-report-logs-the-engines-moves.md) | The daily report logs the engine's moves under the weekly keys, built in one place, and both runs break ties by player ID | Accepted · 2026-12-07 |
 | [0049](0049-mcp-tools-are-passed-in-from-above.md) | MCP tools are passed in from above: one in-process, read-only FastMCP server, one query per call in a read-only transaction, code sets the user and leagues, capped JSON | Accepted · 2026-12-07 |
 | [0050](0050-evaluate-move-runs-the-engine-on-a-live-week.md) | `evaluate_move` runs the engine on a live week: `load_weekly` once per league per 15 minutes, scored by `project_week` exactly as the engine does, read-only, refuses lock-in and categories leagues | Accepted · 2026-12-07 |
+| [0051](0051-the-weekly-run-values-every-rostered-player.md) | The weekly run values every rostered player, so tool cards for rivals show this week's value; no new query, no migration | Accepted · 2026-12-07 |
 
 ## Template
 
