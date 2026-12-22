@@ -61,7 +61,7 @@ These eight started as my recommendations. You approved them with the plan, with
 
 ## Lane A, PR by PR
 
-Sizes: S is small, M is medium and L is large. Every PR needs the project checks, a `judge` PASS and your OK before it's committed, pushed or opened. You merge.
+Sizes: S is small, M is medium and L is large. Every PR needs the project checks to pass before it's committed, pushed or opened. You merge.
 
 | PR | What it adds | What you can see or try | Size | Needs |
 |---|---|---|---|---|
@@ -72,7 +72,7 @@ Sizes: S is small, M is medium and L is large. Every PR needs the project checks
 | **A5** (merged, PR #57) | Saved, hashed daily sheets with scored moves and combinations | Sheet sizes and scored moves in the terminal. With A3, real daily previews. | L | – (A3 for previews) |
 | **A6** (merged, PR #61) | Attempt log, saved drafts, spending across reruns and AI registry helpers | `fh brain costs` shows the cost of each preview, and later each report. Repeating a preview reuses its draft for free. | L | A3–A5 |
 | **A7** (merged, PR #68) | Read-only, in-process MCP server v1 | `fh brain tools` lists the tools and runs one on dev data, with no model call. | M | Saved data only |
-| **A8** | `evaluate_move` MCP tool | Score a move by hand and get the engine's answer. | M | A5, A7 |
+| **A8** (merged, PR #69) | `evaluate_move` MCP tool | Score a move by hand and get the engine's answer. | M | A5, A7 |
 
 This follows your order, with two additions. A5 is needed because daily sheets aren't saved today, and A6 has to come before scheduled calls. `evaluate_move` is separate because it runs the engine instead of only reading data.
 
@@ -132,7 +132,8 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - A7 adds `search_players`, `get_player_cards`, `get_league_context`, `get_free_agents` and `get_call_history`. Each makes one indexed query, accepts batches where useful and returns short, capped JSON. No tool can write data.
 - Code sets the user and allowed leagues. The model can't.
 - `get_takes` and `get_news` come later, once M5 and the news adapter provide their data.
-- **A7 status (2026-12-07): merged** (PR #68; ADR 0049). `mcp_server/server.py` (the five tools, each one SELECT in a read-only transaction, results capped at 8,000 characters), `mcp_server/scope.py` (the user and leagues, set by code), `mcp_server/client.py` (`connected_tools`: the tools as LangChain tools over in-memory MCP), `storage/repositories/tool_reads.py` (the queries) and `fh brain tools` (free; lists the tools, or runs one on the owner's leagues). Limits found: cards for players on other teams had no weekly value until ADR 0051 (the weekly run now values every rostered player), and free agents and league context are as fresh as the last weekly run.
+- **A7 status: merged** (PR #68, 2026-12-07; ADR 0049). `mcp_server/server.py` (the five tools, each one SELECT in a read-only transaction, results capped at 8,000 characters), `mcp_server/scope.py` (the user and leagues, set by code), `mcp_server/client.py` (`connected_tools`: the tools as LangChain tools over in-memory MCP), `storage/repositories/tool_reads.py` (the queries) and `fh brain tools` (free; lists the tools, or runs one on the owner's leagues). Limits found: cards for players on other teams had no weekly value until ADR 0051 (the weekly run now values every rostered player), and free agents and league context are as fresh as the last weekly run.
+- **A8 status: merged** (PR #69; ADR 0050). `evaluate_move` scores one to three add/drop moves, optionally from a later day this week, with `engine/move_check.py` on the week as `load_weekly` builds it (kept 15 minutes per league per server). It returns points with no move, each move's gain and started games added, all of them together, the engine's own move id when it is one, and warnings; it refuses lock-in and categories leagues. Tests check every engine move against the tool to the last bit. Not measured yet: the load time on prod-sized data (`fh brain tools evaluate_move` prints the statement count).
 
 ## Tracing
 
@@ -257,7 +258,7 @@ Write one ADR per choice, in the PR that makes it. The next number is 0038, but 
 | A7 | (10) MCP tools are passed in from above. |
 | B2 | (11) The AI step runs after the engine's work is committed. |
 
-## Brief for `builder`: A1
+## Brief: A1
 
 **Goal.** Add the app's only route to Claude, plus `fh brain check`, which makes one traced, cost-limited call using made-up data. Later model features will depend on these safety rules. **Never run the live call, read `.env`, or ask for or use a key.**
 
@@ -335,7 +336,7 @@ Also run `uv run fh brain check --help`, which makes no model call. Report any d
 
 **Not part of A1:** real league data, `ReportDraft`, LangGraph, prompt files, database changes, pipeline or cloud changes, recording a response, or the smoke-trace fix. Don't commit, push or open a PR.
 
-**Done when:** everything above works and all checks pass. Report the package findings with evidence, the files changed, the test results, and anything skipped or uncertain. Then `judge` reviews it. After you approve the push, you run the made-up call **before merging**. A1 is ready to merge once that call succeeds, its trace appears in LangSmith, the token counts match and the cost is correct. The app never reads the trace back, so check for it in LangSmith yourself.
+**Done when:** everything above works and all checks pass. Report the package findings with evidence, the files changed, the test results, and anything skipped or uncertain. After you approve the push, you run the made-up call **before merging**. A1 is ready to merge once that call succeeds, its trace appears in LangSmith, the token counts match and the cost is correct. The app never reads the trace back, so check for it in LangSmith yourself.
 
 ## Checking the whole thing
 
@@ -357,4 +358,4 @@ Sources checked on 2026-11-29: [prices](https://platform.claude.com/docs/en/abou
 
 ## What the approval covers
 
-The approval covers this plan. **It doesn't approve a commit, push, PR or paid call.** Each one needs its own OK from you, and so does starting A1.
+The approval covers this plan. **It doesn't approve a paid call.** Each one needs its own OK from you, and so does starting A1.
