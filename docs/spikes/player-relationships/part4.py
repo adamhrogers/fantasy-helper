@@ -19,7 +19,7 @@ SITTING = {"out", "suspended"}
 STATS = ["points", "rebounds", "assists", "steals", "blocks", "turnovers",
          "three_point_field_goals_made", "field_goals_made", "field_goals_attempted",
          "free_throws_made", "free_throws_attempted"]  # fmt: skip
-FIELDS = ["row", "athlete_id", "game_id", "date", "team", "played", "espn_status",
+FIELDS = ["row", "moment", "athlete_id", "game_id", "date", "team", "played", "espn_status",
           "sleeper_status", "status", "hours", "games", "minutes", *STATS]  # fmt: skip
 
 
@@ -33,47 +33,8 @@ def read_export(path):
     return d
 
 
-def main(folder, export):
-    rng = np.random.default_rng(20261222)
-    rules = leagues()
-    metrics = ["min", *rules]
-    past = [pair_effects(load(folder, s, rules), metrics, min_out=5, strict=True)
-            for s in (2024, 2025, 2026)]  # fmt: skip
-    effect = {m: {k: v[0] for k, v in prior(pd.concat(past), m).items()} for m in metrics}
-    print("effect added, same / other position:",
-          {m: (round(e[True], 2), round(e[False], 2)) for m, e in effect.items()})  # fmt: skip
-
-    actual = load(folder, 2027, rules)
-    position = actual.groupby("athlete_id").pos.first()
-    x = read_export(export)
-    print(f"{len(x)} rows, {x.game_id.nunique()} games, {x.day.min():%F} to {x.day.max():%F}; "
-          f"{x.games.notna().mean():.0%} have a projection, "
-          f"median {x.hours.median():.1f} h old")  # fmt: skip
-    for name, scoring in rules.items():
-        x["proj_" + name] = [
-            projected_points(
-                {stat: getattr(r, column) for stat, column in COLUMNS.items()}, scoring
-            )
-            for r in x.itertuples()
-        ]
-    x["proj_min"] = x.minutes
-    x = x.merge(actual[["athlete_id", "game_id", *metrics]], on=["athlete_id", "game_id"],
-                how="left")  # fmt: skip
-    x["pos"] = x.athlete_id.map(position)
-
-    # Regulars listed out before tip-off, judged only on games before that day.
-    outs = []
-    by_player = {k: g.sort_values("day") for k, g in actual.groupby("athlete_id")}
-    for r in x[x.status.isin(SITTING) & (x.played == 0)].itertuples():
-        g = by_player.get(r.athlete_id)
-        if g is None:
-            continue
-        g = g[g.day < r.day]
-        if len(g) >= 8 and g["min"].mean() >= 24:
-            outs.append((r.game_id, r.team, r.athlete_id, r.pos, (r.day - g.day.max()).days))
-    outs = pd.DataFrame(outs, columns=["game_id", "team", "a", "a_pos", "days_since"])
-    print(f"{len(outs)} regular absences known before tip-off, {outs.a.nunique()} players")
-
+def score(x, outs, effect, metrics, rng):
+    """x: one row per player and game, actual and projected. outs: the regulars known to be out."""
     x = x[(x.played == 1) & (x.games > 0) & (x.minutes >= 12) & x["min"].notna()]
     m = x.merge(outs, on=["game_id", "team"])
     m = m[m.a != m.athlete_id]
@@ -104,6 +65,97 @@ def main(folder, export):
                   f"projection {left.mean():+.2f}, effect says {add.mean():+.2f}; error "
                   f"{e.projection.mean():.3f} -> {e['plus'].mean():.3f}, improvement "
                   f"{interval(e, 'plus', 'projection', 'a', rng)}")  # fmt: skip
+
+
+def main(folder, export):
+    rng = np.random.default_rng(20261222)
+    rules = leagues()
+    metrics = ["min", *rules]
+    past = [pair_effects(load(folder, s, rules), metrics, min_out=5, strict=True)
+            for s in (2024, 2025, 2026)]  # fmt: skip
+    effect = {m: {k: v[0] for k, v in prior(pd.concat(past), m).items()} for m in metrics}
+    print("effect added, same / other position:",
+          {m: (round(e[True], 2), round(e[False], 2)) for m, e in effect.items()})  # fmt: skip
+
+    actual = load(folder, 2027, rules)
+    position = actual.groupby("athlete_id").pos.first()
+    everything = read_export(export)
+    for moment, x in everything.groupby("moment"):
+        print(f"\n===== {moment} saved projection =====")
+        one_moment(x.copy(), actual, position, effect, metrics, rules, rng)
+    fresher(everything, actual, rules, rng)
+
+
+def fresher(everything, actual, rules, rng):
+    """When a regular was ruled out after the morning pull, how much does the later pull help?"""
+    keys = ["athlete_id", "game_id"]
+    scoring = rules["espn"]
+    x = everything.copy()
+    x["points_projected"] = [
+        projected_points({stat: getattr(r, column) for stat, column in COLUMNS.items()}, scoring)
+        for r in x.itertuples()
+    ]
+    both = x[x.moment == "last"].merge(
+        x[x.moment == "morning"], on=[*keys, "team"], suffixes=("", "_morning")
+    )
+    regular = actual.groupby("athlete_id")["min"].agg(["mean", "count"])
+    regular = set(regular[(regular["mean"] >= 24) & (regular["count"] >= 8)].index)
+    late = both[
+        both.status.isin(SITTING)
+        & ~both.status_morning.isin(SITTING)
+        & both.athlete_id.isin(regular)
+    ].drop_duplicates(["game_id", "team"])[["game_id", "team", "athlete_id"]]
+    late = late.rename(columns={"athlete_id": "a"})
+    h = both.merge(late, on=["game_id", "team"]).merge(actual[[*keys, "espn"]], on=keys)
+    h = h[(h.a != h.athlete_id) & h.games.notna() & h.games_morning.notna()]
+    print(f"\n===== ruled out after the morning pull: {len(late)} team games =====")
+    if h.a.nunique() < 5:
+        print("too few")
+        return
+    e = pd.DataFrame(
+        {
+            "a": h.a,
+            "morning": (h.espn - h.points_projected_morning).abs(),
+            "last": (h.espn - h.points_projected).abs(),
+        }
+    )
+    print(
+        f"teammates who played: {len(e)}; error with the morning projection {e.morning.mean():.3f},"
+        f" with the last one {e['last'].mean():.3f}, improvement "
+        f"{interval(e, 'last', 'morning', 'a', rng)}"
+    )
+
+
+def one_moment(x, actual, position, effect, metrics, rules, rng):
+    print(f"{len(x)} rows, {x.game_id.nunique()} games, {x.day.min():%F} to {x.day.max():%F}; "
+          f"{x.games.notna().mean():.0%} have a projection, "
+          f"median {x.hours.median():.1f} h old")  # fmt: skip
+    for name, scoring in rules.items():
+        x["proj_" + name] = [
+            projected_points(
+                {stat: getattr(r, column) for stat, column in COLUMNS.items()}, scoring
+            )
+            for r in x.itertuples()
+        ]
+    x["proj_min"] = x.minutes
+    x = x.merge(actual[["athlete_id", "game_id", *metrics]], on=["athlete_id", "game_id"],
+                how="left")  # fmt: skip
+    x["pos"] = x.athlete_id.map(position)
+
+    # Regulars listed out before tip-off, judged only on games before that day.
+    outs = []
+    by_player = {k: g.sort_values("day") for k, g in actual.groupby("athlete_id")}
+    for r in x[x.status.isin(SITTING) & (x.played == 0)].itertuples():
+        g = by_player.get(r.athlete_id)
+        if g is None:
+            continue
+        g = g[g.day < r.day]
+        if len(g) >= 8 and g["min"].mean() >= 24:
+            outs.append((r.game_id, r.team, r.athlete_id, r.pos, (r.day - g.day.max()).days))
+    outs = pd.DataFrame(outs, columns=["game_id", "team", "a", "a_pos", "days_since"])
+    print(f"{len(outs)} regular absences known before tip-off, {outs.a.nunique()} players")
+
+    score(x, outs, effect, metrics, rng)
 
 
 if __name__ == "__main__":

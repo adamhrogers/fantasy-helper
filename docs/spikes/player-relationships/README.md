@@ -74,11 +74,29 @@ First half of a season to the second, per player-game, about 10,000 games a seas
 |---|---|
 | Pair-specific absence effects | **Fail.** Don't build. |
 | Defense vs position | **Fail.** Don't build. |
-| League-average absence effects | **Open.** Real, but part 4 has to show the projections don't already include them. |
+| League-average absence effects | **Likely fail.** Real, but the extra check below says the projections already include them. Part 4 decides. |
 
-## Part 4: ready, waiting for the saved projections
+## Extra check: Sleeper's archived projections (not in the protocol)
 
-`part4_export.sql` reads the saved projections and injury statuses, and `part4.py` scores them. Both ran end to end on a local database filled with made-up projections, so there is no result yet.
+`part4_past.py` runs part 4's comparison on three seasons, using the per-game projections Sleeper still serves for past weeks. **The projections already account for absent regulars.**
+
+Minutes, for teammates who played:
+
+| Season | Actual minus projected, every regular available | Actual minus projected, a regular out | What our effect would add | Error before and after adding it |
+|---|---|---|---|---|
+| 2024-25 | -0.64 | -0.58 | +2.16 | 4.55 to 5.11 |
+| 2025-26 | -0.65 | -0.63 | +2.17 | 4.39 to 5.01 |
+| 2026-27 so far | -0.48 | -0.61 | +1.70 | 4.45 to 4.78 |
+
+- **The projection is about as accurate with a regular out as without.** Adding our effect counts the absence twice.
+- **Fantasy points say the same.** Adding the effect raises the error by about 0.3 to 0.5 points in both leagues' scoring, every season, and the interval excludes zero each time. It also hurts for absences of a week or less.
+- **One caveat keeps this from settling it.** Sleeper re-saves each week's projections the Monday after, so nobody can check when a number was last changed. It may include news that came out just before tip-off, after our pulls. "Out" here means the player missed the game and the archive has no stats projected for him.
+
+## Part 4: ready, waiting for our own saved projections
+
+What our pulls held at the time is the missing piece. `part4_export.sql` reads the projections and injury statuses as they stood at 8 a.m. Eastern and at tip-off, and `part4.py` scores both. It also measures how much the later pull helps when a regular is ruled out during the day. The 8 a.m. view and that last measure were added on 2026-12-22, after the archive check and before any saved projection was read.
+
+Both files ran end to end on a local database filled with made-up projections, so there is no result yet.
 
 ## Limits
 
