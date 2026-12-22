@@ -31,11 +31,26 @@ class StreamSetup:
     roster: tuple[PlayerWeek, ...]  # my active players (not on IR)
     free_agents: tuple[PlayerWeek, ...]
     moves: tuple[StreamMove, ...]  # the engine's greedy plan; empty unless moves are allowed
+    levels: dict[str, float]  # each starting slot's replacement level, from the free agents
+
+    def vor_of(self, players: Iterable[WeekPlayer]) -> dict[UUID, float]:
+        """Anyone's value over replacement on his season average, against the same free agent
+        baseline as mine (ADR 0051 values rival players with it). Empty in categories leagues."""
+        if not self.points:
+            return {}
+        return {
+            p.player_id: value_over_replacement(_season(p), p.positions, self.slots, self.levels)
+            for p in players
+        }
 
     @property
     def moves_allowed(self) -> bool:
         """Streaming moves are planned only in daily-lineup points leagues."""
         return self.points and not self.lock_in
+
+
+def _season(p: WeekPlayer) -> float:
+    return p.season_per_game if p.season_per_game is not None else p.per_game
 
 
 def _sorted(players: Iterable[WeekPlayer]) -> tuple[WeekPlayer, ...]:
@@ -68,13 +83,10 @@ def stream_setup(ws: WeeklySheet) -> StreamSetup:
     slots = ws.rules.roster_slots
     levels = replacement_levels([(fa.positions, fa.per_game) for fa in ws.free_agents], slots)
 
-    def season(p: WeekPlayer) -> float:
-        return p.season_per_game if p.season_per_game is not None else p.per_game
-
     # Value over replacement means points: categories leagues get none (P9).
     vor = (
         {
-            p.player_id: value_over_replacement(season(p), p.positions, slots, levels)
+            p.player_id: value_over_replacement(_season(p), p.positions, slots, levels)
             for p in ws.mine.players
         }
         if points
@@ -95,4 +107,5 @@ def stream_setup(ws: WeeklySheet) -> StreamSetup:
         roster=roster,
         free_agents=free_agents,
         moves=tuple(moves),
+        levels=levels,
     )
