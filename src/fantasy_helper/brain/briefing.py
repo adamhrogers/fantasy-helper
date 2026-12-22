@@ -395,6 +395,9 @@ def brief(
         gains, engine = sheet.step_gains, sheet.engine_plan
         has_recap, sets = sheet.recap is not None, _daily_sets(sheet)
         sheet_players = set()
+    # The prompts offer {me} on every sheet, not only those with a matchup (found in the first
+    # real-data preview, 2026-12-10): added last, so a sheet that already has it keeps its order.
+    b.me()
     sheet_players |= {s.name for k, s in b.subjects.items() if k.startswith("p")}
     sheet_players |= {m.add_name for m in engine} | {m.drop_name for m in engine}
     return Briefing(

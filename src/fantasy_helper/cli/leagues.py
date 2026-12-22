@@ -127,7 +127,7 @@ def add(
 def list_leagues(
     user_email: Annotated[str | None, typer.Option("--user")] = None,
 ) -> None:
-    """List the leagues saved for a user."""
+    """List the leagues saved for a user, each with the id other commands take (`--league`)."""
     url, _ = _require(get_settings())
     with _transaction(url) as session:
         user = users.get_by_email(session, user_email) if user_email else users.get_owner(session)
@@ -139,6 +139,6 @@ def list_leagues(
     for league in rows:
         team = league.my_team_external_id or "?"
         typer.echo(
-            f"{league.platform.value:<8} {league.external_id:<20} {league.season} "
-            f"team {team:<6} {league.name}"
+            f"{league.id}  {league.platform.value:<8} {league.external_id:<20} "
+            f"{league.season} team {team:<6} {league.name}"
         )

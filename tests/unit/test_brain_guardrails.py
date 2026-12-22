@@ -231,3 +231,14 @@ def test_a_correct_fact_fills_with_the_sheets_value(i: int, fact: str) -> None:
 def test_a_roman_numeral_is_a_typed_number() -> None:
     """Folding turns "Ⅻ" into "XII", so the digit check also looks before folding."""
     assert K.DIGIT in kinds(daily("{p1} scored Ⅻ."))
+
+
+@pytest.mark.parametrize(
+    ("sheet", "good"), [("daily", GOOD_DAILY), ("lock", GOOD_LOCK), ("weekly", GOOD_WEEKLY)]
+)
+def test_me_is_known_on_every_sheet(sheet: str, good: dict[str, Any]) -> None:
+    """The prompts offer {me} always; a sheet with no matchup rejected it (first real-data
+    preview, 2026-12-10)."""
+    verdict = check({**good, "summary": "{me} can stand pat."}, SHEETS[sheet]())
+    assert verdict.checked is not None, verdict.problems
+    assert verdict.checked.summary == "You can stand pat."
