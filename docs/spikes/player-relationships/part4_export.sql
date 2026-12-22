@@ -1,0 +1,44 @@
+/* Part 4's input (README.md here): one line per player and game since 2026-11-06, with the last
+   Sleeper projection and the last injury statuses saved before tip-off. Read-only. Public player
+   data only: no league, roster or user is read. */
+with games as (
+  select id, espn_game_id, tip_utc from nba_games
+  where season = 2027 and tip_utc >= '2026-11-06' and tip_utc < now()
+), logs as (
+  select p.player_id, p.game_id, p.game_date, p.team, p.played, g.espn_game_id, g.tip_utc
+  from player_game_stats p join games g on g.id = p.game_id
+), ids as (
+  select player_id, min(external_id) as espn_id from player_external_ids
+  where source = 'espn' group by player_id
+), projected as (
+  select distinct on (l.player_id, l.game_id)
+    l.player_id, l.game_id, s.pulled_at, r.games, r.minutes,
+    r.pts, r.reb, r.ast, r.stl, r.blk, r.tov, r.fg3m, r.fgm, r.fga, r.ftm, r.fta
+  from logs l
+  join projection_rows r on r.player_id = l.player_id and r.game_date = l.game_date
+  join projection_snapshots s on s.id = r.snapshot_id
+  where s.provider = 'sleeper' and s.scope = 'week' and s.pulled_at < l.tip_utc
+  order by l.player_id, l.game_id, s.pulled_at desc
+), statuses as (
+  select l.player_id, l.game_id,
+    (array_agg(i.status order by i.observed_at desc) filter (where i.provider = 'espn'))[1] as espn,
+    (array_agg(i.status order by i.observed_at desc) filter (where i.provider = 'sleeper'))[1]
+      as sleeper,
+    (array_agg(i.status order by i.observed_at desc))[1] as latest
+  from logs l
+  join injury_observations i on i.player_id = l.player_id and i.observed_at < l.tip_utc
+  group by l.player_id, l.game_id
+)
+select concat_ws(',', 'row', ids.espn_id, l.espn_game_id, l.game_date, l.team,
+  l.played::int, coalesce(st.espn, 'none'), coalesce(st.sleeper, 'none'),
+  coalesce(st.latest, 'none'),
+  coalesce(round(extract(epoch from l.tip_utc - pr.pulled_at) / 3600, 1)::text, 'none'),
+  coalesce(pr.games::text, 'none'), coalesce(pr.minutes::text, 'none'),
+  coalesce(pr.pts, 0), coalesce(pr.reb, 0), coalesce(pr.ast, 0), coalesce(pr.stl, 0),
+  coalesce(pr.blk, 0), coalesce(pr.tov, 0), coalesce(pr.fg3m, 0), coalesce(pr.fgm, 0),
+  coalesce(pr.fga, 0), coalesce(pr.ftm, 0), coalesce(pr.fta, 0)) as line
+from logs l
+join ids on ids.player_id = l.player_id
+left join projected pr on pr.player_id = l.player_id and pr.game_id = l.game_id
+left join statuses st on st.player_id = l.player_id and st.game_id = l.game_id
+order by l.game_date, l.espn_game_id, l.team, ids.espn_id

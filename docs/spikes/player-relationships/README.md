@@ -36,3 +36,54 @@ Every absence is used in a second run, to see if the answer depends on those fil
 - **Build pair-specific effects** only if the blend beats the league average in the same way.
 - **Build defense vs position** only if it beats team defense in the same way.
 - **Too few games to tell** means running it again in late January, not building.
+
+## Results, parts 1 to 3 (run 2026-12-22, games through 2026-12-20)
+
+**Short version:** a teammate's absence matters, but only as a league average. The pair's own history adds nothing, and neither does defense vs position.
+
+### Absences
+
+Average change for a teammate when a regular is out (filtered absences, 2023-24 to 2025-26): about +2 minutes and +2 to +2.6 fantasy points at the same position, and about +0.8 minutes and +1 point at another position. The two leagues' scoring gives nearly the same numbers.
+
+Mean absolute error of the predicted change, in the ESPN league's points. Lower is better.
+
+| Period | Pairs (absent regulars) | No adjustment | Raw pair effect | League average | Blend |
+|---|---|---|---|---|---|
+| 2023-24 to 2024-25 | 159 (34) | 4.45 | 5.24 | **4.10** | 4.13 |
+| 2024-25 to 2025-26 | 190 (43) | 4.53 | 6.12 | **4.28** | 4.54 |
+| 2025-26 to 2026-27 so far | 57 (12) | 5.32 | 7.48 | **5.20** | 5.75 |
+| 2023-24, first half to second | 152 (25) | 5.49 | 7.01 | **5.31** | 5.34 |
+| 2024-25, first half to second | 142 (26) | 5.51 | 7.58 | **5.42** | 5.59 |
+| 2025-26, first half to second | 148 (24) | 5.71 | 8.31 | **5.50** | 5.82 |
+
+- **The raw pair effect is worse than no adjustment in all six periods,** and the interval excludes zero each time.
+- **The league average beats no adjustment in all six.** The interval excludes zero in three of them (ESPN scoring). The gain is small: 0.1 to 0.35 points on an error of about 5.
+- **The blend never beats the league average** with an interval above zero, in either league, with or without the filters. It is often worse. A pair's effect in one period barely correlates with the next (-0.11 to +0.20 in ESPN scoring).
+- **Using every absence** gives larger average effects and the same ranking, with one exception: in ESPN scoring the blend is level with the average for the first half to second half of 2023-24.
+
+### Defense
+
+First half of a season to the second, per player-game, about 10,000 games a season:
+
+- **Team defense helps a little.** It lowers the error by 0.04 to 0.08 points on about 11 (ESPN scoring) in the three full seasons, with the interval above zero. This season is too short to tell.
+- **Position adds nothing.** After team defense, the shrunk position effect is close to zero, and the change in error is 0.000 to 0.002 points. The interval never excludes zero in a useful way.
+
+### Against the pass marks
+
+| Feature | Result |
+|---|---|
+| Pair-specific absence effects | **Fail.** Don't build. |
+| Defense vs position | **Fail.** Don't build. |
+| League-average absence effects | **Open.** Real, but part 4 has to show the projections don't already include them. |
+
+## Part 4: ready, waiting for the saved projections
+
+`part4_export.sql` reads the saved projections and injury statuses, and `part4.py` scores them. Both ran end to end on a local database filled with made-up projections, so there is no result yet.
+
+## Limits
+
+- An absence is worked out from box scores, not injury reports, so the filters only approximate "injured". The file's `reason` column is mostly a default value.
+- Positions are ESPN's guard, forward and center.
+- Effects are averages over games the teammate played. They say nothing about whether he plays.
+- Absences aren't random, so these are associations.
+- Parts 1 to 3 follow a pilot on the same seasons.

@@ -324,6 +324,12 @@ Every number is valued by the league's own rules (a categories league, which has
 
 ---
 
+## Direction: player relationships (stated 2026-12-22, timing agreed, build depends on a spike)
+
+Adam's idea: model how players affect each other (a teammate's minutes and points when someone is out) and how defenses do against positions, and have the buddy answer from it as news arrives. **Agreed 2026-12-22:** test it offline now, and build it only after chat (M4b), in M5 beside the signals, if the test passes. B2 and M4b don't wait for it. Code computes the relationships and the agent only reads them (ADRs 0003, 0004).
+
+The spike, its pass marks and results: [spikes/player-relationships/README.md](spikes/player-relationships/README.md). So far, effects for one specific pair and defense vs position both fail, and a league-average absence effect is still open. Building it would reopen a choice in ADR 0037 (no adjusting projections for injured teammates or defenses), so it needs Adam's OK and its own ADR.
+
 ## M6 — Grading and timeline graphs · about Nov 29–Dec 4, or Dec 4–9
 
 | Lane | Work |
