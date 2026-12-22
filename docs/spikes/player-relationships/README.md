@@ -108,7 +108,7 @@ In 85 team games, a regular was ruled out after the 8 a.m. view. For his teammat
 | Teammates counted | Player-games (absent regulars) | Actual minus morning projection | Actual minus last projection | Error, morning to last (95% interval of the gain) |
 |---|---|---|---|---|
 | Everyone who played | 842 (54) | +4.28 | +1.43 | 11.04 to 10.54 (+0.16 to +0.89) |
-| Projected to play both times | 728 (54) | +3.40 | +0.66 | 11.00 to 10.77 (-0.09 to +0.58) |
+| Projected to play both times | 728 (54) | +3.40 | +0.66 | 11.00 to 10.77 (-0.15 to +0.60) |
 
 - **The morning projection is too low by 3 to 4 points for these teammates,** and the later pull removes most of that. Teams without a late absence were off by less than 1 point.
 - **The gain in average error is clear only when everyone who played is counted.** That group includes players the morning pull had at zero.
