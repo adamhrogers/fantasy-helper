@@ -324,11 +324,11 @@ Every number is valued by the league's own rules (a categories league, which has
 
 ---
 
-## Direction: player relationships (stated 2026-12-22, timing agreed, build depends on a spike)
+## Direction: player relationships (stated 2026-12-22, tested the same day, not to be built)
 
-Adam's idea: model how players affect each other (a teammate's minutes and points when someone is out) and how defenses do against positions, and have the buddy answer from it as news arrives. **Agreed 2026-12-22:** test it offline now, and build it only after chat (M4b), in M5 beside the signals, if the test passes. B2 and M4b don't wait for it. Code computes the relationships and the agent only reads them (ADRs 0003, 0004).
+Adam's idea: model how players affect each other (a teammate's minutes and points when someone is out) and how defenses do against positions, and have the buddy answer from it as news arrives. He agreed to test it offline first and build it only if the test passed. **It didn't pass** ([spikes/player-relationships/README.md](spikes/player-relationships/README.md)): one pair's history and defense vs position don't predict, and the projections the app already saves include the average effect of an absence.
 
-The spike, its pass marks and results: [spikes/player-relationships/README.md](spikes/player-relationships/README.md). So far, effects for one specific pair and defense vs position both fail. A league-average absence effect is real, but Sleeper's archived projections already include it, so it will likely fail too; the check against our own saved projections is still to run. Building it would reopen a choice in ADR 0037 (no adjusting projections for injured teammates or defenses), so it needs Adam's OK and its own ADR.
+**What the test points to instead (proposed, not approved):** when a regular is ruled out after the morning report, his teammates' morning projections are 3 to 4 points too low, and the 17:17 pull fixes most of that. So rescore the moves on that pull and tell Adam when a move changes. It fits M5 lane C's evening alert, after B2 and M4b.
 
 ## M6 — Grading and timeline graphs · about Nov 29–Dec 4, or Dec 4–9
 

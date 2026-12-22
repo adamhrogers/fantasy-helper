@@ -1,6 +1,6 @@
 # Spike: do teammate absences and defense vs position predict anything?
 
-**Status:** protocol written 2026-12-22, before the full run. Results go below it. Approved by Adam, 2026-12-22 ("Test now, build after chat"). Offline only: no app code, no database writes, no model calls. The plan it belongs to is the doc "Player relationships: plan and timing".
+**Status:** done, 2026-12-22. **None of the relationship effects passed, so none should be built.** The protocol was written before the full run and is unchanged. Approved by Adam, 2026-12-22 ("Test now, build after chat"). Offline only: no app code, no database writes, no model calls. The plan it belongs to is the doc "Player relationships: plan and timing".
 
 A throwaway pilot ran first, with a generic points formula. It found that last season's raw pair effect predicts worse than no adjustment. The rules below were fixed after that pilot and before the run in league scoring, so parts 1 to 3 confirm a finding and are not a blind test. Part 4 had not been looked at in any form.
 
@@ -68,14 +68,6 @@ First half of a season to the second, per player-game, about 10,000 games a seas
 - **Team defense helps a little.** It lowers the error by 0.04 to 0.08 points on about 11 (ESPN scoring) in the three full seasons, with the interval above zero. This season is too short to tell.
 - **Position adds nothing.** After team defense, the shrunk position effect is close to zero, and the change in error is 0.000 to 0.002 points. The interval never excludes zero in a useful way.
 
-### Against the pass marks
-
-| Feature | Result |
-|---|---|
-| Pair-specific absence effects | **Fail.** Don't build. |
-| Defense vs position | **Fail.** Don't build. |
-| League-average absence effects | **Likely fail.** Real, but the extra check below says the projections already include them. Part 4 decides. |
-
 ## Extra check: Sleeper's archived projections (not in the protocol)
 
 `part4_past.py` runs part 4's comparison on three seasons, using the per-game projections Sleeper still serves for past weeks. **The projections already account for absent regulars.**
@@ -92,11 +84,47 @@ Minutes, for teammates who played:
 - **Fantasy points say the same.** Adding the effect raises the error by about 0.3 to 0.5 points in both leagues' scoring, every season, and the interval excludes zero each time. It also hurts for absences of a week or less.
 - **One caveat keeps this from settling it.** Sleeper re-saves each week's projections the Monday after, so nobody can check when a number was last changed. It may include news that came out just before tip-off, after our pulls. "Out" here means the player missed the game and the archive has no stats projected for him.
 
-## Part 4: ready, waiting for our own saved projections
+## Part 4: our own saved projections (run 2026-12-22)
 
-What our pulls held at the time is the missing piece. `part4_export.sql` reads the projections and injury statuses as they stood at 8 a.m. Eastern and at tip-off, and `part4.py` scores both. It also measures how much the later pull helps when a regular is ruled out during the day. The 8 a.m. view and that last measure were added on 2026-12-22, after the archive check and before any saved projection was read.
+**Short version:** the projections we already save include the absence by the time the injury status does. Adding our effect makes them worse, so it fails the pass mark.
 
-Both files ran end to end on a local database filled with made-up projections, so there is no result yet.
+The export has 9,796 player-games in 303 games, 2026-11-05 to 2026-12-20. Sleeper's projection exists for 97% of them at tip-off and 94% at 8 a.m.
+
+For teammates of a regular listed out, scored in fantasy points:
+
+| Saved at | League | Player-games (absent regulars) | Error, projection alone | Error, plus our effect | Improvement (95% interval) |
+|---|---|---|---|---|---|
+| Tip-off | ESPN | 2,288 (67) | 10.37 | 10.60 | -0.23 (-0.31 to -0.15) |
+| Tip-off | Sleeper | 2,288 (67) | 8.94 | 9.14 | -0.21 (-0.28 to -0.13) |
+| 8 a.m. | ESPN | 1,802 (47) | 10.40 | 10.56 | -0.16 (-0.26 to -0.07) |
+| 8 a.m. | Sleeper | 1,802 (47) | 8.96 | 9.10 | -0.15 (-0.24 to -0.06) |
+
+At tip-off, ESPN scoring, players beat the projection by -0.10 points with a regular out and by -0.03 with every regular available. There is nothing left for the effect to add.
+
+### What does help: a fresh projection after late news
+
+In 85 team games, a regular was ruled out after the 8 a.m. view. For his teammates, in ESPN scoring:
+
+| Teammates counted | Player-games (absent regulars) | Actual minus morning projection | Actual minus last projection | Error, morning to last (95% interval of the gain) |
+|---|---|---|---|---|
+| Everyone who played | 842 (54) | +4.28 | +1.43 | 11.04 to 10.54 (+0.16 to +0.89) |
+| Projected to play both times | 728 (54) | +3.40 | +0.66 | 11.00 to 10.77 (-0.09 to +0.58) |
+
+- **The morning projection is too low by 3 to 4 points for these teammates,** and the later pull removes most of that. Teams without a late absence were off by less than 1 point.
+- **The gain in average error is clear only when everyone who played is counted.** That group includes players the morning pull had at zero.
+- **Our effect helps the stale morning number a little** (0.14 to 0.17 points, interval above zero), but no more than a fresh pull does.
+- This view was added before the data was read, but it has no pass mark. The comparison groups and the "both times" version were added afterwards.
+
+**Q6 from the M1 spike is answered:** Sleeper's per-game projections react to an injury the same day, by our evening pull. ESPN's season projections weren't checked.
+
+## Decision
+
+| Feature | Result |
+|---|---|
+| Pair-specific absence effects | **Don't build** |
+| Defense vs position | **Don't build** |
+| League-average absence effects | **Don't build** |
+| Rescore moves on the evening pull when a regular is ruled out | **Worth planning.** It uses data the app already saves at 17:17 Eastern. |
 
 ## Limits
 
@@ -105,3 +133,5 @@ Both files ran end to end on a local database filled with made-up projections, s
 - Effects are averages over games the teammate played. They say nothing about whether he plays.
 - Absences aren't random, so these are associations.
 - Parts 1 to 3 follow a pilot on the same seasons.
+- Our saved Sleeper rows hold no projected minutes, so part 4 couldn't score minutes. It also picks players by their average minutes before that day (12 or more) instead of projected minutes. This was changed after the first run returned no rows.
+- Part 4 covers about six weeks of one season.
