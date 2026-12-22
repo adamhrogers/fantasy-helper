@@ -30,6 +30,7 @@ cd web && npm run dev                     # run it locally; needs web/.env.local
 cd web && npm run typecheck && npm run lint && npm test && npm run build   # what web.yml runs on a PR
 cd web && npm run gen:api                 # regenerate src/api/schema.d.ts after web/openapi.json changes (CI fails on drift)
 uv run fh run daily [--dry-run] [--open]  # ingest, lock-or-pass calls (logged), recap cards, daily report page
+uv run fh run daily --ai                  # the same, then Claude writes each report's words (ADR 0052). PAID, and doesn't ask: Adam runs it, never Claude Code (docs/runbooks/ai-reports.md)
 uv run fh run weekly [--open]             # ingest, weekly overview per league (FactSheets, calls)
 uv run fh push test                       # a test notification to the owner's devices (the cloud runs it: docs/runbooks/phone-app.md Part 3)
 uv run fh brain check [--effort low|medium]  # ONE real, paid Claude call on made-up data, traced (a failed first try may be retried once, so at most two) (you run it in your own Terminal; shows the worst-case cost and asks first; never from Claude Code)
@@ -67,7 +68,7 @@ Every turn re-sends everything already in the conversation, so what a session lo
 7. **One ADR per architecture choice** in `docs/decisions/`: what, why, what was rejected.
 8. **Daily snapshots are never skipped or rewritten.** A missed day can't be recovered (ADR 0014).
 9. **One box score per player and game, for every league** (ADR 0022). Leagues differ only in their rules, read from each league's own settings. Never assume scoring from a platform, and never score from platform-reported points (those are only checks).
-10. **Never run `fh brain check`.** It's a paid call only Adam runs.
+10. **Never run `fh brain check`, or any other paid call** (`fh brain draft`, `fh brain preview`, `fh run daily --ai`, `fh fixtures record --draft`). Only Adam runs those.
 11. **Never read `.env` files or print a secret.**
 12. **Never run `scripts/fh-prod.sh` or read prod secrets.** Give Adam the command to run.
 13. **Never merge a PR.** Adam merges.

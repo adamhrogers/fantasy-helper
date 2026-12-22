@@ -15,6 +15,8 @@ from collections.abc import Sequence
 from datetime import datetime, time, timedelta
 from typing import Any
 
+from pydantic import JsonValue
+
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.facts import FactMove
 from fantasy_helper.domain.recommendations import (
@@ -55,9 +57,7 @@ def fact_moves(ws: WeeklySheet, moves: Sequence[StreamMove]) -> tuple[FactMove, 
 def call_base(ws: WeeklySheet, user: User, now: datetime) -> dict[str, Any]:
     """What every engine call about this week shares: graded from the week's first game left to
     the morning after it ends. Needs `ws.first_tip_utc` (the caller checks it is ahead)."""
-    if ws.first_tip_utc is None:
-        raise ValueError("no game is left this week: there is nothing to log a call before")
-    week_over = datetime.combine(ws.week_end + timedelta(days=1), time(8), NBA_TIMEZONE)
+    window = week_window(ws)
     return {
         "created_at": now,
         "league_id": ws.league.id,
@@ -69,9 +69,17 @@ def call_base(ws: WeeklySheet, user: User, now: datetime) -> dict[str, Any]:
             settings_version=ws.settings_version,
         ),
         "producer": ENGINE_PRODUCER,
-        "outcome_window": OutcomeWindow(start=ws.first_tip_utc, end=week_over),
-        "first_tip_utc": ws.first_tip_utc,
+        "outcome_window": window,
+        "first_tip_utc": window.start,
     }
+
+
+def week_window(ws: WeeklySheet) -> OutcomeWindow:
+    """When a call about this week is graded: from its first game left to the morning after."""
+    if ws.first_tip_utc is None:
+        raise ValueError("no game is left this week: there is nothing to log a call before")
+    week_over = datetime.combine(ws.week_end + timedelta(days=1), time(8), NBA_TIMEZONE)
+    return OutcomeWindow(start=ws.first_tip_utc, end=week_over)
 
 
 def stream_calls(
@@ -127,7 +135,7 @@ def stream_calls(
                         "confidence": round(confidence, 3),
                         "baseline_call": baseline,
                         "detail": move.model_dump(mode="json")
-                        | {"week": ws.week, "lineups": _lineups_json(move_lines)},
+                        | {"week": ws.week, "lineups": lineups_json(move_lines)},
                     }
                 ),
             )
@@ -135,8 +143,10 @@ def stream_calls(
     return calls
 
 
-def _lineups_json(lines: MoveLineups) -> dict[str, object]:
-    def one(lineup: Lineup | None) -> dict[str, list[str]] | None:
+def lineups_json(lines: MoveLineups) -> dict[str, JsonValue]:
+    """A call's lineups as `detail.lineups` saves them, for the grader (ADR 0041)."""
+
+    def one(lineup: Lineup | None) -> JsonValue:
         if lineup is None:
             return None
         return {

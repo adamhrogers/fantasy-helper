@@ -100,6 +100,9 @@ class LeagueDaily:
     moves: int = 0
     new_moves: int = 0
     moves_failure: FailureKind | None = None
+    # The week the sheet's moves were scored from, sorted by player ID (None in lock-in leagues):
+    # the AI step works out the lineups its picks are graded against from it (ADR 0052).
+    week: WeeklySheet | None = None
 
 
 @dataclass
@@ -363,6 +366,7 @@ def _save_sheet(
     except Exception as exc:
         _sheet_broke(out, classify_exception(exc), "save")
         return
+    out.week = None if weekly is None else by_player_id(weekly)
     # An unchanged rerun reuses the first row: hand on the id that's actually stored.
     out.sheet = built.model_copy(update={"id": stored})
     log.info(

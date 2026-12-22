@@ -60,7 +60,7 @@ uv run fh ingest
 | `fh league add espn\|sleeper ID` / `fh league list` | Adds a league (ESPN cookies at a hidden prompt, stored encrypted) |
 | `fh snapshot [--set morning\|evening]` | Saves today's raw projections and injury statuses (scheduled twice a day) |
 | `fh ingest` | Loads every league, the schedule, projections and injuries into the database |
-| `fh run daily [--dry-run] [--open]` / `fh run weekly [--open]` | Ingests, logs every call, and builds the daily report or the weekly overview |
+| `fh run daily [--dry-run] [--open] [--ai]` / `fh run weekly [--open]` | Ingests, logs every call, and builds the daily report or the weekly overview |
 | `fh report open [weekly]` | Opens the latest report saved in the database |
 | `fh fixtures record` | Records redacted real responses as test fixtures |
 | `scripts/snapshot-schedule.sh status` | Shows the snapshot schedule and recent runs |

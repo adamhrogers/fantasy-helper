@@ -18,9 +18,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from typer.testing import CliRunner
 
-from fantasy_helper.brain.bad_drafts import GOOD_WEEKLY
+from fantasy_helper.brain.bad_drafts import GOOD_DAILY, GOOD_WEEKLY
 from fantasy_helper.brain.budget import Budget
-from fantasy_helper.brain.draft import made_up_weekly_sheet
+from fantasy_helper.brain.draft import made_up_sheet, made_up_weekly_sheet
 from fantasy_helper.brain.gateway import Gateway
 from fantasy_helper.cli import brain as brain_cli
 from fantasy_helper.cli.main import app
@@ -312,7 +312,7 @@ def test_an_attempt_that_cant_be_saved_stops_every_later_call(
     def broken(*_args: Any) -> None:
         raise RuntimeError("the database went away")
 
-    monkeypatch.setattr(brain_cli, "save_attempt", broken)
+    monkeypatch.setattr(brain_attempts, "save", broken)
 
     result = preview(sheet)
 
@@ -321,3 +321,32 @@ def test_an_attempt_that_cant_be_saved_stops_every_later_call(
     assert "the model call ended: halted" in result.output
     assert "could not be saved to the attempt log, so no more calls were made" in result.output
     assert saved_attempts(scratch, sheet.league_id) == []
+
+
+def test_a_daily_preview_drafts_the_saved_daily_sheet_and_counts_its_own_spending(
+    scratch: Engine, sheet: FactSheet, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`--daily` (M4 B2): what the morning report would say, tried by hand first."""
+    args = ["brain", "preview", "--daily", "--league", str(sheet.league_id)]
+    missing = CliRunner().invoke(app, args)
+    assert missing.exit_code != 0
+    assert "no saved daily sheet" in missing.output
+
+    daily = made_up_sheet().model_copy(update={"id": uuid4(), "league_id": sheet.league_id})
+    with Session(scratch) as session, session.begin():
+        read_models.save_fact_sheet(session, daily)
+    earlier_preview(scratch, sheet, "0.10")  # a weekly one: another report, another limit
+    built = _Built(GOOD_DAILY)
+    monkeypatch.setattr(brain_cli, "confirm_paid_call", lambda *_a, **_k: None)
+    monkeypatch.setattr(brain_cli, "make_gateway", built)
+    before = row_counts(scratch)
+
+    result = CliRunner().invoke(app, args)
+
+    assert result.exit_code == 0, result.output
+    assert "CHECKED DRAFT: passed the guardrails." in result.output
+    assert built.already_spent == [Decimal(0)]
+    assert row_counts(scratch) == {**before, "brain_attempts": before["brain_attempts"] + 1}
+    row = next(r for r in saved_attempts(scratch, sheet.league_id) if r.draft is not None)
+    assert (row.report_kind, row.report_date) == (SheetKind.DAILY.value, daily.for_date)
+    assert row.purpose == AttemptPurpose.PREVIEW.value

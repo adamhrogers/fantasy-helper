@@ -6,10 +6,12 @@ import webbrowser
 from itertools import permutations
 from pathlib import Path
 from typing import Annotated
+from uuid import UUID
 
 import typer
 
 from fantasy_helper.adapters._http import make_client
+from fantasy_helper.brain.draft import ROLE as WRITER
 from fantasy_helper.cli._common import (
     REPORTED_EXIT,
     crash_guard,
@@ -28,7 +30,9 @@ from fantasy_helper.cli._runs import (
     run_to_completion,
     start_next,
 )
-from fantasy_helper.config import get_settings
+from fantasy_helper.cli.brain import make_gateway
+from fantasy_helper.config import Settings, get_settings
+from fantasy_helper.config.settings import role_model
 from fantasy_helper.domain._base import new_id
 from fantasy_helper.domain.facts import DailyFactSheet, FactMoveSet, MoveChoiceError, MoveStatus
 from fantasy_helper.domain.ports import SystemClock
@@ -36,6 +40,7 @@ from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.runs import RunKind, RunRecord
 from fantasy_helper.observability.events import RunEvents, events_from_settings
 from fantasy_helper.observability.healthchecks import heartbeat_from_settings
+from fantasy_helper.pipeline.brain_report import AiStep, add_ai_words
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary, run_daily
 from fantasy_helper.pipeline.freshness import require_snapshot_today
 from fantasy_helper.pipeline.weekly import WeeklyResult, run_weekly, weekly_summary
@@ -63,9 +68,19 @@ def daily(
         ),
     ] = False,
     require_today: REQUIRE_SNAPSHOT_TODAY = False,
+    ai: Annotated[
+        bool,
+        typer.Option(
+            "--ai/--no-ai",
+            envvar="FH_DAILY_AI",
+            help="Let Claude write each report's words. PAID (see `fh brain costs`), so it's off "
+            "unless asked for; the cloud's daily job turns it on. A dry run never calls Claude.",
+        ),
+    ] = False,
 ) -> None:
     """Ingest, then last night's recap for every league and, in lock-in leagues, lock or pass for
-    every open starter (each call logged); build the report."""
+    every open starter (each call logged); build the report. With --ai, Claude then
+    adds its words."""
     settings = get_settings()
     clock = SystemClock()
     started = clock.now()
@@ -104,6 +119,17 @@ def daily(
             run_id=run_id,
         )
 
+        # The engine's reports and calls are committed (or rolled back, on a dry run). From here
+        # on, whatever goes wrong with Claude, that report stands (ADR 0052).
+        ai_step = None
+        if ai and dry_run:
+            typer.echo("dry run: Claude isn't called")
+        elif ai:
+            elapsed = (clock.now() - started).total_seconds()
+            ai_step = _ai_step(settings, url, result, run_id=run_id, elapsed=elapsed)
+            events.step("Claude's words added", ai_step.detail())
+            typer.echo(ai_step.detail())
+
         names = {str(lg.league.id): lg.league.name for lg in result.leagues}
         path = write_report_page(result.reports, names, settings.data_dir, "daily", "Daily report")
         cards = sum(len(r.cards) for r in result.reports)
@@ -111,6 +137,9 @@ def daily(
         _print(result, path)
 
         detail, problems = daily_summary(result, attempts)
+        if ai_step is not None:
+            detail = f"{detail} {ai_step.detail()}"
+            problems = problems + ai_step.problems()
         failed = [lg for lg in result.leagues if lg.failure] + [
             lg for lg in result.ingest.leagues if lg.failure
         ]
@@ -142,6 +171,37 @@ def daily(
             start_next(settings, events, after="Daily run")
         if failed:
             raise typer.Exit(code=REPORTED_EXIT)  # the events above already told the phone
+
+
+# The AI step's time (ADR 0052): ten minutes, or less when the engine's retries used up the job's.
+# JOB_SECONDS is the daily job's --task-timeout in .github/workflows/deploy.yml (a test checks it).
+JOB_SECONDS = 30 * 60
+AI_STEP_SECONDS = 10 * 60
+AFTER_AI_SECONDS = 3 * 60  # left for the page, the push, the run's log and starting `weekly`
+
+
+def ai_seconds(elapsed: float) -> float:
+    """How long the AI step may take, `elapsed` seconds into the run. Below the time one attempt
+    can take, the gateway makes no call at all."""
+    return max(0.0, min(AI_STEP_SECONDS, JOB_SECONDS - AFTER_AI_SECONDS - elapsed))
+
+
+def _ai_step(
+    settings: Settings, url: str, result: DailyResult, *, run_id: UUID, elapsed: float
+) -> AiStep:
+    """Let Claude write the words of a committed run's reports. Never raises."""
+    deadline = time.monotonic() + ai_seconds(elapsed)
+    writer = role_model(settings, WRITER)
+    return add_ai_words(
+        result,
+        run_id=run_id,
+        model=writer.model,
+        effort=writer.effort,
+        transaction=lambda: transaction(url),
+        make_gateway=lambda spent: make_gateway(
+            settings, writer.effort, already_spent=spent, deadline=deadline
+        ),
+    )
 
 
 class _RolledBack(Exception):  # noqa: N818 (control flow for --dry-run, not an error)

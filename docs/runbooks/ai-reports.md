@@ -1,0 +1,84 @@
+# Claude in the morning report
+
+**Written:** 2026-12-22. **Design:** [ADR 0052](../decisions/0052-the-ai-step-runs-after-the-engines-work-is-committed.md). **Who:** Adam runs every command here in his own Terminal. The ones marked **paid** cost a cent or so each, and never run through Claude Code.
+
+## Try it on the laptop
+
+Build today's facts in the dev database (free; the first run in a while loads days of snapshots in one go, so let it finish):
+
+```bash
+uv run fh run daily
+```
+
+See what Claude would write for one league (**paid**, asks first; `uv run fh league list` shows the IDs). A rerun with the same facts is free:
+
+```bash
+uv run fh brain preview --daily --league LEAGUE_ID
+```
+
+The whole morning with Claude on (**paid**, and it does **not** ask first: `--ai` is the yes):
+
+```bash
+uv run fh run daily --ai --open
+```
+
+What it all cost:
+
+```bash
+uv run fh brain costs
+```
+
+## Turn it on in the cloud (once, before the PR merges)
+
+A deploy fails if a secret is empty, so do this first, from the PR's code.
+
+1. In the Claude Console, make a second key **in the workspace that has the $25 monthly limit**, and make a LangSmith key. Save both in Bitwarden.
+2. Create the empty secrets and who may read them:
+
+```bash
+scripts/gcp-setup.sh infra
+```
+
+3. Type each key at its hidden prompt:
+
+```bash
+scripts/gcp-secrets.sh fh-anthropic-api-key fh-langsmith-api-key
+```
+
+4. Check that both show 1 enabled version:
+
+```bash
+scripts/gcp-setup.sh show
+```
+
+An EU LangSmith account also needs `LANGSMITH_ENDPOINT` on the daily job, which `deploy.yml` doesn't set.
+
+## Turn it off
+
+The engine's report carries on as before. Takes effect with the deploy:
+
+```bash
+gh variable set FH_DAILY_AI --env prod --body false
+```
+
+```bash
+gh workflow run deploy.yml
+```
+
+To turn it back on, set it to `true` and deploy again.
+
+## When the words are missing
+
+The report is still the engine's, complete and graded. The run ends with a warning that says why:
+
+| What it says | What it means | What to do |
+|---|---|---|
+| `the model call ended: no_key`, `bad_key` or `no_tracing` | A key is missing or mistyped, or tracing is off | Type the keys again (above), then deploy |
+| `rejected` | Anthropic refused the request: often the monthly limit or a revoked key | Check the Console |
+| `refusal`, `truncated`, `invalid_output` | Claude didn't give a usable answer | Nothing, unless it repeats |
+| `timeout`, `server_error`, `rate_limited`, `connection_error` | Anthropic was slow or down | Nothing, unless it repeats |
+| `still failed the guardrails after the rewrite` | Both drafts broke a rule, such as typing a number | Tell Claude if it repeats: the prompt may need work |
+| `over_budget` | The $1 limit for that report date is used up | `fh brain costs` shows on what |
+| `out_of_time` | The engine's retries left too little of the job's 30 minutes | Nothing, unless it repeats |
+| `trace_failed` or `halted` | A trace or a log row wasn't saved, so no more calls were made | Check LangSmith's status |
+| `tip-off passed before the picks could be logged` | The run was late, and a pick can't be logged after tip-off | Nothing |

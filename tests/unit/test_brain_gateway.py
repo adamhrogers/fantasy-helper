@@ -10,6 +10,7 @@ from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.check import CheckAnswer, check_request
 from fantasy_helper.brain.gateway import (
     ATTEMPT_NOT_SAVED,
+    TRACE_ALLOWANCE_SECONDS,
     Attempt,
     ErrorKind,
     ExecutorError,
@@ -20,6 +21,7 @@ from fantasy_helper.brain.gateway import (
     retry_delay_seconds,
 )
 from fantasy_helper.brain.pricing import TokenUsage, cost_of, worst_case_cost
+from fantasy_helper.observability.tracing import TRACE_SEND_TIMEOUT_SECONDS
 from tests.fake_brain import GOOD, FakeExecutor, FakeTrace, FakeTracer, err, ok
 
 MODEL = "claude-sonnet-5-5"
@@ -640,3 +642,35 @@ def test_earlier_spending_shrinks_what_this_run_may_spend() -> None:
         wall_clock=lambda: NOW,
     )
     assert gateway.run(REQUEST).outcome is Outcome.OVER_BUDGET
+
+
+# --- a deadline (the scheduled run's, ADR 0052) -------------------------------------------------
+
+
+def timed(executor: FakeExecutor, *, now: float, deadline: float) -> Gateway:
+    gateway = make(executor)
+    gateway.clock = lambda: now
+    gateway.deadline = deadline
+    return gateway
+
+
+def test_no_attempt_starts_unless_all_of_it_fits_before_the_deadline() -> None:
+    needed = REQUEST.timeout_seconds + TRACE_ALLOWANCE_SECONDS
+    executor = FakeExecutor(ok())
+    late = timed(executor, now=1.0, deadline=needed).run(REQUEST)
+    assert late.outcome is Outcome.OUT_OF_TIME
+    assert (late.attempts, late.total_cost, executor.calls) == ((), Decimal(0), [])
+    assert timed(executor, now=0.0, deadline=needed).run(REQUEST).ok
+
+
+def test_a_retry_counts_its_wait_against_the_deadline() -> None:
+    needed = REQUEST.timeout_seconds + TRACE_ALLOWANCE_SECONDS
+    executor = FakeExecutor(err(ErrorKind.SERVER, 500, retry_after="5"), ok())
+    result = timed(executor, now=0.0, deadline=needed + 4).run(REQUEST)
+    assert result.outcome is Outcome.SERVER_ERROR
+    assert result.detail == "no retry: not enough time left"
+    assert len(executor.calls) == 1
+
+
+def test_the_allowance_covers_sending_the_trace() -> None:
+    assert TRACE_ALLOWANCE_SECONDS > TRACE_SEND_TIMEOUT_SECONDS

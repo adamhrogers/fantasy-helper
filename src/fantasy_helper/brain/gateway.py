@@ -35,6 +35,7 @@ log = get_logger(__name__)
 
 MAX_OUTPUT_TOKENS = 16_000
 REQUEST_TIMEOUT_SECONDS = 180.0
+TRACE_ALLOWANCE_SECONDS = 20.0  # to send an attempt's trace and save its row, under a deadline
 INPUT_OVERHEAD_TOKENS = 2_000
 MAX_ATTEMPTS = 2  # one try and one retry; the guardrails' rewrite is counted by the caller
 MAX_RETRY_AFTER_SECONDS = 30.0
@@ -50,6 +51,7 @@ class Outcome(StrEnum):
     BAD_KEY = "bad_key"
     NO_PRICE = "no_price"
     OVER_BUDGET = "over_budget"
+    OUT_OF_TIME = "out_of_time"
     HALTED = "halted"
     # The model answered, but not with a usable answer
     REFUSAL = "refusal"
@@ -268,7 +270,10 @@ def _now() -> datetime:
 @dataclass
 class Gateway:
     """`executor` is None when there is no Claude key, and `tracer` is None when tracing is not
-    configured; either way `run` returns a typed outcome and makes no call."""
+    configured; either way `run` returns a typed outcome and makes no call.
+
+    `deadline` is a reading of `clock`: no attempt starts unless its whole timeout, and the time to
+    send its trace, fit before it. None means no deadline (the commands run by hand)."""
 
     executor: Executor | None
     tracer: Tracer | None
@@ -278,7 +283,15 @@ class Gateway:
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
     wall_clock: Callable[[], datetime] = _now
+    deadline: float | None = None
     _halted: str | None = field(default=None, init=False)
+
+    def _fits(self, request: BrainRequest, wait: float = 0.0) -> bool:
+        """Whether an attempt started after `wait` seconds would end before the deadline."""
+        if self.deadline is None:
+            return True
+        needed = wait + request.timeout_seconds + TRACE_ALLOWANCE_SECONDS
+        return self.clock() + needed <= self.deadline
 
     def run(
         self,
@@ -313,6 +326,8 @@ class Gateway:
             return stop(Outcome.BAD_KEY, f"the Claude key can't be used: {problem}")
         if (problem := self.tracer.key_problem()) is not None:
             return stop(Outcome.BAD_KEY, f"the LangSmith key can't be used: {problem}")
+        if not self._fits(request):
+            return stop(Outcome.OUT_OF_TIME, "not enough time left for a call")
         estimated_input = estimate_input_tokens(request.prompt, request.schema)
         max_cost = worst_case_cost(self.model, estimated_input, request.max_tokens)
         if max_cost is None:
@@ -371,6 +386,10 @@ class Gateway:
             delay = retry_delay_seconds(executor_error.retry_after, self.wall_clock())
             if delay is None or number >= limit:
                 return self._result(attempt.outcome, None, attempts, max_cost, None)
+            if not self._fits(request, delay):
+                return self._result(
+                    attempt.outcome, None, attempts, max_cost, "no retry: not enough time left"
+                )
             self.sleep(delay)
         raise AssertionError("unreachable")  # pragma: no cover
 

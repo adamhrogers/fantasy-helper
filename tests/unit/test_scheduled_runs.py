@@ -1,6 +1,7 @@
 """The scheduled runs (`fh run daily|weekly`, `fh ingest`): they wait for this morning's snapshot,
 take turns, ping the watchdog, and exit non-zero for anything but a clean run (ADR 0025, 0026)."""
 
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, date, datetime
@@ -23,6 +24,7 @@ from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, Report
 from fantasy_helper.domain.runs import FailureKind, RunRecord, RunStatus
 from fantasy_helper.domain.users import Role, User
 from fantasy_helper.observability.events import RunEvents
+from fantasy_helper.pipeline.brain_report import AiStep
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily
 from fantasy_helper.pipeline.freshness import mark_snapshot_complete
 from fantasy_helper.pipeline.ingest import IngestReport, LeagueResult
@@ -589,3 +591,67 @@ def test_a_run_is_logged_under_the_id_it_got_at_the_start_whether_it_finished_or
         (made, RunStatus.SUCCEEDED),
         (made, RunStatus.FAILED),
     ]
+
+
+# --- Claude's switch (ADR 0052) ------------------------------------------------------------------
+
+
+def ai_steps(monkeypatch: pytest.MonkeyPatch, step: AiStep | None = None) -> list[dict[str, Any]]:
+    seen: list[dict[str, Any]] = []
+
+    def fake(_result: object, **kwargs: Any) -> AiStep:
+        seen.append(kwargs)
+        return step or AiStep()
+
+    monkeypatch.setattr(cli_run, "add_ai_words", fake)
+    return seen
+
+
+@pytest.mark.parametrize(
+    ("args", "env", "asked"),
+    [
+        ([], None, False),  # by hand it's off, even with both keys in .env: it costs money
+        (["--ai"], None, True),
+        ([], "true", True),  # the cloud's daily job
+        ([], "false", False),
+        (["--no-ai"], "true", False),
+        (["--ai", "--dry-run"], None, False),
+        (["--dry-run"], "true", False),
+    ],
+)
+def test_claude_is_asked_only_when_switched_on_and_never_on_a_dry_run(
+    h: Harness, monkeypatch: pytest.MonkeyPatch, args: list[str], env: str | None, asked: bool
+) -> None:
+    monkeypatch.setenv("FH_ANTHROPIC_API_KEY", "sk-ant-not-real")
+    if env is not None:
+        monkeypatch.setenv("FH_DAILY_AI", env)
+    monkeypatch.setattr(cli_run, "run_daily", clean_daily(h))
+    seen = ai_steps(monkeypatch)
+    result = runner.invoke(app, ["run", "daily", *args])
+    if "--dry-run" not in args:
+        assert result.exit_code == 0, result.output
+    assert len(seen) == int(asked)
+
+
+def test_missing_words_warn_but_the_run_still_succeeds_under_the_same_id(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli_run, "run_daily", clean_daily(h))
+    step = AiStep(due=3, written=2, kept_engine=Counter({"the model call ended: refusal": 1}))
+    seen = ai_steps(monkeypatch, step)
+    result = runner.invoke(app, ["run", "daily", "--ai"])
+    assert result.exit_code == 0, result.output  # the engine's report stands: nothing failed
+    assert h.beat.pings == ["start", "success"]
+    assert h.logged[0].status is RunStatus.DEGRADED
+    assert h.logged[0].id == seen[0]["run_id"]  # so the run's cost is the sum of its attempts
+    assert "Claude wrote 2 of 3 reports" in result.output
+
+
+@pytest.mark.parametrize(
+    ("elapsed", "allowed"),
+    [(0, 600), (17 * 60, 600), (22 * 60, 300), (27 * 60, 0), (40 * 60, 0)],
+)
+def test_the_ai_step_always_leaves_time_to_finish_inside_the_jobs_limit(
+    elapsed: float, allowed: float
+) -> None:
+    assert cli_run.ai_seconds(elapsed) == allowed
