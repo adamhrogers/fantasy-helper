@@ -175,3 +175,6 @@ def test_cli_prompts_hide_cookies_and_store_everything(
     listed = CliRunner().invoke(app, ["league", "list"])
     assert "555" in listed.output
     assert "Points League" in listed.output
+    with Session(engine) as session:
+        league_id = session.scalar(select(LeagueRow.id).where(LeagueRow.name == "Points League"))
+    assert str(league_id) in listed.output  # the id `--league` takes

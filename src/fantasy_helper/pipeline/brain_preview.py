@@ -56,12 +56,16 @@ def load_preview(session: Session, league_id: UUID | None) -> PreviewInput:
         if not owned:
             raise PreviewError(f"no league {league_id} for the owner")
     if len(owned) != 1:
-        ids = ", ".join(str(league.id) for league in owned) or "(none)"
-        raise PreviewError(f"{len(owned)} leagues; pass --league with one of: {ids}")
+        ids = "".join(f"\n  {league.id}  {league.name}" for league in owned) or " (none)"
+        raise PreviewError(f"{len(owned)} leagues; pass --league with one of:{ids}")
     league = owned[0]
     sheet = read_models.latest_fact_sheet(session, league.id, SheetKind.WEEKLY.value)
     if not isinstance(sheet, FactSheet):
-        raise PreviewError(f"no saved weekly sheet for league {league.id}: run `fh run weekly`")
+        raise PreviewError(
+            f"no saved weekly sheet for league {league.id} ({league.name}) in this database. "
+            "`fh run weekly` saves one for each league it prints with a check mark; a league "
+            "marked with a cross saved none, and a run that stopped saved nothing."
+        )
     names = players.known_names(session)
     briefing = brief(
         sheet, player_names=names.players, team_names=names.teams, team_codes=names.codes
