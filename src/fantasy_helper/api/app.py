@@ -65,6 +65,8 @@ def current_user(
     user = users.get_by_auth_id(session, claims.subject)
     if user is None and claims.email is not None:
         user = users.link_auth_id(session, claims.subject, claims.email)
+        if user is None:  # a request sent at the same moment may have just linked them
+            user = users.get_by_auth_id(session, claims.subject)
     if user is None:
         log.warning("sign_in_not_a_user")  # never the email: it's someone's address
         raise HTTPException(status.HTTP_403_FORBIDDEN, "this sign-in isn't set up for this app")

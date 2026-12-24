@@ -128,6 +128,26 @@ def test_a_sign_in_that_isnt_one_of_ours_is_refused_and_creates_nothing(
         assert client.get("/v1/me", headers=a.headers()).status_code == 200
 
 
+def test_a_first_sign_in_that_loses_the_race_to_link_still_gets_in(
+    engine: Engine, people: tuple[Person, Person], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The app sends several requests at once after sign-in, and only one can link the user."""
+    a, b = people
+    link = users.link_auth_id
+
+    def link_after_another_request(session: Session, sub: UUID, email: str) -> User | None:
+        with Session(engine) as other, other.begin():  # commits after our lookup found nobody
+            winner = a if email == a.email else b
+            link(other, winner.sub, winner.email)
+        return link(session, sub, email)
+
+    monkeypatch.setattr(users, "link_auth_id", link_after_another_request)
+    with make_client(engine) as client:
+        assert client.get("/v1/me", headers=a.headers()).json().get("name") == "Ana"
+        # Losing to a different sign-in is still a refusal.
+        assert client.get("/v1/me", headers=bearer(uuid4(), b.email)).status_code == 403
+
+
 def test_each_user_sees_only_their_own_leagues_and_reports(
     engine: Engine, people: tuple[Person, Person]
 ) -> None:
