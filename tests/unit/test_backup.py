@@ -13,10 +13,12 @@ from fantasy_helper.config import Settings
 from fantasy_helper.storage.backup import (
     ADDED_AT,
     BACKED_UP,
+    COLUMNS_ADDED_AT,
     REBUILDABLE,
     BackupError,
     LocalBackupStore,
     backed_up_at,
+    backed_up_columns,
     backed_up_tables,
     backup_prefix,
     backup_store_from_settings,
@@ -50,6 +52,17 @@ def test_a_table_added_by_a_later_migration_is_left_out_of_older_backups_only() 
         assert name not in {t.name for t in backed_up_tables(before)}
     assert backed_up_at(None) == BACKED_UP
     assert backed_up_at("0009") == BACKED_UP - {"brain_attempts"}
+
+
+def test_a_column_added_by_a_later_migration_is_left_out_of_older_backups_only() -> None:
+    versions = MIGRATIONS_DIR / "versions"
+    tables = {t.name: t for t in backed_up_tables()}
+    for (table, column), revision in COLUMNS_ADDED_AT.items():
+        assert list(versions.glob(f"v{revision}_*.py")), f"{column}: no migration {revision}"
+        names = [{c.name for c in backed_up_columns(tables[table], r)}
+                 for r in (f"{int(revision) - 1:04d}", revision, None)]  # fmt: skip
+        assert names[0] == names[2] - {column}
+        assert names[1] == names[2]
 
 
 def test_the_backed_up_tables_point_only_at_backed_up_tables() -> None:

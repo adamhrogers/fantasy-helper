@@ -18,7 +18,7 @@ from fantasy_helper.domain.league import LineupMode, RosterSlot
 from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.engine.streaming import StreamMove, plan_streams
 from fantasy_helper.engine.valuation import replacement_levels, value_over_replacement
-from fantasy_helper.facts.weekly import WeeklySheet, WeekPlayer
+from fantasy_helper.facts.weekly import TeamWeek, WeeklySheet, WeekPlayer
 
 
 @dataclass(frozen=True)
@@ -63,9 +63,13 @@ def by_player_id(ws: WeeklySheet) -> WeeklySheet:
     calls are graded against come from this copy, in the weekly run and the daily one alike."""
     return replace(
         ws,
-        mine=replace(ws.mine, players=_sorted(ws.mine.players)),
+        mine=team_by_player_id(ws.mine),
         free_agents=_sorted(ws.free_agents),
     )
+
+
+def team_by_player_id(team: TeamWeek) -> TeamWeek:
+    return replace(team, players=_sorted(team.players))
 
 
 def protected_from_drops(players: Sequence[WeekPlayer], vor: dict[UUID, float]) -> frozenset[UUID]:
@@ -77,21 +81,24 @@ def protected_from_drops(players: Sequence[WeekPlayer], vor: dict[UUID, float]) 
     )
 
 
+def my_values(ws: WeeklySheet) -> tuple[dict[UUID, float], dict[str, float]]:
+    """Each of my players' value over replacement on his season average, and each starting slot's
+    replacement level. Value over replacement means points: categories leagues get none (P9)."""
+    slots = ws.rules.roster_slots
+    levels = replacement_levels([(fa.positions, fa.per_game) for fa in ws.free_agents], slots)
+    if not ws.rules.scoring.weights:
+        return {}, levels
+    return {
+        p.player_id: value_over_replacement(_season(p), p.positions, slots, levels)
+        for p in ws.mine.players
+    }, levels
+
+
 def stream_setup(ws: WeeklySheet) -> StreamSetup:
     points = bool(ws.rules.scoring.weights)
     lock_in = ws.rules.lineup_mode is LineupMode.LOCK_IN
     slots = ws.rules.roster_slots
-    levels = replacement_levels([(fa.positions, fa.per_game) for fa in ws.free_agents], slots)
-
-    # Value over replacement means points: categories leagues get none (P9).
-    vor = (
-        {
-            p.player_id: value_over_replacement(_season(p), p.positions, slots, levels)
-            for p in ws.mine.players
-        }
-        if points
-        else {}
-    )
+    vor, levels = my_values(ws)
     keep = protected_from_drops(ws.mine.players, vor)
     roster = tuple(p.week for p in ws.mine.active)
     free_agents = tuple(fa.week for fa in ws.free_agents)

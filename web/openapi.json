@@ -101,6 +101,267 @@
         "title": "CardKind",
         "type": "string"
       },
+      "CategoryBar": {
+        "additionalProperties": false,
+        "properties": {
+          "higher_is_better": {
+            "title": "Higher Is Better",
+            "type": "boolean"
+          },
+          "lean": {
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Lean",
+            "type": "number"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "number"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "ratio": {
+            "title": "Ratio",
+            "type": "boolean"
+          },
+          "standing": {
+            "$ref": "#/components/schemas/Standing"
+          },
+          "theirs": {
+            "title": "Theirs",
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "mine",
+          "theirs",
+          "ratio",
+          "higher_is_better",
+          "standing",
+          "lean"
+        ],
+        "title": "CategoryBar",
+        "type": "object"
+      },
+      "CategoryBoard": {
+        "additionalProperties": false,
+        "properties": {
+          "bars": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryBar"
+            },
+            "title": "Bars",
+            "type": "array"
+          },
+          "final": {
+            "title": "Final",
+            "type": "boolean"
+          },
+          "opponent": {
+            "title": "Opponent",
+            "type": "string"
+          },
+          "through": {
+            "format": "date",
+            "title": "Through",
+            "type": "string"
+          },
+          "week": {
+            "title": "Week",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "week",
+          "through",
+          "final",
+          "opponent",
+          "bars"
+        ],
+        "title": "CategoryBoard",
+        "type": "object"
+      },
+      "DayGames": {
+        "additionalProperties": false,
+        "description": "One day still to play. `mine` and `theirs` are the games that fit a starting slot, and the\nbench numbers the games left over once the slots are full. A lock-in league has no such limit:\nits numbers are the games of starters who haven't locked, and nothing is left over.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "mine": {
+            "minimum": 0.0,
+            "title": "Mine",
+            "type": "integer"
+          },
+          "my_bench": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "My Bench",
+            "type": "integer"
+          },
+          "their_bench": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Their Bench"
+          },
+          "theirs": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theirs"
+          }
+        },
+        "required": [
+          "day",
+          "mine"
+        ],
+        "title": "DayGames",
+        "type": "object"
+      },
+      "DayStatus": {
+        "enum": [
+          "starts",
+          "bench",
+          "out",
+          "no_projection"
+        ],
+        "title": "DayStatus",
+        "type": "string"
+      },
+      "FactAdds": {
+        "additionalProperties": false,
+        "description": "The league's add limit for this matchup week, and how much of it is left.",
+        "properties": {
+          "allowed": {
+            "minimum": 0.0,
+            "title": "Allowed",
+            "type": "integer"
+          },
+          "left": {
+            "minimum": 0.0,
+            "title": "Left",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allowed",
+          "left"
+        ],
+        "title": "FactAdds",
+        "type": "object"
+      },
+      "FactMatchup": {
+        "additionalProperties": false,
+        "properties": {
+          "my_banked": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Banked"
+          },
+          "my_points": {
+            "title": "My Points",
+            "type": "number"
+          },
+          "my_sd": {
+            "title": "My Sd",
+            "type": "number"
+          },
+          "opponent": {
+            "title": "Opponent",
+            "type": "string"
+          },
+          "their_banked": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Their Banked"
+          },
+          "their_points": {
+            "title": "Their Points",
+            "type": "number"
+          },
+          "their_sd": {
+            "title": "Their Sd",
+            "type": "number"
+          },
+          "their_starters": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Their Starters"
+          },
+          "their_untold": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Their Untold"
+          },
+          "win_probability": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win Probability"
+          }
+        },
+        "required": [
+          "opponent",
+          "my_points",
+          "my_sd",
+          "their_points",
+          "their_sd"
+        ],
+        "title": "FactMatchup",
+        "type": "object"
+      },
       "GameDay": {
         "additionalProperties": false,
         "description": "The NBA schedule for one date, the same for every league: how many games, and when the\nfirst tips. The phone shows it once at the top of a day's reports.",
@@ -133,6 +394,47 @@
           "games"
         ],
         "title": "GameDay",
+        "type": "object"
+      },
+      "GamesLeft": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DayGames"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "mine": {
+            "minimum": 0.0,
+            "title": "Mine",
+            "type": "integer"
+          },
+          "slots": {
+            "minimum": 0.0,
+            "title": "Slots",
+            "type": "integer"
+          },
+          "theirs": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theirs"
+          }
+        },
+        "required": [
+          "slots",
+          "mine"
+        ],
+        "title": "GamesLeft",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -169,6 +471,121 @@
         "type": "object"
       },
       "JsonValue": {},
+      "LastNight": {
+        "additionalProperties": false,
+        "properties": {
+          "better": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlayerNight"
+            },
+            "title": "Better",
+            "type": "array"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "games": {
+            "minimum": 0.0,
+            "title": "Games",
+            "type": "integer"
+          },
+          "lineups_known": {
+            "default": false,
+            "title": "Lineups Known",
+            "type": "boolean"
+          },
+          "mine": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlayerNight"
+            },
+            "title": "Mine",
+            "type": "array"
+          },
+          "my_points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "My Points"
+          },
+          "opponent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opponent"
+          },
+          "pickups": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlayerNight"
+            },
+            "title": "Pickups",
+            "type": "array"
+          },
+          "sat_out": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlayerNight"
+            },
+            "title": "Sat Out",
+            "type": "array"
+          },
+          "their_points": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Their Points"
+          },
+          "theirs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlayerNight"
+            },
+            "title": "Theirs",
+            "type": "array"
+          },
+          "top": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlayerNight"
+            },
+            "title": "Top",
+            "type": "array"
+          },
+          "worse": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PlayerNight"
+            },
+            "title": "Worse",
+            "type": "array"
+          }
+        },
+        "required": [
+          "day",
+          "games"
+        ],
+        "title": "LastNight",
+        "type": "object"
+      },
       "LeagueFormat": {
         "description": "How grades are sliced (spec: registry `league, platform, format`).",
         "enum": [
@@ -212,6 +629,287 @@
           "platform"
         ],
         "title": "LeagueOut",
+        "type": "object"
+      },
+      "LeagueScreen": {
+        "additionalProperties": false,
+        "description": "Everything one league's screen shows. A part that couldn't be built, or that the league's\nformat doesn't have, is None or empty, and the app leaves it out.",
+        "properties": {
+          "adds": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactAdds"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "categories": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CategoryBoard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "games_left": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GamesLeft"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "locks": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LockBoard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "matchup": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FactMatchup"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/ScreenMode"
+          },
+          "moves": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ScreenMove"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "night": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastNight"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "odds_call_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Odds Call Id"
+          },
+          "opponent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opponent"
+          },
+          "recap": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recap"
+          },
+          "roster": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RosterPlayer"
+            },
+            "title": "Roster",
+            "type": "array"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunningTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "week": {
+            "title": "Week",
+            "type": "integer"
+          },
+          "week_end": {
+            "format": "date",
+            "title": "Week End",
+            "type": "string"
+          },
+          "week_start": {
+            "format": "date",
+            "title": "Week Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "week",
+          "week_start",
+          "week_end"
+        ],
+        "title": "LeagueScreen",
+        "type": "object"
+      },
+      "LockAdvice": {
+        "additionalProperties": false,
+        "description": "The lock-or-pass call, as logged.",
+        "properties": {
+          "ahead": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Ahead",
+            "type": "number"
+          },
+          "claude": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claude"
+          },
+          "decide_by": {
+            "format": "date-time",
+            "title": "Decide By",
+            "type": "string"
+          },
+          "lock": {
+            "title": "Lock",
+            "type": "boolean"
+          },
+          "near_tie": {
+            "title": "Near Tie",
+            "type": "boolean"
+          },
+          "recommendation_id": {
+            "format": "uuid",
+            "title": "Recommendation Id",
+            "type": "string"
+          },
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "waiting": {
+            "title": "Waiting",
+            "type": "number"
+          }
+        },
+        "required": [
+          "recommendation_id",
+          "lock",
+          "score",
+          "waiting",
+          "near_tie",
+          "ahead",
+          "decide_by"
+        ],
+        "title": "LockAdvice",
+        "type": "object"
+      },
+      "LockBoard": {
+        "additionalProperties": false,
+        "properties": {
+          "mine": {
+            "items": {
+              "$ref": "#/components/schemas/LockStarter"
+            },
+            "title": "Mine",
+            "type": "array"
+          },
+          "theirs": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LockStarter"
+            },
+            "title": "Theirs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "mine"
+        ],
+        "title": "LockBoard",
+        "type": "object"
+      },
+      "LockGame": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "game_id": {
+            "format": "uuid",
+            "title": "Game Id",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "number"
+          }
+        },
+        "required": [
+          "game_id",
+          "day",
+          "points"
+        ],
+        "title": "LockGame",
         "type": "object"
       },
       "LockIn": {
@@ -275,6 +973,84 @@
         "title": "LockOut",
         "type": "object"
       },
+      "LockStarter": {
+        "additionalProperties": false,
+        "description": "One starter's week. Each game comes with its points, so the score changes the moment a\nlock is tapped, before the next morning's run has seen it.",
+        "properties": {
+          "advice": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LockAdvice"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "days_left": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Days Left",
+            "type": "array"
+          },
+          "games": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LockGame"
+            },
+            "title": "Games",
+            "type": "array"
+          },
+          "lockable_game_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lockable Game Id"
+          },
+          "locked_game_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Game Id"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "slot": {
+            "title": "Slot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_id",
+          "name",
+          "slot"
+        ],
+        "title": "LockStarter",
+        "type": "object"
+      },
       "LocksOut": {
         "additionalProperties": false,
         "description": "The user's recent locks, so a card can show that it was answered.",
@@ -292,6 +1068,16 @@
         ],
         "title": "LocksOut",
         "type": "object"
+      },
+      "Mark": {
+        "description": "Where a night fell against the player's usual range.",
+        "enum": [
+          "above",
+          "normal",
+          "below"
+        ],
+        "title": "Mark",
+        "type": "string"
       },
       "Me": {
         "additionalProperties": false,
@@ -318,6 +1104,164 @@
           "leagues"
         ],
         "title": "Me",
+        "type": "object"
+      },
+      "MoveSource": {
+        "enum": [
+          "claude",
+          "engine"
+        ],
+        "title": "MoveSource",
+        "type": "string"
+      },
+      "PlayerNight": {
+        "additionalProperties": false,
+        "description": "What one player did last night, in the league's own value, against what was expected.",
+        "properties": {
+          "added_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added By"
+          },
+          "added_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Added On"
+          },
+          "expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "line": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "title": "Line",
+            "type": "object"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "mark": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Mark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "nba_team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nba Team"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "slot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot"
+          },
+          "started": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "player_id",
+          "name"
+        ],
+        "title": "PlayerNight",
         "type": "object"
       },
       "PushKey": {
@@ -395,6 +1339,16 @@
             "title": "League Id",
             "type": "string"
           },
+          "screen": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeagueScreen"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "user_id": {
             "format": "uuid",
             "title": "User Id",
@@ -471,6 +1425,82 @@
         "title": "ReportsOut",
         "type": "object"
       },
+      "RosterDay": {
+        "additionalProperties": false,
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DayStatus"
+          }
+        },
+        "required": [
+          "day",
+          "status"
+        ],
+        "title": "RosterDay",
+        "type": "object"
+      },
+      "RosterPlayer": {
+        "additionalProperties": false,
+        "description": "One of my players this week. His last night, if he had a game, is in `LastNight.mine`.",
+        "properties": {
+          "days": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/RosterDay"
+            },
+            "title": "Days",
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "nba_team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nba Team"
+          },
+          "over_replacement": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Replacement"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "slot": {
+            "title": "Slot",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_id",
+          "name",
+          "slot"
+        ],
+        "title": "RosterPlayer",
+        "type": "object"
+      },
       "RunningTotals": {
         "additionalProperties": false,
         "properties": {
@@ -495,6 +1525,139 @@
         ],
         "title": "RunningTotals",
         "type": "object"
+      },
+      "ScreenMode": {
+        "description": "Which of the three layouts the league gets.",
+        "enum": [
+          "points",
+          "categories",
+          "lock_in"
+        ],
+        "title": "ScreenMode",
+        "type": "string"
+      },
+      "ScreenMove": {
+        "additionalProperties": false,
+        "description": "One add and drop, with the numbers logged in the registry.",
+        "properties": {
+          "add": {
+            "$ref": "#/components/schemas/ScreenPlayer"
+          },
+          "add_days": {
+            "default": [],
+            "items": {
+              "format": "date",
+              "type": "string"
+            },
+            "title": "Add Days",
+            "type": "array"
+          },
+          "against": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Against"
+          },
+          "ahead": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ahead"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "drop": {
+            "$ref": "#/components/schemas/ScreenPlayer"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "games_added": {
+            "title": "Games Added",
+            "type": "integer"
+          },
+          "recommendation_id": {
+            "format": "uuid",
+            "title": "Recommendation Id",
+            "type": "string"
+          },
+          "source": {
+            "$ref": "#/components/schemas/MoveSource"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          }
+        },
+        "required": [
+          "source",
+          "recommendation_id",
+          "add",
+          "drop",
+          "gain",
+          "games_added"
+        ],
+        "title": "ScreenMove",
+        "type": "object"
+      },
+      "ScreenPlayer": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_id",
+          "name"
+        ],
+        "title": "ScreenPlayer",
+        "type": "object"
+      },
+      "Standing": {
+        "enum": [
+          "winning",
+          "losing",
+          "tied"
+        ],
+        "title": "Standing",
+        "type": "string"
       },
       "SubscriptionIn": {
         "additionalProperties": false,

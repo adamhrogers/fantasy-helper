@@ -495,9 +495,13 @@ def test_a_broken_sheet_is_a_warning_and_never_costs_the_report(
             assert lg.sheet is not None
     (lock,) = [lg for lg in result.leagues if lg.lock_in]
     assert lock.calls > 0
-    assert session.scalar(select(func.count(RecommendationRow.id))) == lock.calls
+    locks = RecommendationRow.call_type == CallType.LOCK_OR_PASS.value
+    assert session.scalar(select(func.count(RecommendationRow.id)).where(locks)) == lock.calls
     assert daily_rows(session) == len(result.leagues) - len(hit)
-    assert result.retryable_failures() == (len(hit) if kind.retryable else 0)
+    # A load that fails also costs the lock-in league its matchup forecast.
+    forecasts = [lg for lg in result.leagues if lg.odds_failure is not None]
+    assert forecasts == ([lock] if kind is FailureKind.NETWORK else [])
+    assert result.retryable_failures() == (len(hit) + len(forecasts) if kind.retryable else 0)
 
     lines = sheet_lines(result, attempts=1)  # one per platform and kind
     assert len(lines) == len({lg.league.platform for lg in hit})

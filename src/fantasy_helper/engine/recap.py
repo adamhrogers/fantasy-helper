@@ -47,6 +47,8 @@ DAY_TOLERANCE = 0.5  # our day's points against the platform's: closer than this
 CATEGORY_TOLERANCE = 0.5  # a counting category's week-to-date total
 RATIO_TOLERANCE = 0.001  # a ratio category (FG%) as a fraction
 TIE = 1e-9
+USUAL_SPREADS = 1.0  # a player's usual range: what's expected, and this many spreads either side
+MIN_LEAN = 0.05  # a category that isn't tied always leans at least this far
 
 
 # ------------------------------------------------------------------- one game's value
@@ -210,6 +212,15 @@ class Performance:
             return None
         return gap / self.expected.sd
 
+    @property
+    def usual_range(self) -> tuple[float, float] | None:
+        """Where most of his games land: the expected game, one spread either side. None when he
+        wasn't expected to play, or there is no spread to say."""
+        if self.expected is None or not self.expected_to_play or self.expected.sd <= 0:
+            return None
+        reach = USUAL_SPREADS * self.expected.sd
+        return self.expected.mean - reach, self.expected.mean + reach
+
 
 def standouts(performances: Iterable[Performance], n: int) -> list[Performance]:
     """The best `n` games of the night, by league value (ties by name, so it's repeatable)."""
@@ -337,6 +348,40 @@ def category_standing(
         else:
             trailing.append(cat.name)
     return CategoryStanding(tuple(leading), tuple(trailing), tuple(tied))
+
+
+def category_lean(
+    baseline: CategoryBaseline, mine: Sequence[StatLine], theirs: Sequence[StatLine]
+) -> float:
+    """How clear one category's lead is, from -1 (losing clearly) to 1 (winning clearly); 0 only
+    when tied. `mine` and `theirs` are the games each team has counted so far.
+
+    A lead is measured against the luck in it. One game's spread in the category, over all the
+    games both teams have counted, says how far apart two equal teams would typically be by now.
+    A lead of one such gap or more is a full bar, so 5 blocks and 24 points can be compared."""
+    cat = baseline.category
+    a = category_totals(mine, (cat,))[cat.name]
+    b = category_totals(theirs, (cat,))[cat.name]
+    if abs(a - b) <= TIE:
+        return 0.0
+    if cat.ratio_of is None:
+        variance = baseline.sd**2 * (len(mine) + len(theirs))
+    else:
+        # A rate's spread shrinks as attempts add up: makes above the usual, over the attempts.
+        attempted = cat.ratio_of[1]
+        attempts = [sum(line.get(attempted, 0.0) for line in lines) for lines in (mine, theirs)]
+        variance = (
+            sum(
+                baseline.sd**2 * len(lines) / n**2
+                for lines, n in zip((mine, theirs), attempts, strict=True)
+            )
+            if all(attempts)
+            else 0.0
+        )
+    # Nothing to measure the lead by yet (opening night, or a team without an attempt): half.
+    size = abs(a - b) / math.sqrt(variance) if variance > 0 else 0.5
+    size = min(1.0, max(MIN_LEAN, size))
+    return size if (a > b) == cat.higher_is_better else -size
 
 
 # ------------------------------------------------------------------- checking the totals

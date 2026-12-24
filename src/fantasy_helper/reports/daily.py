@@ -20,6 +20,7 @@ from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.facts import FactMatchup
 from fantasy_helper.domain.recommendations import Action, Recommendation
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind, bullets
+from fantasy_helper.domain.screens import LeagueScreen
 from fantasy_helper.facts.lock_in import LockInSheet, OpponentStarter, StarterWeek
 
 
@@ -150,8 +151,10 @@ def daily_report(
     for_date: date,
     generated_at: datetime,
     cards: Sequence[Card],
+    screen: LeagueScreen | None = None,
 ) -> ReportDocument:
-    """One league's daily report: its cards, in order (decisions first, then what happened)."""
+    """One league's daily report: its cards, in order (decisions first, then what happened), and
+    what its main screen draws (ADR 0053)."""
     return ReportDocument(
         user_id=user_id,
         league_id=league_id,
@@ -160,6 +163,7 @@ def daily_report(
         generated_at=generated_at,
         cards=tuple(cards),
         engine_only=True,
+        screen=screen,
     )
 
 

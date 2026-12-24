@@ -34,6 +34,7 @@ from alembic.runtime.migration import MigrationContext
 from sqlalchemy import (
     JSON,
     Boolean,
+    Column,
     Connection,
     Date,
     DateTime,
@@ -107,6 +108,10 @@ BACKED_UP: frozenset[str] = frozenset(
 # table, so both are left out for it: an older backup still verifies and restores.
 ADDED_AT: dict[str, str] = {"brain_attempts": "0010"}
 
+# The same for a column a later migration added to a backed-up table that already existed. (An
+# older one, `reports.notified_at`, came before the first backup.)
+COLUMNS_ADDED_AT: dict[tuple[str, str], str] = {("reports", "screen"): "0011"}
+
 # Every other table, and how it comes back (all of it from the raw store, by `fh ingest`, or the
 # next weekly run). A table that is neither here nor above fails the classification test.
 REBUILDABLE: dict[str, str] = {
@@ -136,6 +141,15 @@ def backed_up_tables(revision: str | None = None) -> list[Table]:
     point at them."""
     names = backed_up_at(revision)
     return [t for t in Base.metadata.sorted_tables if t.name in names]
+
+
+def backed_up_columns(table: Table, revision: str | None = None) -> list[Column[Any]]:
+    """The columns of a backed-up table that a database at `revision` has."""
+    return [
+        c for c in table.columns
+        if revision is None
+        or int(COLUMNS_ADDED_AT.get((table.name, c.name), "0")) <= int(revision)
+    ]  # fmt: skip
 
 
 # --------------------------------------------------------------------------- column codecs
@@ -173,8 +187,8 @@ def codec_for(table: str, column: Any) -> _Codec:
     raise BackupError(f"{table}.{column.name}: no codec for {type(kind).__name__}")
 
 
-def _codecs(table: Table) -> dict[str, _Codec]:
-    return {c.name: codec_for(table.name, c) for c in table.columns}
+def _codecs(table: Table, revision: str | None = None) -> dict[str, _Codec]:
+    return {c.name: codec_for(table.name, c) for c in backed_up_columns(table, revision)}
 
 
 def _line(table_codecs: dict[str, _Codec], row: Any) -> bytes:
@@ -285,12 +299,13 @@ class _Dump:
     content_sha256: str
 
 
-def _dump_table(connection: Connection, table: Table) -> _Dump:
-    codecs = _codecs(table)
+def _dump_table(connection: Connection, table: Table, revision: str) -> _Dump:
+    codecs = _codecs(table, revision)
     digest = hashlib.sha256()
     buffer = io.BytesIO()
     rows = 0
-    result = connection.execute(select(table).order_by(*table.primary_key.columns))
+    columns = backed_up_columns(table, revision)
+    result = connection.execute(select(*columns).order_by(*table.primary_key.columns))
     with gzip.GzipFile(fileobj=buffer, mode="wb", mtime=0) as packed:
         for row in result.mappings():
             line = _line(codecs, row)
@@ -318,7 +333,9 @@ def create_backup(
             revision = _revision(connection)
             if revision is None:
                 raise BackupError("the database has no migration revision: nothing to back up")
-            dumps = [_dump_table(connection, table) for table in backed_up_tables(revision)]
+            dumps = [
+                _dump_table(connection, table, revision) for table in backed_up_tables(revision)
+            ]
     entries = []
     for dump in dumps:
         name = f"{prefix}/{dump.table}.jsonl.gz"
@@ -472,12 +489,12 @@ def restore_backup(
             )
         tables = backed_up_tables(manifest.revision)
         for table in tables:
-            if connection.execute(select(table).limit(1)).first() is not None:
+            if connection.execute(select(*table.primary_key.columns).limit(1)).first() is not None:
                 raise BackupError(
                     f"{table.name} already has rows: a restore needs an empty database"
                 )
         for table in tables:
-            codecs = _codecs(table)
+            codecs = _codecs(table, manifest.revision)
             batch: list[dict[str, Any]] = []
             for line in files[table.name].splitlines():
                 batch.append(_record(codecs, line))
@@ -505,7 +522,7 @@ def compare_with_manifest(connection: Connection, manifest: BackupManifest) -> l
         if entry is None:
             problems.append(f"{table.name}: not in the manifest")
             continue
-        dump = _dump_table(connection, table)
+        dump = _dump_table(connection, table, manifest.revision)
         if dump.rows != entry.rows:
             problems.append(f"{table.name}: {dump.rows} rows, the backup has {entry.rows}")
         elif dump.content_sha256 != entry.content_sha256:

@@ -156,6 +156,100 @@ export interface components {
          * @enum {string}
          */
         CardKind: "move" | "lock_or_pass" | "signal" | "recap" | "league_moves" | "news" | "matchup" | "self_review" | "report_card" | "opponent_locks" | "head_to_head";
+        /** CategoryBar */
+        CategoryBar: {
+            /** Higher Is Better */
+            higher_is_better: boolean;
+            /** Lean */
+            lean: number;
+            /** Mine */
+            mine: number;
+            /** Name */
+            name: string;
+            /** Ratio */
+            ratio: boolean;
+            standing: components["schemas"]["Standing"];
+            /** Theirs */
+            theirs: number;
+        };
+        /** CategoryBoard */
+        CategoryBoard: {
+            /** Bars */
+            bars: components["schemas"]["CategoryBar"][];
+            /** Final */
+            final: boolean;
+            /** Opponent */
+            opponent: string;
+            /**
+             * Through
+             * Format: date
+             */
+            through: string;
+            /** Week */
+            week: number;
+        };
+        /**
+         * DayGames
+         * @description One day still to play. `mine` and `theirs` are the games that fit a starting slot, and the
+         *     bench numbers the games left over once the slots are full. A lock-in league has no such limit:
+         *     its numbers are the games of starters who haven't locked, and nothing is left over.
+         */
+        DayGames: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Mine */
+            mine: number;
+            /**
+             * My Bench
+             * @default 0
+             */
+            my_bench: number;
+            /** Their Bench */
+            their_bench?: number | null;
+            /** Theirs */
+            theirs?: number | null;
+        };
+        /**
+         * DayStatus
+         * @enum {string}
+         */
+        DayStatus: "starts" | "bench" | "out" | "no_projection";
+        /**
+         * FactAdds
+         * @description The league's add limit for this matchup week, and how much of it is left.
+         */
+        FactAdds: {
+            /** Allowed */
+            allowed: number;
+            /** Left */
+            left: number;
+        };
+        /** FactMatchup */
+        FactMatchup: {
+            /** My Banked */
+            my_banked?: number | null;
+            /** My Points */
+            my_points: number;
+            /** My Sd */
+            my_sd: number;
+            /** Opponent */
+            opponent: string;
+            /** Their Banked */
+            their_banked?: number | null;
+            /** Their Points */
+            their_points: number;
+            /** Their Sd */
+            their_sd: number;
+            /** Their Starters */
+            their_starters?: number | null;
+            /** Their Untold */
+            their_untold?: number | null;
+            /** Win Probability */
+            win_probability?: number | null;
+        };
         /**
          * GameDay
          * @description The NBA schedule for one date, the same for every league: how many games, and when the
@@ -171,6 +265,20 @@ export interface components {
             first_tip_utc?: string | null;
             /** Games */
             games: number;
+        };
+        /** GamesLeft */
+        GamesLeft: {
+            /**
+             * Days
+             * @default []
+             */
+            days: components["schemas"]["DayGames"][];
+            /** Mine */
+            mine: number;
+            /** Slots */
+            slots: number;
+            /** Theirs */
+            theirs?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -188,6 +296,62 @@ export interface components {
             version: string;
         };
         JsonValue: unknown;
+        /** LastNight */
+        LastNight: {
+            /**
+             * Better
+             * @default []
+             */
+            better: components["schemas"]["PlayerNight"][];
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Games */
+            games: number;
+            /**
+             * Lineups Known
+             * @default false
+             */
+            lineups_known: boolean;
+            /**
+             * Mine
+             * @default []
+             */
+            mine: components["schemas"]["PlayerNight"][];
+            /** My Points */
+            my_points?: number | null;
+            /** Opponent */
+            opponent?: string | null;
+            /**
+             * Pickups
+             * @default []
+             */
+            pickups: components["schemas"]["PlayerNight"][];
+            /**
+             * Sat Out
+             * @default []
+             */
+            sat_out: components["schemas"]["PlayerNight"][];
+            /** Their Points */
+            their_points?: number | null;
+            /**
+             * Theirs
+             * @default []
+             */
+            theirs: components["schemas"]["PlayerNight"][];
+            /**
+             * Top
+             * @default []
+             */
+            top: components["schemas"]["PlayerNight"][];
+            /**
+             * Worse
+             * @default []
+             */
+            worse: components["schemas"]["PlayerNight"][];
+        };
         /**
          * LeagueFormat
          * @description How grades are sliced (spec: registry `league, platform, format`).
@@ -206,6 +370,109 @@ export interface components {
             name: string;
             /** Platform */
             platform: string;
+        };
+        /**
+         * LeagueScreen
+         * @description Everything one league's screen shows. A part that couldn't be built, or that the league's
+         *     format doesn't have, is None or empty, and the app leaves it out.
+         */
+        LeagueScreen: {
+            adds?: components["schemas"]["FactAdds"] | null;
+            categories?: components["schemas"]["CategoryBoard"] | null;
+            games_left?: components["schemas"]["GamesLeft"] | null;
+            locks?: components["schemas"]["LockBoard"] | null;
+            matchup?: components["schemas"]["FactMatchup"] | null;
+            mode: components["schemas"]["ScreenMode"];
+            /**
+             * Moves
+             * @default []
+             */
+            moves: components["schemas"]["ScreenMove"][];
+            night?: components["schemas"]["LastNight"] | null;
+            /** Odds Call Id */
+            odds_call_id?: string | null;
+            /** Opponent */
+            opponent?: string | null;
+            /** Recap */
+            recap?: string | null;
+            /**
+             * Roster
+             * @default []
+             */
+            roster: components["schemas"]["RosterPlayer"][];
+            /** Summary */
+            summary?: string | null;
+            totals?: components["schemas"]["RunningTotals"] | null;
+            /**
+             * Warnings
+             * @default []
+             */
+            warnings: string[];
+            /** Week */
+            week: number;
+            /**
+             * Week End
+             * Format: date
+             */
+            week_end: string;
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+        };
+        /**
+         * LockAdvice
+         * @description The lock-or-pass call, as logged.
+         */
+        LockAdvice: {
+            /** Ahead */
+            ahead: number;
+            /** Claude */
+            claude?: string | null;
+            /**
+             * Decide By
+             * Format: date-time
+             */
+            decide_by: string;
+            /** Lock */
+            lock: boolean;
+            /** Near Tie */
+            near_tie: boolean;
+            /**
+             * Recommendation Id
+             * Format: uuid
+             */
+            recommendation_id: string;
+            /** Score */
+            score: number;
+            /** Waiting */
+            waiting: number;
+        };
+        /** LockBoard */
+        LockBoard: {
+            /** Mine */
+            mine: components["schemas"]["LockStarter"][];
+            /**
+             * Theirs
+             * @default []
+             */
+            theirs: components["schemas"]["LockStarter"][];
+        };
+        /** LockGame */
+        LockGame: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Game Id
+             * Format: uuid
+             */
+            game_id: string;
+            /** Points */
+            points: number;
         };
         /**
          * LockIn
@@ -252,6 +519,37 @@ export interface components {
             player_id: string;
         };
         /**
+         * LockStarter
+         * @description One starter's week. Each game comes with its points, so the score changes the moment a
+         *     lock is tapped, before the next morning's run has seen it.
+         */
+        LockStarter: {
+            advice?: components["schemas"]["LockAdvice"] | null;
+            /**
+             * Days Left
+             * @default []
+             */
+            days_left: string[];
+            /**
+             * Games
+             * @default []
+             */
+            games: components["schemas"]["LockGame"][];
+            /** Lockable Game Id */
+            lockable_game_id?: string | null;
+            /** Locked Game Id */
+            locked_game_id?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Slot */
+            slot: string;
+        };
+        /**
          * LocksOut
          * @description The user's recent locks, so a card can show that it was answered.
          */
@@ -259,6 +557,12 @@ export interface components {
             /** Locks */
             locks: components["schemas"]["LockOut"][];
         };
+        /**
+         * Mark
+         * @description Where a night fell against the player's usual range.
+         * @enum {string}
+         */
+        Mark: "above" | "normal" | "below";
         /** Me */
         Me: {
             /** Leagues */
@@ -267,6 +571,49 @@ export interface components {
             name: string;
             /** Timezone */
             timezone: string;
+        };
+        /**
+         * MoveSource
+         * @enum {string}
+         */
+        MoveSource: "claude" | "engine";
+        /**
+         * PlayerNight
+         * @description What one player did last night, in the league's own value, against what was expected.
+         */
+        PlayerNight: {
+            /** Added By */
+            added_by?: string | null;
+            /** Added On */
+            added_on?: string | null;
+            /** Expected */
+            expected?: number | null;
+            /** High */
+            high?: number | null;
+            /** Line */
+            line?: {
+                [key: string]: number;
+            };
+            /** Low */
+            low?: number | null;
+            mark?: components["schemas"]["Mark"] | null;
+            /** Name */
+            name: string;
+            /** Nba Team */
+            nba_team?: string | null;
+            /** Owner */
+            owner?: string | null;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Slot */
+            slot?: string | null;
+            /** Started */
+            started?: boolean | null;
+            /** Value */
+            value?: number | null;
         };
         /** PushKey */
         PushKey: {
@@ -310,6 +657,7 @@ export interface components {
              * Format: uuid
              */
             league_id: string;
+            screen?: components["schemas"]["LeagueScreen"] | null;
             /**
              * User Id
              * Format: uuid
@@ -333,6 +681,39 @@ export interface components {
             /** Reports */
             reports: components["schemas"]["ReportDocument"][];
         };
+        /** RosterDay */
+        RosterDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            status: components["schemas"]["DayStatus"];
+        };
+        /**
+         * RosterPlayer
+         * @description One of my players this week. His last night, if he had a game, is in `LastNight.mine`.
+         */
+        RosterPlayer: {
+            /**
+             * Days
+             * @default []
+             */
+            days: components["schemas"]["RosterDay"][];
+            /** Name */
+            name: string;
+            /** Nba Team */
+            nba_team?: string | null;
+            /** Over Replacement */
+            over_replacement?: number | null;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Slot */
+            slot: string;
+        };
         /** RunningTotals */
         RunningTotals: {
             /**
@@ -344,6 +725,58 @@ export interface components {
             /** Teams */
             teams: components["schemas"]["TeamTotals"][];
         };
+        /**
+         * ScreenMode
+         * @description Which of the three layouts the league gets.
+         * @enum {string}
+         */
+        ScreenMode: "points" | "categories" | "lock_in";
+        /**
+         * ScreenMove
+         * @description One add and drop, with the numbers logged in the registry.
+         */
+        ScreenMove: {
+            add: components["schemas"]["ScreenPlayer"];
+            /**
+             * Add Days
+             * @default []
+             */
+            add_days: string[];
+            /** Against */
+            against?: string | null;
+            /** Ahead */
+            ahead?: number | null;
+            /** Confidence */
+            confidence?: string | null;
+            drop: components["schemas"]["ScreenPlayer"];
+            /** Gain */
+            gain: number;
+            /** Games Added */
+            games_added: number;
+            /**
+             * Recommendation Id
+             * Format: uuid
+             */
+            recommendation_id: string;
+            source: components["schemas"]["MoveSource"];
+            /** Why */
+            why?: string | null;
+        };
+        /** ScreenPlayer */
+        ScreenPlayer: {
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+        };
+        /**
+         * Standing
+         * @enum {string}
+         */
+        Standing: "winning" | "losing" | "tied";
         /**
          * SubscriptionIn
          * @description The shape a browser's `PushSubscription.toJSON()` gives.

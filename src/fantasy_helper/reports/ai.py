@@ -5,6 +5,9 @@ It takes only checked words, already filled by code, and the calls as the regist
 every number on a pick is the logged one. Lock-or-pass cards and the recap stay exactly as the
 engine made them, with at most a sentence added. When the AI leaves out moves of the engine's plan,
 one "Engine plan" card lists them, so a disagreement is never hidden.
+
+The main screen (ADR 0053) gets the same words, each on its own: why, the case against and the
+confidence of every pick, a sentence per lock call, the summary and the recap.
 """
 
 from collections.abc import Mapping, Sequence
@@ -17,7 +20,14 @@ from fantasy_helper.domain.drafts import Confidence
 from fantasy_helper.domain.facts import FactAdds
 from fantasy_helper.domain.recommendations import Recommendation
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, bullets
-from fantasy_helper.reports.moves import ENGINE_PLAN, adds_left
+from fantasy_helper.domain.screens import (
+    LeagueScreen,
+    LockBoard,
+    MoveSource,
+    ScreenMove,
+    ScreenPlayer,
+)
+from fantasy_helper.reports.moves import ENGINE_PLAN, add_days, adds_left
 
 AI_PICK = "AI pick"
 MAX_BODY = 1000
@@ -71,7 +81,60 @@ def ai_report(engine: ReportDocument, words: AiWords, adds: FactAdds | None) -> 
                  body=_clip(words.recap)),
         )  # fmt: skip
     return ReportDocument.model_validate(
-        engine.model_dump() | {"cards": (*cards, *rest), "engine_only": False}
+        engine.model_dump()
+        | {
+            "cards": (*cards, *rest),
+            "engine_only": False,
+            "screen": None if engine.screen is None else _screen(engine.screen, words),
+        }
+    )
+
+
+def _screen(screen: LeagueScreen, words: AiWords) -> LeagueScreen:
+    kept = {(p.call.claim.moves[0].player_id, p.call.claim.moves[1].player_id)
+            for p in words.picks}  # fmt: skip
+    left_out = [m for m in screen.moves if (m.add.player_id, m.drop.player_id) not in kept]
+    return screen.model_copy(
+        update={
+            "moves": (*(_screen_move(p) for p in words.picks), *left_out),
+            "locks": None if screen.locks is None else _locks(screen.locks, words),
+            "summary": words.summary,
+            "recap": words.recap,
+        }
+    )
+
+
+def _screen_move(pick: AiPick) -> ScreenMove:
+    call = pick.call
+    games, gain, confidence = _logged(pick)
+    return ScreenMove(
+        source=MoveSource.CLAUDE,
+        recommendation_id=call.id,
+        add=ScreenPlayer(player_id=call.claim.moves[0].player_id, name=pick.add_name),
+        drop=ScreenPlayer(player_id=call.claim.moves[1].player_id, name=pick.drop_name),
+        gain=round(gain, 1),
+        games_added=games,
+        add_days=add_days(call),
+        why=pick.text,
+        against=pick.challenge,
+        confidence=confidence,
+    )
+
+
+def _locks(board: LockBoard, words: AiWords) -> LockBoard:
+    return board.model_copy(
+        update={
+            "mine": tuple(
+                s
+                if s.advice is None or s.player_id not in words.locks
+                else s.model_copy(
+                    update={
+                        "advice": s.advice.model_copy(update={"claude": words.locks[s.player_id]})
+                    }
+                )
+                for s in board.mine
+            )
+        }
     )
 
 

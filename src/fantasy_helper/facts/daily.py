@@ -54,6 +54,7 @@ from fantasy_helper.engine.recap import (
     GameValue,
     Performance,
     Pickup,
+    category_lean,
     category_totals,
     compare_totals,
     differing,
@@ -123,6 +124,9 @@ class MatchupDay:
     them: Side
     checked: Agreement  # our totals against the platform's, both teams: matched out of compared
     differences: tuple[TotalsDifference, ...] = ()  # each total that disagreed, both numbers
+    # Categories leagues: how clear each category's lead is so far (`engine.recap.category_lean`).
+    # Empty when a day's lineup is missing, as the week's category totals are then None.
+    leans: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -582,4 +586,8 @@ def _lineup_matchup(
         )
         for key in differing(ours, reported, tolerance=tolerance)
     )  # fmt: skip
-    return MatchupDay(mode, week, final, me, them, checked, differences)
+    leans: dict[str, float] = {}
+    if me.week_categories is not None and them.week_categories is not None:
+        mine, theirs = ([ln for d in days for ln in day_lines[t, d] or []] for t in teams)
+        leans = {b.category.name: category_lean(b, mine, theirs) for b in value.baselines}
+    return MatchupDay(mode, week, final, me, them, checked, differences, leans)
