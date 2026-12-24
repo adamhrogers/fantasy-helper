@@ -39,7 +39,7 @@ The app needs somewhere to read reports and save a push subscription, and friend
 
 `GET /v1/reports/daily` now answers with `games`: the NBA schedule for the reports' date (`day`, how many `games`, and `first_tip_utc`, null exactly when there are none). The app shows the first game's time once at the top of the Today tab, in the user's zone, or says there are no games. Weekly answers, and dates with no reports, carry `games: null`.
 
-- **Read in the same query, not saved with each report.** `storage/repositories/reports.with_game_day` selects the report rows with two correlated subqueries on `nba_games`' indexed `tip_utc` (the Eastern day's bounds are computed in SQL, so daylight time is right). The route is still one statement (ADR 0020, and the test that counts its SELECTs). The schedule is the same for every league, so copying it into each league's row would repeat it; reading it at request time also stays right when a tip time moves.
+- **Read in the same query, not saved with each report.** `storage/repositories/reports.for_phone` (named `with_game_day` until 2026-12-24) selects the report rows with two correlated subqueries on `nba_games`' indexed `tip_utc` (the Eastern day's bounds are computed in SQL, so daylight time is right). The route is still one statement (ADR 0020, and the test that counts its SELECTs). The schedule is the same for every league, so copying it into each league's row would repeat it; reading it at request time also stays right when a tip time moves.
 - **Rejected:** a column on `reports` (a migration, and a copy per league of a fact the schedule already holds); a second query in the route (two round trips on the hot path); a card in each league's report (it would show once per league, and the app would have to fish it out).
 - **The app stays honest when it's missing.** It shows the line only when `games.day` is today in the user's zone (an older report's games are over, and the freshness banner already says today's report isn't built). An older API that sends no `games` shows nothing, never a guess.
 
@@ -50,3 +50,15 @@ The app needs somewhere to read reports and save a push subscription, and friend
 ## Update, 2026-11-23: a card can carry a chart
 
 `Card` (inside the reports `GET /v1/reports/{daily,weekly}` send) gains `chart`, a typed `RunningTotals | None` (`TeamTotals`, `TotalsPoint`; ADR 0033's 2026-11-23 Update): both teams' running points over the matchup week, banked then projected. It is an optional field on a schema the API already sends, so there is no new route and no migration, and a report saved before it existed reads back with `chart: null`. `web/openapi.json` and the app's generated types change with it; the app reads the field defensively and shows a card's text alone when the chart is missing or isn't one it can draw.
+
+## Update, 2026-12-24: a league's type, and the numbers behind player photos
+
+The first step of the app's redesign. Two optional fields on answers the API already sends, so there is no new route and no migration.
+
+- **`LeagueOut.format`** (`points`, `categories`, `lock_in`, or null before the first ingest) comes from the league's current rules, never from its platform (ADR 0022). One extra query for all the leagues together. The app writes it under the league's name: "Sleeper Lock-In".
+- **`ReportsOut.espn_ids`** maps each player the cards name to ESPN's number for them. The app makes the photo's address from it. It is read in the reports' own query, still one statement, by a subquery that picks every UUID out of the saved cards and looks it up in the crosswalk: old reports get photos too, and a new kind of card needs no change here.
+- **Photos load straight from ESPN's picture address** (`https://a.espncdn.com`), the only outside address in the app's content-security policy, for pictures only. ESPN sees a request for a picture, with no referrer. A player with no number, or a photo that fails, shows initials.
+- **League names are refreshed by every ingest.** They were saved only by `fh league add`, so a rename on ESPN or Sleeper never arrived.
+- **Not proven when written:** that ESPN serves these pictures to the app on a phone. The build machine can't reach that address, so nothing was recorded from it, and nothing depends on it but the pictures.
+- **Before anyone else pays for this:** check the right to show player photos. Private use by one person doesn't settle it.
+- **Rejected:** saving the number or address on each card (old reports would have none, and every card builder would have to add it); a second request for photos (a round trip on every open); copying the pictures to our own storage (more to run, and a clearer rights problem).

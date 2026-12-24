@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import headers from '../headers.template?raw';
 import config from '../vite.config.ts?raw';
+import { PHOTO_ORIGIN } from './lib/players';
 import worker from './sw.ts?raw';
 
 describe('the service worker', () => {
@@ -52,8 +53,8 @@ describe('the headers Cloudflare sends', () => {
     expect(csp).toContain("object-src 'none'");
   });
 
-  it('names no project, address or wildcard host: the build fills the two addresses in', () => {
-    expect(headers.match(/https?:\/\/\S+/g) ?? []).toEqual([]);
+  it('names no project or wildcard host, and no address but ESPN’s photos: the build fills the two in', () => {
+    expect(headers.match(/https?:\/\/[^\s;]+/g)).toEqual([PHOTO_ORIGIN]);
     expect(headers).not.toContain('*.run.app');
     expect(headers).not.toContain('*.supabase.co');
   });

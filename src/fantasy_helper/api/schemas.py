@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fantasy_helper.domain._base import UtcDatetime
+from fantasy_helper.domain.league import LeagueFormat
 from fantasy_helper.domain.push import is_push_service
 from fantasy_helper.domain.reports import GameDay, ReportDocument
 
@@ -25,6 +26,7 @@ class LeagueOut(Strict):
     id: UUID
     name: str
     platform: str
+    format: LeagueFormat | None = None  # None until the first ingest has read its rules
 
 
 class Me(Strict):
@@ -39,6 +41,9 @@ class ReportsOut(Strict):
     # Daily reports only: the NBA games on `for_date` (the same for every league, so the app
     # shows it once). None for weekly reports and when nothing is saved.
     games: GameDay | None = None
+    # The players these reports' cards name -> ESPN's number for each, which is what a photo's
+    # address is made from. A player ESPN doesn't know is left out (the app shows initials).
+    espn_ids: dict[UUID, str] = Field(default_factory=dict)
 
 
 class PushKey(Strict):

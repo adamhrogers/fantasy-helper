@@ -7,13 +7,14 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import DateTime, Select, and_, cast, func, select, update
+from sqlalchemy import DateTime, ScalarSelect, Select, Uuid, and_, cast, func, select, text, update
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.reports import GameDay, ReportDocument, ReportKind
-from fantasy_helper.storage.tables import LeagueRow, NbaGameRow, ReportRow
+from fantasy_helper.storage.tables import LeagueRow, NbaGameRow, PlayerExternalIdRow, ReportRow
 
 
 def save(session: Session, report: ReportDocument) -> UUID:
@@ -64,24 +65,59 @@ def for_user(
     return [to_domain(row) for row in rows]
 
 
-def with_game_day(
+@dataclass(frozen=True)
+class PhoneReports:
+    """What the phone app shows for one kind and date."""
+
+    reports: list[ReportDocument]
+    games: GameDay | None  # daily reports only; None when there are none
+    espn_ids: dict[UUID, str]  # the players in the cards -> ESPN's number for them (photos)
+
+
+def for_phone(
     session: Session, user_id: UUID, kind: ReportKind, for_date: date | None = None
-) -> tuple[list[ReportDocument], GameDay | None]:
-    """`for_user`'s reports, plus that date's NBA schedule: how many games, and when the first
-    tips. Still one query: the schedule comes from two small subqueries on `nba_games`' indexed
-    tip-off time. None when there are no reports."""
-    day = ReportRow.for_date
-    start = func.timezone(NBA_TIMEZONE.key, cast(day, DateTime))  # midnight Eastern, as UTC
-    end = func.timezone(NBA_TIMEZONE.key, cast(day, DateTime) + timedelta(days=1))
-    on_day = and_(NbaGameRow.tip_utc >= start, NbaGameRow.tip_utc < end)
-    first_tip = select(func.min(NbaGameRow.tip_utc)).where(on_day).scalar_subquery()
-    games = select(func.count()).select_from(NbaGameRow).where(on_day).scalar_subquery()
-    rows = session.execute(_reports(user_id, kind, for_date, first_tip, games)).all()
-    if not rows:
-        return [], None
-    row, tip, count = rows[0]
-    return [to_domain(r[0]) for r in rows], GameDay(
-        day=row.for_date, games=count, first_tip_utc=tip
+) -> PhoneReports:
+    """`for_user`'s reports with what the app draws around them. Still one query (the hot read
+    path): the date's NBA schedule comes from two small subqueries on `nba_games`' indexed
+    tip-off time, and the players' ESPN numbers from one on the crosswalk's indexed player."""
+    columns: list[Any] = [_espn_ids().label("espn_ids")]
+    if kind is ReportKind.DAILY:
+        day = ReportRow.for_date
+        start = func.timezone(NBA_TIMEZONE.key, cast(day, DateTime))  # midnight Eastern, as UTC
+        end = func.timezone(NBA_TIMEZONE.key, cast(day, DateTime) + timedelta(days=1))
+        on_day = and_(NbaGameRow.tip_utc >= start, NbaGameRow.tip_utc < end)
+        columns += [
+            select(func.min(NbaGameRow.tip_utc)).where(on_day).scalar_subquery().label("tip"),
+            select(func.count()).select_from(NbaGameRow).where(on_day).scalar_subquery()
+            .label("games"),
+        ]  # fmt: skip
+    rows = session.execute(_reports(user_id, kind, for_date, *columns)).all()
+    games = None
+    if rows and kind is ReportKind.DAILY:
+        games = GameDay(day=rows[0][0].for_date, games=rows[0].games, first_tip_utc=rows[0].tip)
+    return PhoneReports(
+        reports=[to_domain(row[0]) for row in rows],
+        games=games,
+        espn_ids={UUID(pid): ext for row in rows for pid, ext in (row.espn_ids or {}).items()},
+    )
+
+
+# Every UUID anywhere in a report's cards. The cards name players under several keys (`player_id`,
+# `add`, `drop`), so this looks at the values; the ones that aren't players match nobody.
+_UUIDS = 'strict $.** ? (@.type() == "string" && @ like_regex "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")'  # noqa: E501
+
+
+def _espn_ids() -> ScalarSelect[Any]:
+    """{player: ESPN id} for the players in one report's cards, or null when it has none."""
+    found = func.jsonb_path_query(ReportRow.cards, cast(_UUIDS, JSONPATH)).column_valued("found")
+    mentioned = select(cast(found.op("#>>")(text("'{}'")), Uuid)).correlate(ReportRow)
+    return (
+        select(
+            func.jsonb_object_agg(PlayerExternalIdRow.player_id, PlayerExternalIdRow.external_id)
+        )
+        .where(PlayerExternalIdRow.source == "espn", PlayerExternalIdRow.player_id.in_(mentioned))
+        .correlate(ReportRow)
+        .scalar_subquery()
     )
 
 

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.league import League, Platform
@@ -46,6 +46,13 @@ def upsert(session: Session, league: League) -> tuple[League, bool]:
     row.my_team_external_id = league.my_team_external_id
     session.flush()
     return _to_domain(row), False
+
+
+def rename(session: Session, league_id: UUID, name: str) -> None:
+    """Take the name the platform shows now (its commissioner can change it any time)."""
+    session.execute(
+        update(LeagueRow).where(LeagueRow.id == league_id, LeagueRow.name != name).values(name=name)
+    )
 
 
 def list_for_user(session: Session, user_id: UUID) -> list[League]:

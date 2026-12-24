@@ -16,7 +16,14 @@ from fantasy_helper.domain.records import ScheduledGameRecord
 from fantasy_helper.domain.reports import Card, CardKind, GameDay, ReportDocument, ReportKind
 from fantasy_helper.storage.repositories import database, leagues, nba, users
 from fantasy_helper.storage.repositories import reports as saved_reports
-from fantasy_helper.storage.tables import LeagueRow, ReportRow, UserRow
+from fantasy_helper.storage.repositories.reports import PhoneReports
+from fantasy_helper.storage.tables import (
+    LeagueRow,
+    PlayerExternalIdRow,
+    PlayerRow,
+    ReportRow,
+    UserRow,
+)
 from tests.integration.test_ingest import count, setup_owner
 
 pytestmark = pytest.mark.db
@@ -132,32 +139,55 @@ def test_daily_reports_come_with_that_days_games_in_the_same_query(
 
     event.listen(engine, "before_cursor_execute", record)
     try:
-        found, games = saved_reports.with_game_day(
-            session, owner.id, ReportKind.DAILY, date(2026, 11, 15)
-        )
+        saved = saved_reports.for_phone(session, owner.id, ReportKind.DAILY, date(2026, 11, 15))
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert len([s for s in statements if s.lstrip().upper().startswith("SELECT")]) == 1
-    assert len(found) == len(mine)
-    assert found == saved_reports.for_user(session, owner.id, ReportKind.DAILY, date(2026, 11, 15))
-    assert games == GameDay(
+    assert len(saved.reports) == len(mine)
+    assert saved.reports == saved_reports.for_user(
+        session, owner.id, ReportKind.DAILY, date(2026, 11, 15)
+    )
+    assert saved.games == GameDay(
         day=date(2026, 11, 15), games=2, first_tip_utc=datetime(2026, 11, 15, 20, 0, tzinfo=UTC)
     )
     # The latest date by default: Monday, whose only game tips at midnight.
-    _, monday = saved_reports.with_game_day(session, owner.id, ReportKind.DAILY)
-    assert monday == GameDay(
+    monday = saved_reports.for_phone(session, owner.id, ReportKind.DAILY)
+    assert monday.games == GameDay(
         day=date(2026, 11, 16), games=1, first_tip_utc=datetime(2026, 11, 16, 5, 0, tzinfo=UTC)
     )
     # A day with no games says so; a date with no reports has nothing to say.
     saved_reports.save(session, report(owner.id, mine[0].id, day=date(2026, 11, 26)))
-    _, off_day = saved_reports.with_game_day(
-        session, owner.id, ReportKind.DAILY, date(2026, 11, 26)
-    )
-    assert off_day == GameDay(day=date(2026, 11, 26), games=0)
-    assert saved_reports.with_game_day(session, owner.id, ReportKind.DAILY, date(2026, 1, 1)) == (
-        [],
-        None,
-    )
+    off_day = saved_reports.for_phone(session, owner.id, ReportKind.DAILY, date(2026, 11, 26))
+    assert off_day.games == GameDay(day=date(2026, 11, 26), games=0)
+    nothing = saved_reports.for_phone(session, owner.id, ReportKind.DAILY, date(2026, 1, 1))
+    assert nothing == PhoneReports(reports=[], games=None, espn_ids={})
+
+
+def test_reports_come_with_espns_number_for_each_player_their_cards_name(
+    session: Session,
+) -> None:
+    """Wherever a card keeps the player, and only for players: a game's id matches nobody."""
+    owner = setup_owner(session)
+    one, two = leagues.list_for_user(session, owner.id)[:2]
+    ids = {name: uuid4() for name in ("add", "drop", "nested", "sleeper_only", "unnamed")}
+    for name, pid in ids.items():
+        session.add(PlayerRow(id=pid, full_name=name, positions=["PG"]))
+    session.flush()
+    for name, pid in ids.items():
+        source = "sleeper" if name == "sleeper_only" else "espn"
+        session.add(PlayerExternalIdRow(source=source, external_id=f"n-{name}", player_id=pid,
+                                        match_method="primary"))  # fmt: skip
+    move = {"add": str(ids["add"]), "drop": str(ids["drop"]), "add_name": "Not an id", "gain": 4.5}
+    locks = {"players": [{"player_id": str(ids["nested"]), "games": [{"game_id": str(uuid4())}]},
+                         {"player_id": str(ids["sleeper_only"])}, None]}  # fmt: skip
+    for kind in (ReportKind.DAILY, ReportKind.WEEKLY):
+        for league, data in ((one, move), (two, locks)):
+            built = report(owner.id, league.id, kind=kind)
+            card = built.cards[0].model_copy(update={"data": data})
+            saved_reports.save(session, built.model_copy(update={"cards": (card,)}))
+        assert saved_reports.for_phone(session, owner.id, kind).espn_ids == {
+            ids["add"]: "n-add", ids["drop"]: "n-drop", ids["nested"]: "n-nested",
+        }  # fmt: skip
 
 
 def game(external_id: str, tip: datetime) -> ScheduledGameRecord:

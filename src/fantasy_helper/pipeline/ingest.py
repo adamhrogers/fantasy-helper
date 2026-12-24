@@ -197,6 +197,7 @@ def run_ingest(
     for f in fetched:
         try:
             with session.begin_nested():  # a league that can't be stored leaves no partial rows
+                _refresh_name(session, f)
                 result = (
                     _store_espn(session, f, resolver, now, today)
                     if f.league.platform is Platform.ESPN
@@ -493,6 +494,18 @@ def _store_roster(
         else:
             resolved.append((entry, player_id))
     result.roster_entries = store_league.replace_roster(session, result.league.id, today, resolved)
+
+
+def _refresh_name(session: Session, f: _Fetched) -> None:
+    """Keep the league's name what the platform calls it today: it is saved when the league is
+    added, and can be changed there later. An answer without a name changes nothing."""
+    name = (
+        (f.data["settings"].get("settings") or {}).get("name")
+        if f.league.platform is Platform.ESPN
+        else f.data["league"].get("name")
+    )
+    if isinstance(name, str) and name.strip():
+        leagues.rename(session, f.league.id, name.strip())
 
 
 def _store_espn(

@@ -15,7 +15,7 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters import _http
-from fantasy_helper.domain.league import League, Platform
+from fantasy_helper.domain.league import League, LeagueFormat, Platform
 from fantasy_helper.domain.ports import Alert, AlertPriority
 from fantasy_helper.domain.runs import FailureKind, RunKind
 from fantasy_helper.domain.users import EspnCredentials, Role, User
@@ -23,7 +23,7 @@ from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.pipeline.ingest import phone_summary, run_ingest
 from fantasy_helper.storage import crypto
 from fantasy_helper.storage.raw_store import LocalRawStore
-from fantasy_helper.storage.repositories import credentials, leagues, nba, users
+from fantasy_helper.storage.repositories import credentials, league_data, leagues, nba, users
 from fantasy_helper.storage.tables import (
     InjuryObservationRow,
     LeagueSettingsVersionRow,
@@ -101,6 +101,17 @@ def seed_snapshots(root: Path) -> LocalRawStore:
     return store
 
 
+ESPN_NAMES = {"111": "Points", "222": "Categories"}  # what each platform calls the league
+SLEEPER_NAME = "Sleeper"
+
+
+def _named(path: Path, name: str) -> httpx.Response:
+    """A recorded league answer with this name in place of the redacted one."""
+    data = json.loads(path.read_text())
+    (data["settings"] if path.stem == "settings" else data)["name"] = name
+    return httpx.Response(200, json=data)
+
+
 def serve_fixtures(request: httpx.Request) -> httpx.Response:
     url, params = str(request.url), request.url.params
     if "lm-api-reads.fantasy.espn.com" in url:
@@ -120,6 +131,8 @@ def serve_fixtures(request: httpx.Request) -> httpx.Response:
             return httpx.Response(200, content=(RECORDED / folder / f"{name}.json").read_bytes())
         datasets = {"mSettings": "settings", "mTeam": "teams_rosters", "mMatchupScore": "matchups"}
         dataset = next(datasets[v] for v in views if v in datasets)
+        if dataset == "settings":
+            return _named(RECORDED / folder / "settings.json", ESPN_NAMES[league.group(1)])
         return httpx.Response(200, content=(RECORDED / folder / f"{dataset}.json").read_bytes())
     path = request.url.path
     for pattern, fixture in (
@@ -129,6 +142,8 @@ def serve_fixtures(request: httpx.Request) -> httpx.Response:
         match = re.search(pattern, path)
         if match:
             name = fixture.format(*match.groups())
+            if name == "league":
+                return _named(RECORDED / "sleeper_points" / "league.json", SLEEPER_NAME)
             return httpx.Response(
                 200, content=(RECORDED / "sleeper_points" / f"{name}.json").read_bytes()
             )
@@ -144,7 +159,7 @@ def setup_owner(session: Session) -> User:
     credentials.save_espn(
         session, owner.id, EspnCredentials(espn_s2=SecretStr("s2"), swid=SecretStr("{X}")), KEY
     )
-    for external_id, name in (("111", "Points"), ("222", "Categories")):
+    for external_id, name in ESPN_NAMES.items():
         espn = League(
             user_id=owner.id,
             platform=Platform.ESPN,
@@ -158,7 +173,7 @@ def setup_owner(session: Session) -> User:
         platform=Platform.SLEEPER,
         external_id=SLEEPER_LEAGUE,
         season=2027,
-        name="Sleeper",
+        name=SLEEPER_NAME,
     )
     leagues.upsert(session, sleeper)
     return owner
@@ -200,6 +215,11 @@ def test_ingest_loads_everything_and_is_idempotent(
     by_name = {lg.league.name: lg for lg in report.leagues}
     assert set(by_name) == {"Points", "Categories", "Sleeper"}
     points, sleeper = by_name["Points"], by_name["Sleeper"]
+    formats = league_data.latest_formats(session, [lg.league.id for lg in report.leagues])
+    assert {name: formats[lg.league.id] for name, lg in by_name.items()} == {
+        "Points": LeagueFormat.POINTS, "Categories": LeagueFormat.CATEGORIES,
+        "Sleeper": LeagueFormat.LOCK_IN,
+    }  # fmt: skip
     assert (points.roster_entries, points.matchups, points.transactions) == (155, 90, 118)
     assert points.trades_without_players == 4  # ESPN hides other teams' proposals
     assert points.new_settings
@@ -278,6 +298,27 @@ def test_a_projection_pull_with_no_rows_is_read_once(session: Session, tmp_path:
     session.execute(delete(RawLoadRow).where(RawLoadRow.dataset.like("%projections%")))
     assert ingest() == (1, 0)
     assert ingest() == (0, 0)
+
+
+def test_a_league_renamed_on_its_platform_is_renamed_here(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner = setup_owner(session)
+    store = seed_snapshots(tmp_path / "raw")
+    monkeypatch.setitem(ESPN_NAMES, "111", " Renamed on ESPN ")
+    monkeypatch.setitem(ESPN_NAMES, "222", "  ")  # no usable name: keep the one we have
+    monkeypatch.setattr(f"{__name__}.SLEEPER_NAME", "Renamed on Sleeper")
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+    before = {lg.id: lg.external_id for lg in leagues.list_for_user(session, owner.id)}
+
+    report = run_ingest(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+
+    assert report.errors == []
+    after = {lg.external_id: lg for lg in leagues.list_for_user(session, owner.id)}
+    assert {ext: lg.name for ext, lg in after.items()} == {
+        "111": "Renamed on ESPN", "222": "Categories", SLEEPER_LEAGUE: "Renamed on Sleeper",
+    }  # fmt: skip
+    assert {lg.id: lg.external_id for lg in after.values()} == before  # the same leagues
 
 
 def test_one_league_failing_never_stops_the_others(session: Session, tmp_path: Path) -> None:

@@ -50,10 +50,8 @@ def open_saved(
         owner = users.get_owner(session)
         if owner is None:
             raise fail("no user yet: run `fh league add` first")
-        if kind is OpenKind.DAILY:
-            found, games = reports.with_game_day(session, owner.id, ReportKind.DAILY, day)
-        else:
-            found, games = reports.for_user(session, owner.id, ReportKind.WEEKLY, day), None
+        saved = reports.for_phone(session, owner.id, ReportKind(kind.value), day)
+        found, games = saved.reports, saved.games
         names = {str(lg.id): lg.name for lg in leagues.list_for_user(session, owner.id)}
     if not found:
         when = f"for {day}" if day else "yet"

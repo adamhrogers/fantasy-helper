@@ -11,8 +11,8 @@ import type {
 } from './api/types';
 import { vi } from 'vitest';
 
-export const LEAGUE_A: League = { id: '11111111-1111-4111-8111-111111111111', name: 'Test League A', platform: 'espn' };
-export const LEAGUE_B: League = { id: '22222222-2222-4222-8222-222222222222', name: 'Test League B', platform: 'sleeper' };
+export const LEAGUE_A: League = { id: '11111111-1111-4111-8111-111111111111', name: 'Test League A', platform: 'espn', format: 'points' };
+export const LEAGUE_B: League = { id: '22222222-2222-4222-8222-222222222222', name: 'Test League B', platform: 'sleeper', format: 'lock_in' };
 
 export const ME: Me = { name: 'Test User', timezone: 'America/New_York', leagues: [LEAGUE_A, LEAGUE_B] };
 
@@ -46,7 +46,7 @@ export function report(league: League, overrides: Partial<ReportDocument> = {}):
 }
 
 export function reports(forDate: string | null, documents: ReportDocument[]): ReportsOut {
-  return { for_date: forDate, reports: documents };
+  return { for_date: forDate, reports: documents, espn_ids: {} };
 }
 
 export const ok = <T,>(data: T) => ({ ok: true as const, data });

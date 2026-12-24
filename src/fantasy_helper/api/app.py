@@ -84,12 +84,16 @@ def livez() -> schemas.Health:
 
 @router.get("/v1/me", response_model=schemas.Me, tags=["app"])
 def me(user: CurrentUser, session: DbSession) -> schemas.Me:
+    mine = leagues.list_for_user(session, user.id)
+    formats = league_data.latest_formats(session, [lg.id for lg in mine])
     return schemas.Me(
         name=user.display_name,
         timezone=user.timezone,
         leagues=[
-            schemas.LeagueOut(id=lg.id, name=lg.name, platform=lg.platform.value)
-            for lg in leagues.list_for_user(session, user.id)
+            schemas.LeagueOut(
+                id=lg.id, name=lg.name, platform=lg.platform.value, format=formats.get(lg.id)
+            )
+            for lg in mine
         ],
     )
 
@@ -103,12 +107,12 @@ def get_reports(
 ) -> schemas.ReportsOut:
     """The latest reports of this kind (or those of one date), one per league: one query. Daily
     reports come with that date's games (how many, and when the first tips), from the same query."""
-    if kind == "daily":
-        found, games = reports.with_game_day(session, user.id, ReportKind.DAILY, on)
-    else:
-        found, games = reports.for_user(session, user.id, ReportKind.WEEKLY, on), None
+    found = reports.for_phone(session, user.id, ReportKind(kind), on)
     return schemas.ReportsOut(
-        for_date=found[0].for_date if found else None, reports=found, games=games
+        for_date=found.reports[0].for_date if found.reports else None,
+        reports=found.reports,
+        games=found.games,
+        espn_ids=found.espn_ids,
     )
 
 
