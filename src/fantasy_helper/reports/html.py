@@ -70,6 +70,16 @@ def chart_table(chart: RunningTotals) -> str:
     return f"<table>{head}{''.join(rows)}</table>"
 
 
+def _written_by(reports: Sequence[ReportDocument]) -> str:
+    """Whose words the page holds. A league Claude couldn't write for keeps the engine's report."""
+    by_claude = sum(not report.engine_only for report in reports)
+    if not by_claude:
+        return "written by code (engine-only)"
+    if by_claude == len(reports):
+        return "with Claude's words, every number by code"
+    return f"with Claude's words in {by_claude} of {len(reports)} leagues, every number by code"
+
+
 def render(
     reports: Sequence[ReportDocument],
     *,
@@ -98,9 +108,7 @@ def render(
         name = league_names.get(str(report.league_id), "League")
         sections.append(f"<h2>{html.escape(name)}</h2>" + "".join(cards))
     first = reports[0] if reports else None
-    subtitle = (
-        f"{first.for_date:%A, %B %d} · written by code (engine-only)" if first else "No reports"
-    )
+    subtitle = f"{first.for_date:%A, %B %d} · {_written_by(reports)}" if first else "No reports"
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
