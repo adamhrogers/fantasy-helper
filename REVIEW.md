@@ -1,0 +1,42 @@
+# Review instructions
+
+Adam relies on this review before he merges: security first, then logic errors. `CLAUDE.md` has the project's rules. This file says what to look for, and what to leave out.
+
+## Only report what's real and matters
+
+- Report a finding only if you can name the input or state that sets it off and what goes wrong. If it can't happen, leave it out.
+- Read the code before you claim how it behaves, and cite the `file:line` that shows it. A name, a comment or a doc isn't evidence.
+- If you can't confirm something important from the code (how an outside API behaves, say), report it, and say what you couldn't check.
+- Finding nothing is a fine result. Never add a finding to fill the list.
+
+## What Important means here
+
+- **Security:** a secret or credential reaching git, a log, a trace, a model or an error message. Personal or league data reaching git or a log. Outside text (news, team names) reaching a model as instructions instead of marked data. A user reading or changing another user's data. The server sending a request to an address a user supplied. New access or permissions that the change doesn't need.
+- **Wrong advice:** a wrong number, player, date or league rule in a report, a call or a grade.
+- **Lost or changed history:** a missed or rewritten snapshot, an edited call, or a call saved after tip-off.
+- **Silent failure:** a job that fails, or does only part of its work, and reports success or sends no alert.
+- **One failure taking down the rest:** one source, league, device or model call that stops the others' reports.
+- **Unplanned cost:** a paid model call that can run, repeat or retry beyond its limit.
+
+Style, naming and refactoring ideas are nits at most.
+
+## Always check
+
+These have gone wrong here before, or nearly did.
+
+- **Player merges:** a new table with a `player_id` is handled in `merge()` in `storage/repositories/players.py`.
+- **Dates:** NBA days are Eastern. Look for a user's time zone, UTC or the machine's own date used in their place.
+- **Matchups:** a matchup's length and dates come from the league's own data, never from an assumed 7 days or calendar week.
+- **Today's games:** a game that has started, finished or been postponed today is counted once, not twice and not zero times.
+- **Thin data:** a player who is injured, new or has few games doesn't lead to a confident call, such as dropping a star.
+- **Reruns and retries:** running a job twice, or again after it stopped halfway, doesn't repeat a call, a notification or a charge, and stays within each source's request limits.
+- **Outside calls:** each has a timeout, so a slow server can't hold up the morning run.
+- **Setup:** a new setting or secret reaches every job and environment that needs it, and a missing one fails loudly.
+- **Workflows:** actions are pinned to a full commit SHA, and code from an unreviewed branch never runs where secrets are available.
+- **Tests:** a fix or a new rule has a test that would fail without it.
+
+## Leave out
+
+- What CI already enforces: Ruff, mypy, import contracts, and migrations that don't match the models.
+- `uv.lock`, `web/package-lock.json` and `web/src/api/schema.d.ts`, unless a dependency change is itself the risk.
+- The contents of `tests/fixtures/recorded/`, except a secret or personal detail that wasn't redacted.
