@@ -47,6 +47,17 @@ scripts/vapid-setup.sh [--rotate]         # make the Web Push key pair straight 
 scripts/healthchecks-setup.sh             # set the Healthchecks schedules from scripts/jobs.conf (always Eastern)
 ```
 
+## Done means
+
+For any task that changes this repo, keep going until all four are true:
+
+1. The `verify` skill passes, or the PR says what couldn't be checked, or was already failing, and why. Never call that part verified.
+2. A PR is open with the evidence: what was checked, what was seen, and what wasn't checked.
+3. `/code-review medium` has run on it and its findings are fixed. If a fix changed anything, run `verify` again and update the evidence.
+4. The PR ends with a short list of what only Adam can do (merging, paid calls, prod commands), with the exact step for each.
+
+Don't stop to ask before then, unless the request is unclear, or the next step is a key architecture decision, costs money or can't be undone. Big work still starts from a plan Adam approved, and "Rules that are never broken" still apply.
+
 ## Keep sessions cheap
 
 Every turn re-sends everything already in the conversation, so what a session loads at the start is paid for on every message. Adam's usage limit was running out early (2026-11-23).
