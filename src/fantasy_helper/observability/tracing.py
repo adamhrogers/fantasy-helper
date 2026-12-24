@@ -5,6 +5,7 @@ copies them from `Settings` into this process's environment (never the parent sh
 model call, tool call and agent step is traced with no extra code (spec: Observability).
 """
 
+import asyncio
 import contextlib
 import contextvars
 import logging
@@ -70,15 +71,26 @@ def send_smoke_trace(settings: Settings, *, wait_seconds: float = 15.0) -> str:
         _smoke("doctor", langsmith_extra={"run_id": run_id})
     client.flush()
 
+    return asyncio.run(
+        _wait_until_readable(client, settings.langsmith_project, run_id, wait_seconds)
+    )
+
+
+async def _wait_until_readable(
+    client: Client, project: str, run_id: uuid.UUID, wait_seconds: float
+) -> str:
+    """Reads the run back until LangSmith has it. The lookup needs the project's id, and a new
+    project only exists once its first trace arrives, so both are retried."""
     deadline = time.monotonic() + wait_seconds
     last_error: Exception | None = None
     while time.monotonic() < deadline:
         try:
-            run: Any = client.read_run(run_id)
+            project_id = str(client.read_project(project_name=project).id)
+            run = await client.runs.retrieve(str(run_id), project_id=project_id, selects=["ID"])
             return str(run.id)
         except Exception as exc:  # the run can take a moment to become readable
             last_error = exc
-            time.sleep(1.5)
+            await asyncio.sleep(1.5)
     raise TimeoutError(f"trace {run_id} not visible in LangSmith yet") from last_error
 
 
