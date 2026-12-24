@@ -51,12 +51,12 @@ scripts/healthchecks-setup.sh             # set the Healthchecks schedules from 
 
 For any task that changes this repo, keep going until all four are true:
 
-1. The `verify` skill passes.
+1. The `verify` skill passes, or the PR says what couldn't be checked, or was already failing, and why. Never call that part verified.
 2. A PR is open with the evidence: what was checked, what was seen, and what wasn't checked.
-3. `/code-review medium` has run on it and its findings are fixed.
+3. `/code-review medium` has run on it and its findings are fixed. If a fix changed anything, run `verify` again and update the evidence.
 4. The PR ends with a short list of what only Adam can do (merging, paid calls, prod commands), with the exact step for each.
 
-Don't stop to ask before then, unless it's a key architecture decision, costs money or can't be undone. Big work still starts from a plan Adam approved, and "Rules that are never broken" still apply.
+Don't stop to ask before then, unless the request is unclear, or the next step is a key architecture decision, costs money or can't be undone. Big work still starts from a plan Adam approved, and "Rules that are never broken" still apply.
 
 ## Keep sessions cheap
 
