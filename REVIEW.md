@@ -11,12 +11,13 @@ Adam relies on this review before he merges: security first, then logic errors. 
 
 ## What Important means here
 
-- **Security:** a secret or credential reaching git, a log, a trace, a model or an error message. Personal or league data reaching git or a log. Outside text (news, team names) reaching a model as instructions instead of marked data. A user reading or changing another user's data. The server sending a request to an address a user supplied. New access or permissions that the change doesn't need.
+- **Security:** a secret or credential reaching git, a log, a trace, a model or an error message. Personal or league data reaching git, a log or an ops alert (ntfy, Healthchecks). Outside text (news, team names) reaching a model as instructions instead of marked data. A user reading or changing another user's data. The server sending a request to an address a user supplied without checking it against a fixed list of hosts, as `domain/push.py` does. New access or permissions that the change doesn't need.
 - **Wrong advice:** a wrong number, player, date or league rule in a report, a call or a grade.
 - **Lost or changed history:** a missed or rewritten snapshot, an edited call, or a call saved after tip-off.
 - **Silent failure:** a job that fails, or does only part of its work, and reports success or sends no alert.
 - **One failure taking down the rest:** one source, league, device or model call that stops the others' reports.
 - **Unplanned cost:** a paid model call that can run, repeat or retry beyond its limit.
+- **A broken hard rule:** anything that breaks one of the "Rules that are never broken" in `CLAUDE.md`, such as a model call that isn't traced.
 
 Style, naming and refactoring ideas are nits at most.
 
@@ -39,4 +40,4 @@ These have gone wrong here before, or nearly did.
 
 - What CI already enforces: Ruff, mypy, import contracts, and migrations that don't match the models.
 - `uv.lock`, `web/package-lock.json` and `web/src/api/schema.d.ts`, unless a dependency change is itself the risk.
-- The contents of `tests/fixtures/recorded/`, except a secret or personal detail that wasn't redacted.
+- The contents of `tests/fixtures/recorded/`, except a secret or personal detail that wasn't redacted, or a file that looks edited by hand instead of re-recorded.
