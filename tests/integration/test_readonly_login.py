@@ -16,7 +16,9 @@ from typer.testing import CliRunner
 from fantasy_helper.cli.main import app
 from fantasy_helper.storage.db import make_engine, normalize_url
 
-pytestmark = pytest.mark.db
+# A role belongs to the whole Postgres server, not to one database, so under `pytest -n` these all
+# run in one worker.
+pytestmark = [pytest.mark.db, pytest.mark.xdist_group("fh_readonly")]
 
 SQL = (Path(__file__).parents[2] / "scripts" / "readonly-login.sql").read_text()
 PASSWORD = "test-only-password"  # noqa: S105 (the role is dropped again after each test)

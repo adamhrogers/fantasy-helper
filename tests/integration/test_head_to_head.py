@@ -143,8 +143,10 @@ def test_the_card_sits_between_the_recap_and_the_opponent_locks(
 
 def registry(session: Session) -> list[dict[str, Any]]:
     """Every logged call, whole, without the fields that always differ between two runs (the
-    generated id and the time it was logged)."""
-    rows = session.scalars(select(RecommendationRow).order_by(RecommendationRow.dedupe_key)).all()
+    generated id and the time it was logged). Two leagues can use the same key, so the league
+    settles the order."""
+    order = (RecommendationRow.dedupe_key, RecommendationRow.league_id)
+    rows = session.scalars(select(RecommendationRow).order_by(*order)).all()
     return [
         {c.name: getattr(r, c.name) for c in RecommendationRow.__table__.columns}
         | {"id": None, "created_at": None}
