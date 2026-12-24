@@ -324,6 +324,12 @@ Every number is valued by the league's own rules (a categories league, which has
 
 ---
 
+## Direction: player relationships (stated 2026-12-22, tested the same day, not to be built)
+
+Adam's idea: model how players affect each other (a teammate's minutes and points when someone is out) and how defenses do against positions, and have the buddy answer from it as news arrives. He agreed to test it offline first and build it only if the test passed. **It didn't pass** ([spikes/player-relationships/README.md](spikes/player-relationships/README.md)): one pair's history and defense vs position don't predict, and the projections the app already saves include the average effect of an absence.
+
+**What the test points to instead (proposed, not approved):** when a regular is ruled out after the morning report, his teammates' morning projections are 3 to 4 points too low, and the 17:17 pull fixes most of that. So rescore the moves on that pull and tell Adam when a move changes. It fits M5 lane C's evening alert, after B2 and M4b.
+
 ## M6 — Grading and timeline graphs · about Nov 29–Dec 4, or Dec 4–9
 
 | Lane | Work |
