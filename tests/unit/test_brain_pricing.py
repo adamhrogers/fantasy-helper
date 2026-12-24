@@ -23,7 +23,7 @@ def test_sonnet_prices_each_kind_of_token_once() -> None:
         (TokenUsage(0, 0, cache_write_1h_tokens=M), "4"),
         (TokenUsage(0, M), "10"),
     ]:
-        assert cost_of("claude-sonnet-5-5", usage) == Decimal(expected)
+        assert cost_of("claude-sonnet-5-6", usage) == Decimal(expected)
 
 
 def test_opus_prices() -> None:
@@ -34,7 +34,12 @@ def test_opus_prices() -> None:
         (TokenUsage(0, 0, cache_write_1h_tokens=M), "8"),
         (TokenUsage(0, M), "20"),
     ]:
-        assert cost_of("claude-opus-5-5", usage) == Decimal(expected)
+        assert cost_of("claude-opus-5-6", usage) == Decimal(expected)
+
+
+def test_the_5_5_models_stay_priced_at_the_same_rates() -> None:
+    assert rates_for("claude-sonnet-5-5", M) == rates_for("claude-sonnet-5-6", M) is not None
+    assert rates_for("claude-opus-5-5", M) == rates_for("claude-opus-5-6", M) is not None
 
 
 def test_a_mixed_request_adds_up() -> None:
@@ -42,7 +47,7 @@ def test_a_mixed_request_adds_up() -> None:
         1000, 500, cache_read_tokens=2000, cache_write_5m_tokens=300, cache_write_1h_tokens=200
     )
     # (1000*2 + 2000*0.10 + 300*2.50 + 200*4 + 500*10) / 1e6
-    assert cost_of("claude-sonnet-5-5", usage) == Decimal("0.008750")
+    assert cost_of("claude-sonnet-5-6", usage) == Decimal("0.008750")
 
 
 def test_haiku_low_tier_prices() -> None:
@@ -91,19 +96,19 @@ def test_haiku_tier_edge_counts_all_input_tokens() -> None:
 
 def test_costs_round_up_to_a_millionth_of_a_dollar() -> None:
     # 1 token of Sonnet input is $0.000002 exactly; 1 cache read is $0.0000001, which rounds up.
-    assert cost_of("claude-sonnet-5-5", TokenUsage(0, 0, cache_read_tokens=1)) == Decimal(
+    assert cost_of("claude-sonnet-5-6", TokenUsage(0, 0, cache_read_tokens=1)) == Decimal(
         "0.000001"
     )
-    assert cost_of("claude-sonnet-5-5", TokenUsage(0, 0)) == Decimal("0.000000")
-    assert isinstance(cost_of("claude-sonnet-5-5", TokenUsage(7, 3)), Decimal)
+    assert cost_of("claude-sonnet-5-6", TokenUsage(0, 0)) == Decimal("0.000000")
+    assert isinstance(cost_of("claude-sonnet-5-6", TokenUsage(7, 3)), Decimal)
 
 
 def test_a_model_with_no_price_is_not_priced() -> None:
     assert not is_priced("claude-unknown-9")
     assert cost_of("claude-unknown-9", TokenUsage(1, 1)) is None
     assert worst_case_cost("claude-unknown-9", 10, 10) is None
-    assert is_priced("claude-sonnet-5-5")
-    assert is_priced("claude-opus-5-5")
+    assert is_priced("claude-sonnet-5-6")
+    assert is_priced("claude-opus-5-6")
     assert is_priced("claude-haiku-5-5")
 
 
@@ -115,13 +120,13 @@ def test_worst_case_uses_the_tier_of_its_own_input_ceiling() -> None:
     assert high is not None
     assert high > Decimal("0.05")
     # Sonnet: 20000 input at its dearest rate (a one-hour write, 4.00) + 16000 output at 10.00.
-    assert worst_case_cost("claude-sonnet-5-5", 20_000, 16_000) == Decimal("0.240000")
+    assert worst_case_cost("claude-sonnet-5-6", 20_000, 16_000) == Decimal("0.240000")
 
 
 def test_worst_case_covers_cache_writes_at_their_own_rate() -> None:
     """Whatever mix of input, cache reads and writes the API reports for the same tokens, it can't
     cost more than the reservation."""
-    for model in ("claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"):
+    for model in ("claude-sonnet-5-6", "claude-opus-5-6", "claude-haiku-5-5"):
         worst = worst_case_cost(model, 5_000, 16_000)
         assert worst is not None
         for usage in (

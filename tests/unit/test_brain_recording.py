@@ -46,7 +46,7 @@ def test_only_the_allowlisted_body_survives() -> None:
     assert out == {
         "type": "message",
         "role": "assistant",
-        "model": "claude-sonnet-5-5",
+        "model": "claude-sonnet-5-6",
         "content": [{"type": "text", "text": ANSWER}],
         "stop_reason": "end_turn",
         "stop_sequence": None,
@@ -108,7 +108,7 @@ def test_the_live_executor_hands_each_successful_reply_body_to_on_reply() -> Non
     with serving(FakeClaude(body=hostile_reply())) as claude:
         executor = LiveExecutor(SecretStr("sk-fake"), base_url=claude.url, on_reply=seen.append)
         result = executor.execute(
-            ModelCall("claude-sonnet-5-5", "medium", 16_000, 60.0, "P", CheckAnswer, uuid.uuid4())
+            ModelCall("claude-sonnet-5-6", "medium", 16_000, 60.0, "P", CheckAnswer, uuid.uuid4())
         )
     assert result.parsed == {"player": "Ada Example", "reason": "most points"}
     assert len(seen) == 1
@@ -122,7 +122,7 @@ def test_on_reply_is_not_called_for_an_error() -> None:
         with pytest.raises(ExecutorError):
             executor.execute(
                 ModelCall(
-                    "claude-sonnet-5-5", "medium", 16_000, 60.0, "P", CheckAnswer, uuid.uuid4()
+                    "claude-sonnet-5-6", "medium", 16_000, 60.0, "P", CheckAnswer, uuid.uuid4()
                 )
             )
     assert seen == []

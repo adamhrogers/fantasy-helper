@@ -537,6 +537,9 @@ def _read_response(
         return Outcome.REFUSAL, None
     if stop == "max_tokens":
         return Outcome.TRUNCATED, None
+    if stop == "schema_enforcement_failed":
+        # Opus and Sonnet 5.6: the answer never matched the schema. It may be cut short or empty.
+        return Outcome.INVALID_OUTPUT, None
     if stop != "end_turn":
         return Outcome.UNEXPECTED_STOP, None
     if response.parsed is None:

@@ -24,7 +24,7 @@ from fantasy_helper.brain.pricing import TokenUsage, cost_of, worst_case_cost
 from fantasy_helper.observability.tracing import TRACE_SEND_TIMEOUT_SECONDS
 from tests.fake_brain import GOOD, FakeExecutor, FakeTrace, FakeTracer, err, ok
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 SECRET = "SECRET-PROMPT-OR-PROVIDER-WORDS"  # noqa: S105
 NOW = datetime(2026, 11, 29, 12, 0, 0, tzinfo=UTC)
 
@@ -152,6 +152,8 @@ def test_over_budget_reports_the_worst_case() -> None:
         (ok(stop="model_context_window_exceeded"), Outcome.UNEXPECTED_STOP),
         (ok(stop="tool_use"), Outcome.UNEXPECTED_STOP),
         (ok(stop=None), Outcome.UNEXPECTED_STOP),
+        (ok(stop="schema_enforcement_failed"), Outcome.INVALID_OUTPUT),
+        (ok(stop="schema_enforcement_failed", parsed=None), Outcome.INVALID_OUTPUT),
         (ok(parsed=None), Outcome.INVALID_OUTPUT),
         (ok(parsed={"player": "Ada Example"}), Outcome.INVALID_OUTPUT),
         (ok(parsed={**GOOD, "extra": 1}), Outcome.INVALID_OUTPUT),

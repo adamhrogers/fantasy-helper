@@ -42,7 +42,7 @@ from tests.integration.test_stream_calls import streaming_world
 
 pytestmark = pytest.mark.db
 
-MODEL = "claude-sonnet-5-5"
+MODEL = "claude-sonnet-5-6"
 
 
 @pytest.fixture(scope="module")

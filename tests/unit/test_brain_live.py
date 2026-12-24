@@ -45,7 +45,7 @@ def claude() -> Iterator[FakeClaude]:
 
 def call(schema: type[BaseModel] = CheckAnswer, timeout: float = 180.0) -> ModelCall:
     return ModelCall(
-        "claude-sonnet-5-5", "medium", 16_000, timeout, "PROMPT-TEXT", schema, uuid.uuid4()
+        "claude-sonnet-5-6", "medium", 16_000, timeout, "PROMPT-TEXT", schema, uuid.uuid4()
     )
 
 
@@ -87,7 +87,7 @@ def test_the_exact_request(claude: FakeClaude) -> None:
     # No `thinking` block: effort goes in `output_config` only (LangChain's own `effort` option
     # would also add `thinking`).
     assert set(body) == {"model", "max_tokens", "messages", "output_config"}
-    assert body["model"] == "claude-sonnet-5-5"
+    assert body["model"] == "claude-sonnet-5-6"
     assert body["max_tokens"] == 16_000
     assert body["messages"] == [{"role": "user", "content": "PROMPT-TEXT"}]  # no prefill
     assert body["output_config"]["effort"] == "medium"
@@ -332,6 +332,19 @@ def test_the_stop_reason_and_usage_come_back_for_every_stop(stop: str) -> None:
     assert result.usage == TokenUsage(100, 20)
 
 
+def test_a_reply_that_never_matched_the_schema_comes_back_with_its_stop_reason() -> None:
+    """Opus and Sonnet 5.6 can stop this way, with the JSON cut short. It is billed."""
+    body = claude_body(text='{"player": "Ada Ex', stop_reason="schema_enforcement_failed")
+    server = FakeClaude(body=body)
+    try:
+        result = run(server)
+    finally:
+        server.close()
+    assert result.stop_reason == "schema_enforcement_failed"
+    assert result.parsed is None
+    assert result.usage == TokenUsage(100, 20)
+
+
 def test_text_that_is_not_json_comes_back_with_no_answer() -> None:
     server = FakeClaude(body=claude_body(text="not json{"))
     try:
@@ -454,7 +467,7 @@ def test_the_whole_structured_request_for_each_allowed_effort(
     claude: FakeClaude, effort: str
 ) -> None:
     model_call = ModelCall(
-        "claude-sonnet-5-5", effort, 1000, 30.0, "PROMPT-TEXT", CheckAnswer, uuid.uuid4()
+        "claude-sonnet-5-6", effort, 1000, 30.0, "PROMPT-TEXT", CheckAnswer, uuid.uuid4()
     )
     LiveExecutor(SecretStr(KEY), base_url=claude.url).execute(model_call)
     body = json.loads(claude.requests[0]["raw"])
@@ -516,7 +529,7 @@ def test_a_bad_nested_cache_split_keeps_the_refusal_and_the_counts_and_prices_th
 
 
 def price_of(usage: TokenUsage) -> Decimal:
-    cost = cost_of("claude-sonnet-5-5", usage)
+    cost = cost_of("claude-sonnet-5-6", usage)
     assert cost is not None
     return cost
 
@@ -531,7 +544,7 @@ def priced(usage: dict[str, Any]) -> tuple[TokenUsage, Decimal]:
         result = run(server)
     finally:
         server.close()
-    cost = cost_of("claude-sonnet-5-5", result.usage) if result.usage else None
+    cost = cost_of("claude-sonnet-5-6", result.usage) if result.usage else None
     assert result.usage is not None
     assert cost is not None
     return result.usage, cost
@@ -595,7 +608,7 @@ def through_gateway(server: FakeClaude) -> GatewayResult:
         executor=LiveExecutor(SecretStr(KEY), base_url=server.url),
         tracer=FakeTracer(),
         budget=Budget(Decimal("1.00")),
-        model="claude-sonnet-5-5",
+        model="claude-sonnet-5-6",
         effort="medium",
         sleep=lambda _seconds: None,
     ).run(check_request("run-1"))

@@ -46,7 +46,7 @@ def test_the_next_job_in_the_morning_chain_is_unset_unless_the_deploy_sets_it(
 
 def test_brain_settings_have_safe_defaults() -> None:
     settings = Settings()
-    assert settings.brain_model == "claude-sonnet-5-5"
+    assert settings.brain_model == "claude-sonnet-5-6"
     assert settings.brain_effort == "medium"
     assert str(settings.brain_run_limit_usd) == "1.00"
 
