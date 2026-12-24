@@ -94,6 +94,13 @@ EXAMPLES: tuple[Example, ...] = (
     Example("good daily draft", "daily", GOOD_DAILY),
     Example("good lock-in draft", "lock", GOOD_LOCK),
     Example("good weekly draft", "weekly", GOOD_WEEKLY),
+    # How Claude writes it unprompted (every first draft of 2026-12-24): the players, then the
+    # gain in a sentence of its own.
+    Example(
+        "a move's own gain in a sentence that names nobody",
+        "daily",
+        _daily_text("Add {p2} and drop {p3}. The gain is {m1.gain}, with {m1.games_added} added."),
+    ),
     # Stage 1: shape
     Example("not a draft at all", "daily", {"text": "hello"}, frozenset({K.SHAPE})),
     Example(
@@ -198,6 +205,24 @@ EXAMPLES: tuple[Example, ...] = (
         "fact with no subject before it",
         "weekly",
         _with(GOOD_WEEKLY, items=[_item("m1", "Worth {p5.per_game} a game: add {p5}."), _W2]),
+        frozenset({K.BINDING}),
+    ),
+    Example(
+        "a move's gain after someone else",
+        "daily",
+        _daily_text("Add {p2} and drop {p3}. Unlike {p1}, this gains {m1.gain}."),
+        frozenset({K.BINDING}),
+    ),
+    Example(
+        "another move's gain in a sentence that names nobody",
+        "weekly",
+        _with(GOOD_WEEKLY, items=[_item("m1", "Add {p5} for {p4}. The gain is {m2.gain}."), _W2]),
+        frozenset({K.BINDING}),
+    ),
+    Example(
+        "a move's gain in the summary with nobody named",
+        "daily",
+        _with(GOOD_DAILY, summary="The best move gains {m1.gain}."),
         frozenset({K.BINDING}),
     ),
     # Stage 3: allowed moves and locks

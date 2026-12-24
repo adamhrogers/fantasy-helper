@@ -308,4 +308,4 @@ def test_bad_drafts_judges_every_example_as_expected() -> None:
     result = runner.invoke(app, ["brain", "bad-drafts"])
     assert result.exit_code == 0, result.output
     assert "WRONG" not in result.output
-    assert "33 of 33 judged as expected" in result.output
+    assert "37 of 37 judged as expected" in result.output
