@@ -1,0 +1,198 @@
+"""Made-up reports to look at, and the real API serving them to the web app with a pretend sign-in.
+
+Run from the repo root (see SKILL.md):
+    PYTHONPATH=. uv run python .claude/skills/verify/demo.py report <folder>
+    PYTHONPATH=. uv run python .claude/skills/verify/demo.py serve
+"""
+# ruff: noqa: S101
+
+import os
+import time
+from dataclasses import replace
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
+
+import jwt
+import typer
+import uvicorn
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import make_url, text
+from sqlalchemy.orm import Session
+from tests.contract.conftest import recorded
+from tests.unit import test_daily_report as daily
+from tests.unit import test_weekly_report as weekly
+
+from fantasy_helper.adapters.sleeper import mapper as sleeper
+from fantasy_helper.api.app import create_app
+from fantasy_helper.api.auth import TokenVerifier
+from fantasy_helper.config import Settings
+from fantasy_helper.domain._base import utc_now
+from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.league import League, Platform
+from fantasy_helper.domain.reports import ReportDocument
+from fantasy_helper.domain.users import Role, User
+from fantasy_helper.engine.lock_in import decide
+from fantasy_helper.pipeline.lock_calls import lock_or_pass_call
+from fantasy_helper.reports.daily import lock_in_report
+from fantasy_helper.reports.html import render
+from fantasy_helper.reports.weekly import weekly_report
+from fantasy_helper.storage import migrate
+from fantasy_helper.storage.db import make_engine, normalize_url
+from fantasy_helper.storage.repositories import league_data, leagues, users
+from fantasy_helper.storage.repositories import reports as saved_reports
+from fantasy_helper.storage.tables import NbaGameRow, PlayerRow
+
+API = "http://localhost:8010"
+WEB = "http://localhost:5183"
+EMAIL = "demo@example.com"
+
+cli = typer.Typer()
+
+
+def build(
+    league: League, user_id: UUID
+) -> tuple[list[ReportDocument], dict[UUID, tuple[str, UUID]]]:
+    """A daily and a weekly report from the real report code, on the unit tests' hand-built
+    numbers, and each lock card's player: id -> (name, game id). Dated today, so the app doesn't
+    call them old; the days named inside the cards stay in November 2026."""
+    today = utc_now().astimezone(NBA_TIMEZONE).date()
+    starters = (
+        daily.starter("Lock Him", daily.game(4, 52.0), games=(daily.upcoming(daily.SUNDAY, 28),)),
+        daily.starter("Pass Him", daily.game(4, 18.0), games=(daily.upcoming(daily.SUNDAY, 34),)),
+        daily.starter("No Games Left", daily.game(5, 33.0)),
+    )
+    lock_sheet = replace(daily.sheet(*starters), league=league, for_date=today)
+    calls, players = [], {}
+    for s in starters[:2]:
+        assert s.latest is not None
+        decision = decide(s.latest.points, [g.distribution for g in s.upcoming])
+        assert decision is not None
+        calls.append(
+            (s, lock_or_pass_call(lock_sheet, s, decision, user_id=user_id, now=daily.NOW))
+        )
+        players[s.player_id] = (s.name, s.latest.game_id)
+    week_sheet = weekly.sheet(weekly.NOW.date(), 0.74).model_copy(
+        update={"league_id": league.id, "running_totals": weekly.totals()}
+    )
+    reports = [
+        lock_in_report(lock_sheet, calls, user_id=user_id, generated_at=utc_now()),
+        weekly_report(week_sheet, [], user_id=user_id, generated_at=utc_now()),
+    ]
+    return [r.model_copy(update={"for_date": today}) for r in reports], players
+
+
+@cli.command()
+def report(folder: Path) -> None:
+    """Write daily.html and weekly.html. No database."""
+    folder.mkdir(parents=True, exist_ok=True)
+    user_id = uuid4()
+    league = League(user_id=user_id, platform=Platform.SLEEPER, external_id="demo", season=2027,
+                    name="Demo League")  # fmt: skip
+    for doc in build(league, user_id)[0]:
+        path = folder / f"{doc.kind.value}.html"
+        path.write_text(render([doc], title=path.stem, league_names={str(league.id): league.name}))
+        typer.echo(path)
+
+
+def demo_database() -> str:
+    """A fresh `<name>_demo` database beside the test one, which pytest wipes."""
+    url = make_url(normalize_url(os.environ["FH_TEST_DATABASE_URL"]))
+    if url.host not in ("localhost", "127.0.0.1") or "test" not in (url.database or ""):
+        raise SystemExit("FH_TEST_DATABASE_URL must be a local database with 'test' in its name")
+    name = f"{url.database}_demo"
+    admin = make_engine(url.render_as_string(hide_password=False), isolation_level="AUTOCOMMIT")
+    with admin.connect() as connection:
+        connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
+        connection.execute(text(f'CREATE DATABASE "{name}"'))
+    admin.dispose()
+    return url.set(database=name).render_as_string(hide_password=False)
+
+
+def seed(session: Session) -> None:
+    user = users.create(
+        session,
+        User(email=EMAIL, display_name="Demo", timezone="America/New_York", role=Role.BETA),
+    )
+    users.link_auth_id(session, auth_id(EMAIL), EMAIL)  # as if this isn't their first sign-in
+    league, _ = leagues.upsert(
+        session,
+        League(user_id=user.id, platform=Platform.SLEEPER, external_id="demo", season=2027,
+               name="Demo League"),
+    )  # fmt: skip
+    rules = sleeper.map_rules(recorded("sleeper_points/league.json"))
+    league_data.save_rules(session, league.id, rules, utc_now())
+    reports, players = build(league, user.id)
+    for doc in reports:
+        saved_reports.save(session, doc)
+    for player_id, (name, game_id) in players.items():
+        session.add(PlayerRow(id=player_id, full_name=name, nba_team="DEN", positions=["PG"]))
+        session.add(nba_game(game_id, utc_now() - timedelta(days=1)))
+    session.add(nba_game(uuid4(), utc_now()))  # so today has a first game
+
+
+def nba_game(game_id: UUID, tip: datetime) -> NbaGameRow:
+    return NbaGameRow(id=game_id, season=2027, espn_game_id=game_id.hex, scoring_period=10,
+                      tip_utc=tip, home_team="DEN", away_team="BOS")  # fmt: skip
+
+
+def auth_id(email: str) -> UUID:
+    return uuid5(NAMESPACE_URL, email)
+
+
+def pretend_supabase(key: ec.EllipticCurvePrivateKey) -> FastAPI:
+    """The sign-in calls the web app makes to Supabase. Any password works."""
+    app = FastAPI()
+    app.add_middleware(
+        CORSMiddleware, allow_origins=[WEB], allow_methods=["*"], allow_headers=["*"]
+    )
+
+    @app.post("/token")
+    async def token(request: Request) -> dict[str, Any]:
+        body = await request.json()
+        email = body.get("email") or body["refresh_token"]  # the refresh token is just the email
+        user = {"id": str(auth_id(email)), "aud": "authenticated", "email": email}
+        claims = {"iss": f"{API}/auth/v1", "aud": "authenticated", "sub": user["id"],
+                  "email": email, "exp": int(time.time()) + 3600}  # fmt: skip
+        return {
+            "access_token": jwt.encode(claims, key, algorithm="ES256"),
+            "refresh_token": email,
+            "token_type": "bearer",
+            "expires_in": 3600,
+            "user": user,
+        }
+
+    @app.post("/logout", status_code=204)
+    def logout() -> None:
+        return None
+
+    return app
+
+
+@cli.command()
+def serve() -> None:
+    """The real API on a fresh, seeded demo database, until stopped."""
+    url = demo_database()
+    migrate.upgrade(url)
+    engine = make_engine(url)
+    with Session(engine) as session, session.begin():
+        seed(session)
+    key = ec.generate_private_key(ec.SECP256R1())
+    api = create_app(
+        Settings(_env_file=None, FH_APP_ORIGINS=WEB),  # never the repo's .env
+        verifier=TokenVerifier(issuer=f"{API}/auth/v1", key_for=lambda _: key.public_key()),
+        engine_factory=lambda: engine,
+    )
+    # A mounted app's own startup doesn't run, so the outer one runs it.
+    root = FastAPI(lifespan=lambda _: api.router.lifespan_context(api))
+    root.mount("/auth/v1", pretend_supabase(key))
+    root.mount("/", api)
+    typer.echo(f"API on {API}. Sign in as {EMAIL} with any made-up password.")
+    uvicorn.run(root, host="localhost", port=8010, log_level="warning")
+
+
+if __name__ == "__main__":
+    cli()
