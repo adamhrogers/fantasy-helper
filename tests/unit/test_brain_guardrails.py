@@ -125,6 +125,22 @@ def test_a_card_states_its_own_facts_without_repeating_its_subject() -> None:
     assert kinds(wrong) == {K.BINDING}
 
 
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("This move gains {m1.gain}.", True),
+        ("Worth {m1.gain}: add {p2} for {p3}.", True),
+        ("This gains {m1.gain} for {me}.", True),
+        ("{m1.gain} is what {p4} brings.", False),
+        ("Worth {m1.gain}: add {p2}, not {p4}.", False),
+    ],
+)
+def test_a_cards_own_fact_stands_only_where_no_one_else_is_named(text: str, ok: bool) -> None:
+    items = [_item("m1", text), GOOD_DAILY["items"][1]]
+    verdict = check({**GOOD_DAILY, "items": items}, SHEETS["daily"]())
+    assert kinds(verdict) == (frozenset() if ok else {K.BINDING})
+
+
 def test_locks_always_stand_as_the_engine_made_them() -> None:
     verdict = check(GOOD_LOCK, SHEETS["lock"]())
     assert verdict.checked is not None

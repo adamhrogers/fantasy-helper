@@ -214,6 +214,12 @@ EXAMPLES: tuple[Example, ...] = (
         frozenset({K.BINDING}),
     ),
     Example(
+        "a move's gain before someone else",
+        "daily",
+        _daily_text("Add {p2} and drop {p3}. A gain of {m1.gain} is what {p4} brings."),
+        frozenset({K.BINDING}),
+    ),
+    Example(
         "another move's gain in a sentence that names nobody",
         "weekly",
         _with(GOOD_WEEKLY, items=[_item("m1", "Add {p5} for {p4}. The gain is {m2.gain}."), _W2]),
