@@ -30,7 +30,8 @@ from fantasy_helper.domain.records import ProjectionRecord, RulesRecord
 from fantasy_helper.domain.reports import CardKind
 from fantasy_helper.domain.stats import Stat
 from fantasy_helper.facts.weekly import load_weekly
-from fantasy_helper.pipeline.weekly import _calls, _league_week
+from fantasy_helper.pipeline.stream_calls import stream_calls
+from fantasy_helper.pipeline.weekly import _league_week
 from fantasy_helper.storage.repositories import league_data, nba, users
 from fantasy_helper.storage.repositories import recommendations as recs
 from fantasy_helper.storage.repositories import reports as saved_reports
@@ -249,7 +250,8 @@ def test_a_rerun_before_tip_off_keeps_the_first_call_and_its_lineups(session: Se
     assert (second.sheet.moves[0].add, second.sheet.moves[0].drop) == (move.add, move.drop)
     # The new run really would have saved different lineups under this same key.
     ws = load_weekly(session, world.league, now=later, box_scores=nba.box_scores(session, 2027))
-    (fresh_call,) = [rec for k, rec in _calls(ws, second.sheet, owner, later) if k == key_]
+    fresh = stream_calls(ws, second.sheet.moves, user=owner, now=later)
+    (fresh_call,) = [rec for k, rec in fresh if k == key_]
     assert fresh_call.detail["lineups"] != before_lineups
     after = stored()
     assert after.id == before_id

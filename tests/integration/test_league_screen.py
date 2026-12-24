@@ -14,8 +14,10 @@ from sqlalchemy import Engine, func, select, update
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters import _http
-from fantasy_helper.domain.league import Platform
+from fantasy_helper.domain.league import LineupMode, Platform
+from fantasy_helper.domain.projections import ProjectionScope, Provider
 from fantasy_helper.domain.recommendations import CallType
+from fantasy_helper.domain.records import ProjectionRecord
 from fantasy_helper.domain.reports import CardKind, ReportKind
 from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.domain.screens import (
@@ -26,11 +28,15 @@ from fantasy_helper.domain.screens import (
     ScreenMode,
     Standing,
 )
+from fantasy_helper.domain.stats import Stat
+from fantasy_helper.facts.daily import load_daily
 from fantasy_helper.facts.weekly import TeamWeek
 from fantasy_helper.pipeline import daily as daily_pipeline
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary
 from fantasy_helper.pipeline.ingest import IngestReport
+from fantasy_helper.pipeline.league_screen import ScreenParts, _categories, build_screen
 from fantasy_helper.pipeline.weekly import week_forecast
+from fantasy_helper.storage.repositories import nba
 from fantasy_helper.storage.repositories import recommendations as recs
 from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import RecommendationRow, ReportRow
@@ -42,11 +48,12 @@ from tests.integration.test_daily_recap import (
     WED,
     World,
     build_world,
+    key,
     tap,
 )
 from tests.integration.test_daily_sheets import Recorded, run_league, weekly_sheet
 from tests.integration.test_stream_calls import streaming_world
-from tests.integration.test_weekly_chart import add_thursday_and_friday, overview
+from tests.integration.test_weekly_chart import FRI, THU, add_thursday_and_friday, overview
 
 pytestmark = pytest.mark.db
 
@@ -229,6 +236,35 @@ def test_the_chance_to_win_is_logged_once_whichever_run_comes_first(
     assert call.first_tip_utc > NOW
 
 
+def test_a_later_run_shows_the_chance_that_was_logged_not_its_own(session: Session) -> None:
+    world = streaming_world(session)
+    first = screen_of(run_league(session, world.league, NOW))
+    # Fresher projections before the second run: my starter A is now worth far less.
+    nba.load_projections(
+        session, provider=Provider.SLEEPER, scope=ProjectionScope.WEEK, season=2027, period="1",
+        pulled_at=NOW + timedelta(minutes=5), raw_key="fresher",
+        rows=[(ProjectionRecord(player=key(n), games=1.0, game_date=day,
+                                per_game={Stat.POINTS: pts}), world.players[n])
+              for n, pts in (("A", 5.0), ("I", 30.0)) for day in (THU, FRI)],
+    )  # fmt: skip
+    later = NOW + timedelta(minutes=30)
+    fresh = week_forecast(weekly_sheet(session, world.league, later)).matchup
+    assert fresh is not None
+    assert first.matchup is not None
+    assert fresh.my_points != first.matchup.my_points  # it really would differ
+
+    again = screen_of(run_league(session, world.league, later))
+    weekly = overview(session, world.league, later)
+    assert (again.matchup, again.totals) == (first.matchup, first.totals)
+    assert again.odds_call_id == first.odds_call_id
+    assert weekly.report is not None
+    card = next(c for c in weekly.report.cards if c.id == "weekly-matchup")
+    assert card.recommendation_id == first.odds_call_id
+    assert card.data == first.matchup.model_dump(mode="json")
+    assert card.chart == first.totals
+    assert odds_rows(session) == 1
+
+
 def test_no_chance_is_logged_once_the_weeks_last_game_has_tipped(session: Session) -> None:
     world = streaming_world(session)
     out = run_league(session, world.league, NOW + timedelta(days=2))
@@ -277,6 +313,24 @@ def test_a_categories_leagues_bars_lean_the_way_each_category_stands(session: Se
     assert counts == [3, 1, 1]
     assert screen.night is not None
     assert (screen.night.my_points, screen.night.their_points) == (None, None)
+
+
+@pytest.mark.parametrize(
+    ("days_later", "through", "final"), [(1, THU, False), (4, WED + timedelta(days=4), True)]
+)
+def test_an_off_night_keeps_the_category_bars(
+    session: Session, days_later: int, through: date, final: bool
+) -> None:
+    world = build_world(session, scoring=CATEGORY_RULES)
+    before = screen_of(run_league(session, world.league, NOW)).categories
+    sheet = load_daily(session, world.league, now=NOW + timedelta(days=days_later))
+    assert (sheet.games, sheet.matchup) == (0, None)  # nothing for the recap to tell
+    after = _categories(sheet)
+    assert before is not None
+    assert after is not None
+    totals = [[(b.name, b.mine, b.theirs, b.standing) for b in c.bars] for c in (before, after)]
+    assert totals[0] == totals[1]
+    assert (after.through, after.final) == (through, final)
 
 
 # ------------------------------------------------------------------------- lock-in
@@ -392,6 +446,31 @@ def test_a_total_that_disagrees_with_the_platforms_is_one_line(session: Session)
     world = build_world(session, reported={"1": {1: 44.0, 2: 38.0, 3: 99.0}, "2": {3: 22.0}})
     screen = screen_of(run_league(session, world.league, NOW))
     assert screen.warnings == ("Our totals don't match ESPN's, so treat them with care.",)
+
+
+@pytest.mark.parametrize(
+    ("mode", "line"),
+    [
+        (LineupMode.DAILY, "A day's lineup is missing, so the score so far isn't known."),
+        (
+            LineupMode.WEEKLY,
+            "The score so far isn't counted for weekly lineups yet, so no chance to win.",
+        ),
+    ],
+)
+def test_no_chance_to_win_says_why(session: Session, mode: LineupMode, line: str) -> None:
+    world = streaming_world(session)
+    ws = weekly_sheet(session, world.league, NOW)
+    ws = dataclasses.replace(
+        ws,
+        rules=ws.rules.model_copy(update={"lineup_mode": mode}),
+        my_banked=None, my_banked_by_day=None,
+    )  # fmt: skip
+    built = build_screen(ScreenParts(weekly=ws, forecast=week_forecast(ws)))
+    assert built is not None
+    assert built.matchup is not None
+    assert built.matchup.win_probability is None
+    assert built.warnings == (line,)
 
 
 def test_a_saved_report_with_no_screen_or_one_this_code_cant_read_still_opens(

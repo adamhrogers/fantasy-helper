@@ -18,7 +18,7 @@ import math
 import statistics
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from uuid import UUID
 
@@ -67,7 +67,7 @@ from fantasy_helper.facts.weekly import (
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, IngestReport, phone_summary, run_ingest
-from fantasy_helper.pipeline.odds_calls import odds_call
+from fantasy_helper.pipeline.odds_calls import logged_forecast, odds_call
 from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import (
@@ -349,6 +349,31 @@ def week_forecast(ws: WeeklySheet) -> WeekForecast:
     )
 
 
+@dataclass(frozen=True)
+class LoggedOdds:
+    key: str
+    call: Recommendation  # as logged: the first run's, whichever run this is
+    created: bool
+    forecast: WeekForecast  # with the logged call's own matchup and graph
+
+
+def log_odds(
+    session: Session, ws: WeeklySheet, forecast: WeekForecast, *, user: User, now: datetime
+) -> LoggedOdds | None:
+    """Log the chance to win under the key both runs use, or find the one already logged, and
+    give back the forecast to show: the logged one, so the number shown is the number graded
+    (ADR 0053). None: no chance to log, or every game left this week has tipped."""
+    if ws.first_tip_utc is None or ws.first_tip_utc <= now:
+        return None
+    odds = odds_call(ws, forecast.matchup, forecast.totals, user=user, now=now)
+    if odds is None:
+        return None
+    key, rec = odds
+    call, created = log_call(session, rec, key, now=now)
+    matchup, totals = logged_forecast(call, forecast.totals)
+    return LoggedOdds(key, call, created, replace(forecast, matchup=matchup, totals=totals))
+
+
 def head_to_head(ws: WeeklySheet) -> FactHeadToHead | None:
     """Both teams' current starters paired by season-average rank, with each one's lock state
     this week and the same estimate the forecast uses (lock-in stage 2, ADR 0037). Gives no
@@ -484,6 +509,9 @@ def _league_week(
     setup = stream_setup(ordered)
     points, lock_in, slots, vor = setup.points, setup.lock_in, setup.slots, setup.vor
     forecast = week_forecast(ws)
+    odds = log_odds(session, ws, forecast, user=user, now=now)
+    if odds is not None:
+        forecast = odds.forecast
     mine, theirs = forecast.mine, forecast.theirs
     moves = setup.moves
     fact_sheet = FactSheet(
@@ -530,10 +558,10 @@ def _league_week(
         session, league.id, _player_values(ws, mine, vor, now, rivals=rivals, setup=setup)
     )
 
-    logged: list[tuple[str, Recommendation]] = []
-    new = 0
+    logged = [] if odds is None else [(odds.key, odds.call)]
+    new = 0 if odds is None else int(odds.created)
     if ws.first_tip_utc is not None and ws.first_tip_utc > now:
-        for key, rec in _calls(ordered, fact_sheet, user, now):
+        for key, rec in stream_calls(ordered, fact_sheet.moves, user=user, now=now):
             stored, created = log_call(session, rec, key, now=now)
             logged.append((key, stored))
             new += int(created)
@@ -584,15 +612,6 @@ def _player_values(
             "per_game": round(fa.per_game, 2), "value_over_replacement": None,
         })  # fmt: skip
     return rows
-
-
-def _calls(
-    ws: WeeklySheet, sheet: FactSheet, user: User, now: datetime
-) -> list[tuple[str, Recommendation]]:
-    """The matchup forecast, then the streaming moves. `ws` is the sorted copy the moves came
-    from (`by_player_id`): the daily run logs the same moves from the same copy (ADR 0048)."""
-    odds = odds_call(ws, sheet.matchup, user=user, now=now)
-    return ([odds] if odds is not None else []) + stream_calls(ws, sheet.moves, user=user, now=now)
 
 
 def weekly_summary(result: WeeklyResult, attempts: int) -> tuple[str, list[str]]:

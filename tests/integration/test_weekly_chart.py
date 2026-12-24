@@ -85,10 +85,10 @@ def add_thursday_and_friday(session: Session, world: World) -> None:
     )  # fmt: skip
 
 
-def overview(session: Session, league: League) -> LeagueWeekly:
+def overview(session: Session, league: League, now: datetime = NOW) -> LeagueWeekly:
     user = users.get_by_id(session, league.user_id)
     assert user is not None
-    return _league_week(session, league, user, NOW, nba.box_scores(session, league.season))
+    return _league_week(session, league, user, now, nba.box_scores(session, league.season))
 
 
 def lines(chart: RunningTotals) -> dict[str, list[tuple[float | None, float | None]]]:

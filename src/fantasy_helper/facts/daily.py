@@ -28,7 +28,7 @@ How the matchup is read depends on the league:
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from enum import StrEnum
 from uuid import UUID
@@ -147,6 +147,11 @@ class DailySheet:
     matchup: MatchupDay | None
     pickups: tuple[Pickup, ...]
     projection_snapshot_ids: tuple[UUID, ...]
+    # The matchup through yesterday, for the main screen: `matchup`, or on an off night a
+    # categories league's standings as the last game day left them (`matchup` is None then,
+    # because the recap has no night to tell). A points league's score so far comes from the week
+    # ahead, and a lock-in league's from the locks tapped.
+    standings: MatchupDay | None = None
 
     @property
     def mine(self) -> list[Performance]:
@@ -234,13 +239,24 @@ def load_daily(
             week_start=week_start, week_end=week_end, game_day=game_day, names=names,
         )  # fmt: skip
         pickups = _pickups(session, league, game_day, performances)
+    standings = matchup
+    if not games and not value.is_points:
+        played = [d for _, _, d, _, _ in
+                  nba.games_between(session, league.season, week_start, game_day)]  # fmt: skip
+        if played:
+            standings = _matchup(
+                session, league, rules, rows, value, opening=opening, week=week,
+                week_start=week_start, week_end=week_end, game_day=max(played), names=names,
+            )  # fmt: skip
+            if standings is not None:
+                standings = replace(standings, final=game_day == week_end)
 
     return DailySheet(
         league=league, rules=rules, settings_version=settings_version, for_date=today,
         game_day=game_day, week=week, value=value, games=len(games),
         performances=tuple(performances), good_line=good_game_line(all_values), my_team=my_team,
         team_names=names, lineup_known=lineup_known, matchup=matchup, pickups=pickups,
-        projection_snapshot_ids=snapshot_ids,
+        projection_snapshot_ids=snapshot_ids, standings=standings,
     )  # fmt: skip
 
 

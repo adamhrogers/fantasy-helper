@@ -276,7 +276,7 @@ def _pickup_night(sheet: DailySheet, pick: Pickup) -> PlayerNight:
 
 
 def _categories(sheet: DailySheet) -> CategoryBoard | None:
-    m = sheet.matchup
+    m = sheet.standings
     if m is None or m.mode is not MatchupMode.CATEGORIES:
         return None
     mine, theirs = m.me.week_categories, m.them.week_categories
@@ -386,7 +386,7 @@ def _warnings(parts: ScreenParts) -> tuple[str, ...]:
     """What to treat with care today, one short line each. Nothing to say is the usual case."""
     lines = list(parts.broken)
     recap, ws = parts.recap, parts.weekly
-    m = None if recap is None else recap.matchup
+    m = None if recap is None else recap.standings
     if recap is not None and recap.games > 0 and not recap.lineup_known:
         lines.append("Last night's lineups weren't saved, so no team's night is shown.")
     if recap is not None and m is not None and m.checked.matched < m.checked.total:
@@ -399,8 +399,14 @@ def _warnings(parts: ScreenParts) -> tuple[str, ...]:
     if ws is not None and ws.period_mismatch:
         lines.append("This matchup covers more than one week, so there is no chance to win yet.")
     matchup = None if parts.forecast is None else parts.forecast.matchup
-    if matchup is not None and matchup.win_probability is None:
-        lines.append("A day's lineup is missing, so the score so far isn't known.")
+    if ws is not None and matchup is not None and matchup.win_probability is None:
+        # The score so far is only counted day by day (`facts.weekly`), so a league that sets one
+        # lineup a week never has it mid-week, however many lineups are stored.
+        lines.append(
+            "A day's lineup is missing, so the score so far isn't known."
+            if ws.rules.lineup_mode is LineupMode.DAILY
+            else "The score so far isn't counted for weekly lineups yet, so no chance to win."
+        )
     return tuple(lines)
 
 

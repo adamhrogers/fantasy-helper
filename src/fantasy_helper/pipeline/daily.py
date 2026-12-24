@@ -58,12 +58,11 @@ from fantasy_helper.pipeline.ingest import (
 )
 from fantasy_helper.pipeline.league_screen import ScreenParts, build_screen
 from fantasy_helper.pipeline.lock_calls import dedupe_key, lock_or_pass_call
-from fantasy_helper.pipeline.odds_calls import odds_call
 from fantasy_helper.pipeline.reconcile import LeagueCheck, reconcile
 from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
-from fantasy_helper.pipeline.weekly import WeekForecast, head_to_head, week_forecast
+from fantasy_helper.pipeline.weekly import WeekForecast, head_to_head, log_odds, week_forecast
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.daily import daily_report, lock_in_cards, lock_in_unavailable
 from fantasy_helper.reports.head_to_head import head_to_head_card
@@ -231,11 +230,12 @@ def _league_daily(
             move_cards, moves = _engine_moves(session, out, ahead, user, now)
             cards += move_cards
             forecast = _forecast(out, ahead)
+            if forecast is not None:
+                logged = _log_odds(session, league, ahead, forecast, user, now)
+                forecast, out.odds, out.odds_failure = logged
     elif locked is not None:
         ahead, forecast = locked.weekly, locked.forecast
-        out.odds_failure = locked.forecast_failure
-    if ahead is not None and forecast is not None:
-        _log_odds(session, out, ahead, forecast, user, now)
+        out.odds, out.odds_failure = locked.odds, locked.forecast_failure
     # Lock cards or move cards still make a report when the recap can't be built.
     decisions = lock_in or out.moves > 0
     sheet = None
@@ -378,29 +378,24 @@ def _forecast(out: LeagueDaily, ws: WeeklySheet) -> WeekForecast | None:
 
 def _log_odds(
     session: Session,
-    out: LeagueDaily,
+    league: League,
     ws: WeeklySheet,
     forecast: WeekForecast,
     user: User,
     now: datetime,
-) -> None:
-    """Log the chance to win while a game is still ahead, under the key the weekly run uses:
-    whichever run comes first logs it, and the other finds its row (ADR 0053)."""
-    if ws.first_tip_utc is None or ws.first_tip_utc <= now:
-        return
+) -> tuple[WeekForecast, Recommendation | None, FailureKind | None]:
+    """Log the chance to win while a game is still ahead (`weekly.log_odds`): the forecast to
+    show, the call as logged, and what broke. A failure drops only the call."""
     try:
         with session.begin_nested():
-            call = odds_call(ws, forecast.matchup, user=user, now=now)
-            if call is not None:
-                key, rec = call
-                out.odds, _ = log_call(session, rec, key, now=now)
+            logged = log_odds(session, ws, forecast, user=user, now=now)
     except Exception as exc:
-        out.odds_failure = classify_exception(exc)
-        log.error(
-            "matchup_odds_failed",
-            platform=out.league.platform.value,
-            kind=out.odds_failure.value,
-        )
+        kind = classify_exception(exc)
+        log.error("matchup_odds_failed", platform=league.platform.value, kind=kind.value)
+        return forecast, None, kind
+    if logged is None:
+        return forecast, None, None
+    return logged.forecast, logged.call, None
 
 
 def _broken(out: LeagueDaily) -> list[str]:
@@ -523,7 +518,8 @@ class _LockIn:
     new: int  # calls logged by this run
     weekly: WeeklySheet | None = None  # the week ahead (None: it couldn't be loaded)
     forecast: WeekForecast | None = None
-    forecast_failure: FailureKind | None = None
+    odds: Recommendation | None = None  # the chance to win, as logged
+    forecast_failure: FailureKind | None = None  # the forecast or its call broke
 
 
 def _lock_in_cards(
@@ -554,6 +550,11 @@ def _lock_in_cards(
         logged_calls.append(LoggedLockCall(dedupe_key=key, call=logged))
         new += int(created)
     views = _weekly_views(session, league, now, box_scores)
+    forecast, odds, failure = views.forecast, None, views.failure
+    if views.sheet is not None and forecast is not None:
+        forecast, odds, failure = _log_odds(session, league, views.sheet, forecast, user, now)
+    # The opponent card keeps this run's own chance: it says how many of his starters are untold,
+    # and a tap since the call was logged changes that (ADR 0037). The screen shows the logged one.
     matchup = None if views.forecast is None else views.forecast.matchup
     return _LockIn(
         cards=lock_in_cards(sheet, calls, matchup, views.head_to_head),
@@ -561,8 +562,9 @@ def _lock_in_cards(
         calls=logged_calls,
         new=new,
         weekly=views.sheet,
-        forecast=views.forecast,
-        forecast_failure=views.failure,
+        forecast=forecast,
+        odds=odds,
+        forecast_failure=failure,
     )
 
 

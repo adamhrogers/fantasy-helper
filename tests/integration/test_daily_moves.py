@@ -185,6 +185,7 @@ def test_moves_that_cant_be_logged_are_a_warning_and_the_recap_still_ships(
         raise error
 
     monkeypatch.setattr(daily_pipeline, "log_call", broken)
+    monkeypatch.setattr(weekly_pipeline, "log_call", broken)  # the chance to win
     world = streaming_world(session)
     out = run_league(session, world.league, NOW)
     assert out.failure is None
