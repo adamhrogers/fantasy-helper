@@ -140,7 +140,7 @@ This follows your order, with two additions. A5 is needed because daily sheets a
 - Every attempt, including retries, is traced and tagged with the run ID, internal league ID, setup and prompt version. Never use league names as tags. For A1's made-up call, the league tag is `synthetic`.
 - A separate LangSmith client reports send errors and has a time limit for sending. **A trace ID created by our app doesn't prove that LangSmith received the trace.** We only accept a draft if there were no errors and sending finished in time. A1 tests this with fake LangSmith servers.
 - Ops alerts can include failure types, counts and total cost, but never league data.
-- **CI smoke-trace fix:** I found no committed fix as of 2026-11-29. After a fresh fetch, `main` still uses the deprecated `read_run()`, and that file hasn't changed since M0. I can't see uncommitted work elsewhere. The fix stays separate, and nothing here depends on it.
+- **CI smoke-trace fix:** done 2026-12-24. The smoke trace is read back with LangSmith's v2 lookup (`client.runs.retrieve`), because the old one (`read_run()`) stops working on 2027-02-15. The fix is separate, and nothing here depends on it.
 
 ## Setting up the keys (you enter every secret)
 
