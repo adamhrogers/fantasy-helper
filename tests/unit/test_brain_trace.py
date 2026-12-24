@@ -75,7 +75,7 @@ def gateway(
         executor=LiveExecutor(SecretStr(CLAUDE_KEY), base_url=claude.url),
         tracer=tracer,
         budget=Budget(Decimal(limit)),
-        model="claude-sonnet-5-5",
+        model="claude-sonnet-5-6",
         effort="medium",
         sleep=(sleeps if sleeps is not None else []).append,
     )
@@ -458,7 +458,7 @@ def model_call(run_id: uuid.UUID) -> Any:
     from fantasy_helper.brain.gateway import ModelCall
 
     return ModelCall(
-        "claude-sonnet-5-5", "medium", 16_000, 30.0, REQUEST.prompt, REQUEST.schema, run_id
+        "claude-sonnet-5-6", "medium", 16_000, 30.0, REQUEST.prompt, REQUEST.schema, run_id
     )
 
 
@@ -681,7 +681,7 @@ settings = Settings.model_validate({
 gw = Gateway(
     executor=LiveExecutor(SecretStr("sk-fake-claude-key"), base_url=claude.url),
     tracer=LangSmithTracer(settings, send_timeout=1.0),
-    budget=Budget(Decimal("1.00")), model="claude-sonnet-5-5", effort="medium",
+    budget=Budget(Decimal("1.00")), model="claude-sonnet-5-6", effort="medium",
 )
 result = gw.run(check_request("run-1"))
 print("DONE", result.outcome.value, flush=True)
@@ -748,7 +748,7 @@ settings = Settings.model_validate({
 gw = Gateway(
     executor=LiveExecutor(SecretStr("sk-fake-claude-key"), base_url=claude.url),
     tracer=LangSmithTracer(settings, send_timeout=1.0),
-    budget=Budget(Decimal("1.00")), model="claude-sonnet-5-5", effort="medium",
+    budget=Budget(Decimal("1.00")), model="claude-sonnet-5-6", effort="medium",
 )
 result = gw.run(check_request("run-1"))
 print("DONE", result.outcome.value, flush=True)
@@ -843,7 +843,7 @@ for name, body in CASES.items():
     gw = Gateway(
         executor=LiveExecutor(SecretStr("sk-fake-claude-key"), base_url=claude.url),
         tracer=LangSmithTracer(settings, send_timeout=10.0),
-        budget=Budget(Decimal("1.00")), model="claude-sonnet-5-5", effort="medium",
+        budget=Budget(Decimal("1.00")), model="claude-sonnet-5-6", effort="medium",
     )
     result = gw.run(check_request("run-1"))
     print("CASE", name, result.outcome.value, result.attempts[0].trace_sent, flush=True)
@@ -896,7 +896,7 @@ def test_a_key_with_a_line_break_makes_no_request_and_appears_nowhere(
         executor=LiveExecutor(SecretStr(key), base_url=claude.url),
         tracer=LangSmithTracer(settings),
         budget=Budget(Decimal("1.00")),
-        model="claude-sonnet-5-5",
+        model="claude-sonnet-5-6",
         effort="medium",
     )
     result = gw.run(REQUEST)

@@ -8,6 +8,7 @@ mean here (the play probability is 1 unless a test says otherwise).
 import json
 from datetime import date
 from itertools import pairwise
+from typing import cast
 from uuid import UUID, uuid4
 
 import pytest
@@ -16,9 +17,9 @@ from fantasy_helper.domain.league import RosterSlot
 from fantasy_helper.domain.player import Position
 from fantasy_helper.engine.distributions import GameDistribution
 from fantasy_helper.engine.schedule import PlayerWeek, project_week
-from fantasy_helper.engine.stream_lineups import MoveLineups, move_lineups
+from fantasy_helper.engine.stream_lineups import MoveLineups, choice_lineups, move_lineups
 from fantasy_helper.engine.streaming import plan_streams
-from fantasy_helper.pipeline.stream_calls import _lineups_json
+from fantasy_helper.pipeline.stream_calls import lineups_json
 
 C, PG, SF = (Position.C,), (Position.PG,), (Position.SF,)
 MON, TUE, WED = date(2026, 11, 2), date(2026, 11, 3), date(2026, 11, 4)
@@ -208,14 +209,14 @@ def test_json_is_sorted_and_the_same_every_time() -> None:
     backward = MoveLineups(
         no_move={b: (TUE,), a: (WED, MON)}, engine={a: (MON,), b: (TUE,)}, baseline=None
     )
-    out = _lineups_json(forward)
+    out = lineups_json(forward)
     assert out == {
         "no_move": {str(b): ["2026-11-03"], str(a): ["2026-11-02", "2026-11-04"]},
         "engine": {str(b): ["2026-11-03"], str(a): ["2026-11-02"]},
         "baseline": None,
     }
-    assert json.dumps(out) == json.dumps(_lineups_json(backward))
-    assert list(out["no_move"]) == [str(b), str(a)]  # type: ignore[call-overload]
+    assert json.dumps(out) == json.dumps(lineups_json(backward))
+    assert list(cast(dict[str, object], out["no_move"])) == [str(b), str(a)]
 
 
 def test_a_baseline_added_then_dropped_by_earlier_moves_is_none() -> None:
@@ -282,3 +283,51 @@ def test_a_tie_goes_to_the_roster_for_a_later_move_too() -> None:
     assert two.no_move == one.engine
     assert two.engine == {rostered.player_id: (TUE,), first_add.player_id: (MON,)}
     assert two.baseline == two.engine
+
+
+# --- another chooser's moves, against the engine's plan (ADR 0046) ------------------------------
+
+
+def test_a_choice_that_matches_the_plan_has_the_plan_as_its_baseline() -> None:
+    roster, fas = world()
+    move = (fas[0].player_id, roster[2].player_id)
+    (one,) = choice_lineups(roster, fas, SLOTS, [move], [move])
+    (engine,) = move_lineups(roster, fas, SLOTS, [move], baseline_add=None)
+    assert (one.no_move, one.engine) == (engine.no_move, engine.engine)
+    assert one.baseline == one.engine
+
+
+def test_a_different_choice_is_compared_with_the_engines_move_from_the_same_roster() -> None:
+    roster, fas = world()
+    big, guard, idle = roster
+    w1, w2, _ = fas
+    plan = [(w1.player_id, idle.player_id), (w2.player_id, guard.player_id)]
+    # The chooser takes w2 first, for the same drop; then w1 for guard.
+    one, two = choice_lineups(
+        roster, fas, SLOTS, [(w2.player_id, idle.player_id), (w1.player_id, guard.player_id)], plan
+    )
+    monday = {big.player_id: (MON,), guard.player_id: (MON,)}
+    assert one.no_move == monday
+    assert one.engine == monday | {w2.player_id: (TUE,)}
+    assert one.baseline == monday | {w1.player_id: (TUE, WED)}
+    # Move 2 starts from the chooser's own first move. The plan's second move adds w2, who is
+    # already there, so there is nothing to compare with.
+    assert two.no_move == one.engine
+    assert two.engine[w1.player_id] in ((TUE, WED), (WED,))
+    assert two.baseline is None
+
+
+def test_where_the_engine_stopped_the_baseline_is_making_no_move() -> None:
+    roster, fas = world()
+    (one,) = choice_lineups(roster, fas, SLOTS, [(fas[0].player_id, roster[2].player_id)], [])
+    assert one.baseline == one.no_move
+    assert one.engine != one.no_move
+
+
+def test_a_choice_that_cannot_be_made_is_an_error_never_a_missing_lineup() -> None:
+    roster, fas = world()
+    with pytest.raises(ValueError, match="can't be made"):
+        choice_lineups(roster, fas, SLOTS, [(uuid4(), roster[2].player_id)], [])
+    move = (fas[0].player_id, roster[2].player_id)
+    with pytest.raises(ValueError, match="can't be made"):
+        choice_lineups(roster, fas, SLOTS, [move, move], [])

@@ -68,3 +68,49 @@ def move_lineups(
         added_before.add(add)
         current = engine_roster
     return out
+
+
+def choice_lineups(
+    roster: Sequence[PlayerWeek],
+    free_agents: Sequence[PlayerWeek],
+    slots: Sequence[RosterSlot],
+    moves: Sequence[tuple[UUID, UUID]],
+    plan: Sequence[tuple[UUID, UUID]],
+) -> list[MoveLineups]:
+    """The lineups for another chooser's moves (the AI's), each graded against the engine's own
+    move at the same rank (ADR 0046). `moves` is replayed in order, as in `move_lineups`; `engine`
+    is the lineup with the chooser's move made, the name every graded call uses for its own.
+
+    `baseline` is the same roster with the engine's move at that rank instead. Where the engine
+    made fewer moves it is the no-move lineup. It is None where the engine's move can't be made
+    from that roster: the chooser already made it, added its player or dropped its drop."""
+    fa_by_id = {fa.player_id: fa for fa in free_agents}
+    current = list(roster)
+    out: list[MoveLineups] = []
+    for rank, (add, drop) in enumerate(moves):
+        after = _swap(current, fa_by_id, add, drop)
+        if after is None:
+            raise ValueError(f"the move add {add}, drop {drop} can't be made at that point")
+        no_move = project_week(current, slots).started
+        engine = project_week(after, slots).started
+        baseline: Lineup | None
+        if rank >= len(plan):
+            baseline = no_move
+        elif plan[rank] == (add, drop):
+            baseline = engine
+        else:
+            instead = _swap(current, fa_by_id, *plan[rank])
+            baseline = None if instead is None else project_week(instead, slots).started
+        out.append(MoveLineups(no_move=no_move, engine=engine, baseline=baseline))
+        current = after
+    return out
+
+
+def _swap(
+    roster: Sequence[PlayerWeek], fa_by_id: dict[UUID, PlayerWeek], add: UUID, drop: UUID
+) -> list[PlayerWeek] | None:
+    """The roster with `drop` out and `add` in at the end, or None when that can't be done."""
+    held = {p.player_id for p in roster}
+    if add not in fa_by_id or add in held or drop not in held:
+        return None
+    return [*(p for p in roster if p.player_id != drop), fa_by_id[add]]

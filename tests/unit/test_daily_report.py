@@ -1,6 +1,7 @@
 """Lock hints and the daily report's cards, from a hand-built sheet (no database)."""
 
 from datetime import UTC, date, datetime
+from html import unescape
 from uuid import uuid4
 
 from fantasy_helper.adapters.sleeper import mapper as sleeper
@@ -164,3 +165,20 @@ def test_the_local_page_draws_bullets_as_a_list_and_the_days_first_game() -> Non
     )
     assert "No NBA games on Fri Nov 6." in off
     assert "First game" not in render([report], title="x", league_names={})  # nothing to say
+
+
+def test_the_local_page_says_whose_words_it_holds() -> None:
+    code = ReportDocument(
+        user_id=uuid4(), league_id=uuid4(), kind=ReportKind.DAILY, for_date=date(2026, 11, 6),
+        generated_at=NOW, cards=(), engine_only=True,
+    )  # fmt: skip
+    claude = code.model_copy(update={"league_id": uuid4(), "engine_only": False})
+
+    def page(*reports: ReportDocument) -> str:
+        return unescape(render(reports, title="Daily report", league_names={}))
+
+    assert "written by code (engine-only)" in page(code, code)
+    assert "with Claude's words, every number by code" in page(claude, claude)
+    mixed = page(claude, code)
+    assert "with Claude's words in 1 of 2 leagues, every number by code" in mixed
+    assert "engine-only" not in mixed

@@ -18,7 +18,7 @@ The rules stay the same: code computes every number, every recommendation is log
 
 | Topic | Decision |
 |---|---|
-| Model | Sonnet 5.5, medium effort, both configurable. Compare with low effort on the same saved facts. |
+| Model | Sonnet 5.6 (Sonnet 5.5 until 2026-12-24), medium effort, both configurable. Compare with low effort on the same saved facts. |
 | Registry | Engine rows don't change. Each AI-backed recommendation gets its own row. A new log records every attempt. Grading never counts the same move twice. |
 | First call | Made-up data first. Real sheets only once the guardrails work, run by hand first. From then on, real sheets may go to Anthropic and LangSmith, including in scheduled reports. |
 | Trace failure | Not set up: don't call Claude. A send error or timeout: discard the draft, use the engine-only report, record the cost and warn. Don't poll LangSmith to read the trace back. |
@@ -194,12 +194,12 @@ After the deploy that adds A6's table, you'll also need to rerun `scripts/readon
 
 **Before each call:** code calculates the most it could cost and stops if that could go over $1. For input, it counts one token per UTF-8 byte of the prompt and schema, plus 2,000 for overhead. For output, it uses the full `max_tokens`. A1 compares this limit with real usage. If usage ever exceeds it, calls stop until it's fixed. If usage is missing, the attempt counts at its maximum cost, unless the API rejected the request with a 4xx error.
 
-**Estimated daily cost:** three leagues, with one draft each. Prices were [checked on 2026-11-29](https://platform.claude.com/docs/en/about-claude/pricing.md).
+**Estimated daily cost:** three leagues, with one draft each. Prices were [checked on 2026-12-24](https://platform.claude.com/docs/en/about-claude/pricing.md).
 
 | Model | Input / output, per million tokens | Estimated cost per day |
 |---|---|---|
-| **Sonnet 5.5** (chosen) | $2 / $10 | **$0.20–0.29** |
-| Opus 5.5 | $4 / $20 | $0.40–0.58 |
+| **Sonnet 5.6** (chosen) | $2 / $10 | **$0.20–0.29** |
+| Opus 5.6 | $4 / $20 | $0.40–0.58 |
 | Haiku 5.5 (prompts up to 100K tokens) | $0.10 / $0.50 | $0.01–0.015 |
 
 - **These sizes are assumptions, not measurements:** about 18K input tokens and 3–6K output tokens per league. Thinking counts as output. We'll replace them with real numbers from A1, A3 and A5.
@@ -216,6 +216,7 @@ After the deploy that adds A6's table, you'll also need to rerun `scripts/readon
   - Use one short transaction per league to check tip-off again, log the AI rows and replace the report. If it fails, the engine-only report stays. Update `result.reports` too, so the page and push match.
   - **Dry runs make no model calls.** A fallback adds a warning without failing the run. Check how the phone app shows AI reports, and label the new cards.
   - The five-morning count starts after this.
+  - **Status (2026-12-22): built, not merged** (ADR 0052, no migration). `pipeline/brain_report.py` is the step, `reports/ai.py` the cards, `pipeline/writer_runs.py` what previews and reports share. Off by default (`--ai`, or `FH_DAILY_AI`, which only the cloud's daily job sets). `fh brain preview --daily` tries it on a saved daily sheet. Picks are saved with their lineups, so they can be graded. On 2026-12-24 Adam compared medium and low effort on one league (about $0.053 against $0.047, both needing a rewrite for the same reason, since loosened: ADR 0044) and recorded a new reply, which passes the guardrails. Medium stays for now. Before the merge: find out why one of the three leagues failed its rewrite, and fill the two cloud keys ([runbooks/ai-reports.md](runbooks/ai-reports.md)).
 - **The rest of lane B:** the remaining call types, follow detection, preflight checks and the news adapter. Follow detection counts an AI and engine pair once. Each piece gets its own brief. If one changes the calls in the report, finish it before starting the five-morning count.
 
 **Work that can run in parallel, in separate worktrees**
@@ -277,7 +278,7 @@ Write one ADR per choice, in the PR that makes it. The next number is 0038, but 
 - `brain/check.py`: a small made-up sheet, a short prompt and a small answer schema. Don't use any real players, teams, leagues or data. This isn't `ReportDraft`.
 - `cli/brain.py`: `fh brain check [--effort low|medium]`, registered in `cli/main.py`.
 - `observability/tracing.py`: a separate client that reports send errors, plus a time-limited send.
-- `config/settings.py` and `.env.example`: add `FH_BRAIN_MODEL` (`claude-sonnet-5-5`), `FH_BRAIN_EFFORT` (`medium`) and `FH_BRAIN_RUN_LIMIT_USD` (`1.00`). Reject invalid effort values and limits of $0 or less.
+- `config/settings.py` and `.env.example`: add `FH_BRAIN_MODEL` (`claude-sonnet-5-6`), `FH_BRAIN_EFFORT` (`medium`) and `FH_BRAIN_RUN_LIMIT_USD` (`1.00`). Reject invalid effort values and limits of $0 or less.
 - `pyproject.toml` and `uv.lock`: add `anthropic`, `langchain-core` and `langchain-anthropic`. Version 1.7.13 of the last one was the latest found on 2026-11-29. Use only as many type-checking exceptions as needed. Don't add LangGraph or MCP yet.
 - Add tests, the three A1 ADRs and their index entries, the command in `CLAUDE.md`, and the laptop key steps in `docs/runbooks/accounts-and-secrets.md`.
 

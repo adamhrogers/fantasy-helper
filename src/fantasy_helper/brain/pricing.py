@@ -1,7 +1,7 @@
 """Dated model prices and the cost of one request (ADR 0040).
 
 Prices are US dollars per million tokens, from Anthropic's pricing page as checked on
-2026-11-29: global routing, standard speed, no batch. A model that has no entry here is never
+2026-12-24: global routing, standard speed, no batch. A model that has no entry here is never
 called. Money is `Decimal` everywhere, and each token is priced once.
 """
 
@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_CEILING, Decimal
 
-PRICES_CHECKED_ON = date(2026, 11, 29)
+PRICES_CHECKED_ON = date(2026, 12, 24)
 
 _PER_MILLION = Decimal(1_000_000)
 _MONEY_STEP = Decimal("0.000001")
@@ -54,7 +54,10 @@ def _rates(i: str, w5: str, w1: str, r: str, o: str) -> Rates:
     return Rates(Decimal(i), Decimal(w5), Decimal(w1), Decimal(r), Decimal(o))
 
 
+# The 5.5 models cost the same as 5.6 and stay priced, so FH_BRAIN_MODEL can still name them.
 _FLAT: dict[str, Rates] = {
+    "claude-opus-5-6": _rates("4", "5", "8", "0.20", "20"),
+    "claude-sonnet-5-6": _rates("2", "2.50", "4", "0.10", "10"),
     "claude-opus-5-5": _rates("4", "5", "8", "0.20", "20"),
     "claude-sonnet-5-5": _rates("2", "2.50", "4", "0.10", "10"),
 }

@@ -3,9 +3,9 @@
 `check`, `draft` and `preview` make traced, cost-limited calls to Claude. They ask before they
 send anything, and the answer to that question defaults to no. Run them in your own Terminal: they
 cost real money. `check` and `draft` use made-up data and write nothing. `preview` reads a saved
-weekly sheet in a read-only transaction; its only writes are the attempt log's (ADR 0047), so a
-rerun with the same inputs reuses the saved draft for free and earlier previews of the same date
-count against the run limit. None of them saves a report or a call in the registry, or sends
+weekly or daily sheet in a read-only transaction; its only writes are the attempt log's (ADR 0047),
+so a rerun with the same inputs reuses the saved draft for free and earlier previews of the same
+date count against the run limit. None of them saves a report or a call in the registry, or sends
 anything to your phone.
 
 `bad-drafts` is free: it runs the guardrails on hand-written drafts, with no model and no database.
@@ -26,7 +26,7 @@ from fantasy_helper.brain.briefing import brief, number
 from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.check import check_request
 from fantasy_helper.brain.draft import ROLE as WRITER
-from fantasy_helper.brain.draft import first_request, made_up_sheet, rewrite_request
+from fantasy_helper.brain.draft import first_request, made_up_sheet
 from fantasy_helper.brain.gateway import (
     ATTEMPT_NOT_SAVED,
     LEAGUE_TAG_SYNTHETIC,
@@ -50,16 +50,16 @@ from fantasy_helper.brain.prompts import catalog
 from fantasy_helper.cli._common import fail, transaction
 from fantasy_helper.config import Settings, get_settings
 from fantasy_helper.config.settings import role_model
-from fantasy_helper.domain.facts import FactLockChoice
+from fantasy_helper.domain.brain_attempts import AttemptPurpose
+from fantasy_helper.domain.facts import FactLockChoice, SheetKind
 from fantasy_helper.observability.tracing import LangSmithTracer, tracing_ready
 from fantasy_helper.pipeline.brain_preview import (
     PreviewError,
-    attempt_match,
-    attempt_record,
     earlier_previews,
     load_preview,
-    save_attempt,
 )
+from fantasy_helper.pipeline.writer_runs import attempt_record
+from fantasy_helper.storage.repositories import brain_attempts
 
 app = typer.Typer(
     help="The Claude gateway and the writer: check, draft, preview, bad drafts, setup.",
@@ -77,11 +77,13 @@ def make_gateway(
     claude_url: str | None = None,
     on_reply: Callable[[bytes], None] | None = None,
     already_spent: Decimal = Decimal(0),
+    deadline: float | None = None,
 ) -> Gateway:
     """The real gateway for these settings. `claude_url` is only for tests, which point it at a
     fake server on this computer; the command never sets it. `on_reply` sees each 200 reply's
     body (for `fh fixtures record --draft`). The model is the role's (`config.role_model`).
-    `already_spent` is what earlier runs of the same report date cost: the limit covers them too."""
+    `already_spent` is what earlier runs of the same report date cost: the limit covers them too.
+    `deadline` is a `time.monotonic()` reading no attempt may run past (the scheduled run's)."""
     from fantasy_helper.brain.live import LiveExecutor  # slow to import, so only when needed
 
     executor = None
@@ -98,6 +100,7 @@ def make_gateway(
         budget=Budget(settings.brain_run_limit_usd, already_spent=already_spent),
         model=role_model(settings, role).model,
         effort=effort,
+        deadline=deadline,
     )
 
 
@@ -295,43 +298,44 @@ def preview(
     effort: Annotated[
         Effort | None, typer.Option(help="How hard the model thinks. Default: your setting.")
     ] = None,
+    daily: Annotated[
+        bool, typer.Option("--daily", help="Draft the daily report instead of the weekly overview.")
+    ] = False,
 ) -> None:
-    """Draft the overview for a league's latest SAVED weekly sheet and show it. Reads the
-    database in a read-only transaction. Each attempt is saved to the attempt log (ADR 0047): a
-    rerun with the same inputs shows the saved draft for free, and earlier previews of the same
-    date count against the run limit. Saves no report, no call in the registry and no grade.
-    Paid: run it in your own Terminal."""
+    """Draft the words for a league's latest SAVED weekly sheet (or daily one, with --daily) and
+    show them. Reads the database in a read-only transaction. Each attempt is saved to the attempt
+    log (ADR 0047): a rerun with the same inputs shows the saved draft for free, and earlier
+    previews of the same date count against the run limit. Saves no report, no call in the registry
+    and no grade. Paid: run it in your own Terminal."""
     settings = get_settings()
     if settings.database_url is None:
         raise fail("DATABASE_URL is not set (see .env.example)")
     url = settings.database_url.get_secret_value()
     chosen: Effort = effort if effort is not None else role_model(settings, WRITER).effort
     model = role_model(settings, WRITER).model
+    kind = SheetKind.DAILY if daily else SheetKind.WEEKLY
     preview_id = uuid.uuid4()
     try:
         with transaction(url) as session:
-            loaded = load_preview(session, league)
+            loaded = load_preview(session, league, kind)
             league_tag = str(loaded.league_id)
             request = first_request(loaded.briefing, str(preview_id), league_tag)
-            rewrite = rewrite_request(loaded.briefing, ["-"], str(preview_id), league_tag)
-            match = attempt_match(
-                loaded,
-                setup=request.setup,
-                model=model,
-                effort=chosen,
-                prompt_version=request.prompt_version,
+            earlier = earlier_previews(
+                session, loaded, run_id=str(preview_id), model=model, effort=chosen
             )
-            earlier = earlier_previews(session, match, rewrite.prompt_version)
     except PreviewError as exc:
         raise fail(str(exc)) from None
-    typer.echo(f"league {loaded.league_id}: weekly sheet {loaded.sheet_id}, as of {loaded.as_of}")
+    typer.echo(
+        f"league {loaded.league_id}: {kind.value} sheet {loaded.sheet_id}, as of {loaded.as_of}"
+    )
 
     if earlier.draft is not None:
+        found = earlier.draft.draft
         typer.echo(
-            f"REUSED: attempt {earlier.draft.attempt_id} (trace {earlier.draft.trace_id}) drafted "
+            f"REUSED: attempt {found.attempt_id} (trace {found.trace_id}) drafted "
             "this for exactly these inputs. No call was made; this cost $0."
         )
-        print_writer_result(reuse(loaded.briefing, earlier.draft.draft))
+        print_writer_result(reuse(loaded.briefing, found.draft))
         typer.echo("")
         typer.echo("Nothing new was saved: no attempt, no report, no registry call, no grade.")
         return
@@ -342,16 +346,22 @@ def preview(
         chosen,
         "preview",
         attempts=MAX_TOTAL_ATTEMPTS,
-        sends="this league's weekly sheet (player and team names, and the engine's numbers)",
+        sends=f"this league's {kind.value} sheet (player and team names, and the engine's numbers)",
         already_spent=earlier.spent,
     )
 
     def save(seen: WriterAttempt) -> None:
         record = attempt_record(
-            loaded, preview_id, model=model, effort=chosen, seen=seen, now=datetime.now(UTC)
+            loaded,
+            preview_id,
+            purpose=AttemptPurpose.PREVIEW,
+            model=model,
+            effort=chosen,
+            seen=seen,
+            now=datetime.now(UTC),
         )
         with transaction(url) as session:
-            save_attempt(session, record)
+            brain_attempts.save(session, record)
 
     result = run_writer(
         make_gateway(settings, chosen, already_spent=earlier.spent),

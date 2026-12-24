@@ -53,13 +53,16 @@ API_SECRETS=(fh-api-database-url fh-supabase-url fh-app-origins fh-vapid-public-
 # is the VAPID subject (the app's own address; one source, so it can't drift from the CORS list).
 # Both VAPID secrets are made by scripts/vapid-setup.sh, never typed.
 PUSH_SECRETS=(fh-vapid-private-key)
+# The Claude and LangSmith keys (ADR 0052). Only fh-reports may read them, and the deploy gives them
+# to the daily job alone. They are never in GitHub.
+BRAIN_SECRETS=(fh-anthropic-api-key fh-langsmith-api-key)
 # The backup job's own R2 token, for the locked backup bucket (ADR 0031). Only fh-backup reads it,
 # so the jobs that fetch from the public internet can never reach, change or delete a backup.
 BACKUP_SECRETS=(fh-backup-r2-access-key-id fh-backup-r2-secret-access-key)
 # What fh-backup reads: its token, the database (it copies the ciphertext as it is, so NO encryption
 # key), the shared R2 endpoint, and the two ops channels. Nothing else.
 BACKUP_READS=(fh-database-url fh-r2-endpoint fh-ntfy-topic fh-healthchecks-ping-key "${BACKUP_SECRETS[@]}")
-SECRETS=("${SNAPSHOT_SECRETS[@]}" "${DATABASE_SECRETS[@]}" "${API_SECRETS[@]}" "${PUSH_SECRETS[@]}" "${BACKUP_SECRETS[@]}")
+SECRETS=("${SNAPSHOT_SECRETS[@]}" "${DATABASE_SECRETS[@]}" "${API_SECRETS[@]}" "${PUSH_SECRETS[@]}" "${BRAIN_SECRETS[@]}" "${BACKUP_SECRETS[@]}")
 # Public sample images, only until the first deploy replaces them.
 PLACEHOLDER=us-docker.pkg.dev/cloudrun/container/job:latest
 PLACEHOLDER_SERVICE=us-docker.pkg.dev/cloudrun/container/hello:latest
@@ -137,6 +140,10 @@ JSON
   done
   # The report jobs sign pushes: the private key, and the app's address (the VAPID subject).
   for secret in "${PUSH_SECRETS[@]}" fh-app-origins; do
+    quiet gcloud secrets add-iam-policy-binding "$secret" \
+      --member "serviceAccount:$SA_REPORTS" --role roles/secretmanager.secretAccessor
+  done
+  for secret in "${BRAIN_SECRETS[@]}"; do
     quiet gcloud secrets add-iam-policy-binding "$secret" \
       --member "serviceAccount:$SA_REPORTS" --role roles/secretmanager.secretAccessor
   done

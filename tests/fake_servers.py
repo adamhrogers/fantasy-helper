@@ -31,7 +31,7 @@ def claude_body(
         "id": "msg_test",
         "type": "message",
         "role": "assistant",
-        "model": "claude-sonnet-5-5",
+        "model": "claude-sonnet-5-6",
         "content": blocks if blocks is not None else [{"type": "text", "text": text}],
         "stop_reason": stop_reason,
         "stop_sequence": None,

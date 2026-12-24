@@ -70,7 +70,7 @@ def gateway(
         executor=executor,
         tracer=tracer or FakeTracer(),
         budget=Budget(Decimal(limit)),
-        model="claude-sonnet-5-5",
+        model="claude-sonnet-5-6",
         effort="medium",
         clock=iter(float(n) for n in range(0, 1000, 2)).__next__,
         sleep=lambda _seconds: None,

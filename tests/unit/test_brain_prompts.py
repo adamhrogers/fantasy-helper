@@ -151,7 +151,7 @@ def test_every_setup_role_has_a_model_and_the_default_is_sonnet_at_medium() -> N
     assert roles <= set(BRAIN_ROLES)
     for role in BRAIN_ROLES:
         found = role_model(Settings(), role)
-        assert (found.model, found.effort) == ("claude-sonnet-5-5", "medium")
+        assert (found.model, found.effort) == ("claude-sonnet-5-6", "medium")
     with pytest.raises(KeyError):
         role_model(Settings(), "editor")
 
@@ -203,7 +203,7 @@ def test_fh_brain_setup_lists_each_setup_role_model_and_prompt() -> None:
     result = CliRunner().invoke(app, ["brain", "setup"])
     assert result.exit_code == 0, result.output
     assert "setup baseline:" in result.output
-    assert "role writer: model claude-sonnet-5-5, effort medium" in result.output
+    assert "role writer: model claude-sonnet-5-6, effort medium" in result.output
     draft = catalog().prompts["writer-draft"]
     assert f"draft: writer-draft-2  sha256 {draft.sha256[:12]}" in result.output
     assert "ask: check-1" in result.output

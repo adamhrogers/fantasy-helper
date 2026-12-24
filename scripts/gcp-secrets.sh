@@ -5,7 +5,7 @@
 # A new value disables the versions before it, so a rotated value stops working in Google too;
 # `gcloud secrets versions enable <n> --secret <name>` brings one back.
 #
-#   scripts/gcp-secrets.sh                     # all twelve
+#   scripts/gcp-secrets.sh                     # all fourteen
 #   scripts/gcp-secrets.sh fh-database-url fh-encryption-key   # just these (the report jobs')
 #   scripts/gcp-secrets.sh fh-ntfy-topic       # just one (to rotate it)
 #
@@ -15,7 +15,7 @@
 set -euo pipefail
 
 # macOS ships bash 3.2, so no associative arrays here.
-NAMES=(fh-r2-endpoint fh-r2-access-key-id fh-r2-secret-access-key fh-ntfy-topic fh-healthchecks-ping-key fh-database-url fh-encryption-key fh-api-database-url fh-supabase-url fh-app-origins fh-backup-r2-access-key-id fh-backup-r2-secret-access-key)
+NAMES=(fh-r2-endpoint fh-r2-access-key-id fh-r2-secret-access-key fh-ntfy-topic fh-healthchecks-ping-key fh-database-url fh-encryption-key fh-api-database-url fh-supabase-url fh-app-origins fh-backup-r2-access-key-id fh-backup-r2-secret-access-key fh-anthropic-api-key fh-langsmith-api-key)
 prompt_for() {
   case "$1" in
     fh-r2-endpoint) echo "R2 endpoint (https://<account id>.r2.cloudflarestorage.com, nothing after .com)" ;;
@@ -29,6 +29,8 @@ prompt_for() {
     fh-supabase-url) echo "The prod Supabase project URL (https://<project>.supabase.co)" ;;
     fh-backup-r2-access-key-id) echo "The BACKUP bucket's R2 token: access key ID (its own token, not the jobs')" ;;
     fh-backup-r2-secret-access-key) echo "The BACKUP bucket's R2 token: secret access key" ;;
+    fh-anthropic-api-key) echo "The CLOUD's Claude API key (its own key, in the reports workspace with the monthly limit)" ;;
+    fh-langsmith-api-key) echo "The CLOUD's LangSmith API key" ;;
     fh-app-origins) echo "The app's address(es), comma-separated; the FIRST is the app itself (https://not-set.invalid until the app exists)" ;;
     *) return 1 ;;
   esac
@@ -101,6 +103,16 @@ for name in "${NAMES[@]}"; do
   fi
   if [[ "$name" == fh-encryption-key && ${#value} -ne 44 ]]; then
     echo "  ✗ $name: a key from \`fh keygen\` is 44 characters, this one is ${#value}" >&2
+    unset value
+    exit 1
+  fi
+  if [[ "$name" == fh-anthropic-api-key && "$value" != sk-ant-* ]]; then
+    echo "  ✗ $name: a Claude API key starts with sk-ant-" >&2
+    unset value
+    exit 1
+  fi
+  if [[ "$name" == fh-langsmith-api-key && "$value" == sk-ant-* ]]; then
+    echo "  ✗ $name: that's a Claude key; this one is LangSmith's" >&2
     unset value
     exit 1
   fi

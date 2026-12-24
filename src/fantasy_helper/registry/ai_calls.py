@@ -114,6 +114,7 @@ def log_ai_moves(
             "attempt_id": str(source.attempt_id),
             "engine_call_id": str(engine_row.id) if engine_row is not None else None,
             "move": move.model_dump(mode="json"),
+            "confidence_word": words[move_id].value,
         }
         if lineups is not None and move_id in lineups:
             detail["lineups"] = lineups[move_id]

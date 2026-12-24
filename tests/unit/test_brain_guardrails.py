@@ -115,6 +115,16 @@ def test_a_fact_about_another_player_is_rejected() -> None:
     assert kinds(weekly_summary("{p5} averages {p1.per_game}.")) == {K.BINDING}
 
 
+def test_a_card_states_its_own_facts_without_repeating_its_subject() -> None:
+    text = "{p1} is up tonight. The expected value is {l1.expected_value}: {l1.call}."
+    second = GOOD_LOCK["items"][1]
+    ok = check({**GOOD_LOCK, "items": [_item("l1", text), second]}, SHEETS["lock"]())
+    assert ok.checked is not None
+    other = text.replace("l1.expected_value", "l2.expected_value")
+    wrong = check({**GOOD_LOCK, "items": [_item("l1", other), second]}, SHEETS["lock"]())
+    assert kinds(wrong) == {K.BINDING}
+
+
 def test_locks_always_stand_as_the_engine_made_them() -> None:
     verdict = check(GOOD_LOCK, SHEETS["lock"]())
     assert verdict.checked is not None

@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from fantasy_helper.cli._common import REPORTED_EXIT
+from fantasy_helper.cli.run import JOB_SECONDS
 from fantasy_helper.config import Settings
 
 ROOT = Path(__file__).parents[2]
@@ -125,6 +126,7 @@ def test_deployed_secrets_match_the_setup_script_and_the_settings() -> None:
         | set(_bash_array(SETUP, "DATABASE_SECRETS"))
         | set(_bash_array(SETUP, "API_SECRETS"))
         | set(_bash_array(SETUP, "PUSH_SECRETS"))
+        | set(_bash_array(SETUP, "BRAIN_SECRETS"))
         | set(_bash_array(SETUP, "BACKUP_SECRETS"))
     )
     assert {secret for _, secret in mounted} == in_setup
@@ -297,6 +299,36 @@ def test_only_the_report_jobs_can_read_the_private_push_key_and_the_api_only_the
     assert binding in setup
     # No other loop binds a push secret to anyone.
     assert setup.count("${PUSH_SECRETS[@]}") == 2  # the list of all secrets, and that binding
+
+
+def test_only_the_daily_job_gets_the_claude_and_langsmith_keys_and_the_switch() -> None:
+    """The daily run is the only job that calls Claude (ADR 0052). The weekly job, the API and the
+    jobs that fetch from the public internet can't spend money, and no key is in GitHub."""
+    text = DEPLOY.read_text()
+    brain = text.split("BRAIN_SECRETS: >-\n", 1)[1].split("\n", 1)[0]
+    assert re.findall(r"(\w+)=(fh-[\w-]+):latest", brain) == [
+        ("FH_ANTHROPIC_API_KEY", "fh-anthropic-api-key"),
+        ("LANGSMITH_API_KEY", "fh-langsmith-api-key"),
+    ]
+    for job, (_account, secrets, *_rest) in _deploy_calls().items():
+        assert ("$BRAIN_SECRETS" in secrets) == (job == "daily"), job
+    assert text.count("$BRAIN_SECRETS") == 1
+    # Tracing and the switch go to the daily job only, and the switch can be turned off in GitHub.
+    line = next(ln for ln in text.splitlines() if "LANGSMITH_TRACING=true" in ln)
+    assert line.strip().startswith('[ "$1" != daily ] || envs="$envs,FH_DAILY_AI=$DAILY_AI,')
+    assert text.count("LANGSMITH_TRACING") == 1
+    assert "DAILY_AI: ${{ vars.FH_DAILY_AI || 'true' }}" in text
+    setup = SETUP.read_text()
+    assert (
+        'for secret in "${BRAIN_SECRETS[@]}"; do\n'
+        '    quiet gcloud secrets add-iam-policy-binding "$secret" \\\n'
+        '      --member "serviceAccount:$SA_REPORTS"'
+    ) in setup
+    assert setup.count("${BRAIN_SECRETS[@]}") == 2  # the list of all secrets, and that binding
+
+
+def test_the_ai_step_knows_the_daily_jobs_real_time_limit() -> None:
+    assert _deploy_calls()["daily"][3] == f"{JOB_SECONDS // 60}m"
 
 
 def test_the_api_moves_after_the_migration_and_nothing_makes_it_public_but_the_owner() -> None:

@@ -5,7 +5,7 @@ ADR 0044).
    fails here is not read further.
 2. Facts and numbers: the text holds no typed digit, percentage, number word or name. Every
    placeholder is known, and a fact about someone follows that someone's own placeholder in the
-   same sentence.
+   same sentence. (A card's own facts may also stand in its own item's sentence that names nobody.)
 3. Moves: the kept moves are a choice the sheet allows, each has its item, and nothing argues
    with a lock-or-pass call (those always stand, and code adds them, ADR 0043).
 
@@ -278,8 +278,8 @@ class _Context:
     kept: frozenset[str]
 
 
-def _text_problems(label: str, text: str, ctx: _Context) -> Iterator[Problem]:
-    """Stage 2 for one text field."""
+def _text_problems(label: str, text: str, card: str | None, ctx: _Context) -> Iterator[Problem]:
+    """Stage 2 for one text field. `card` is the item's card, or None for the summary."""
     b = ctx.briefing
     for m in PLACEHOLDER.finditer(text):
         key = m.group(1)
@@ -317,7 +317,7 @@ def _text_problems(label: str, text: str, ctx: _Context) -> Iterator[Problem]:
             )
             break
 
-    yield from _binding_problems(label, text, ctx)
+    yield from _binding_problems(label, text, card, ctx)
 
 
 def _sentences(text: str) -> Iterator[list[tuple[str, int]]]:
@@ -342,7 +342,10 @@ def _sentence_spans(text: str) -> Iterator[str]:
     yield text[start:]
 
 
-def _binding_problems(label: str, text: str, ctx: _Context) -> Iterator[Problem]:
+def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) -> Iterator[Problem]:
+    """A fact follows its own subject in the same sentence. One exception: in card m1's own item,
+    "This move gains {m1.gain}" names nobody, so the number can only be read as that card's. Once
+    the sentence names someone else, the rule holds there too."""
     b = ctx.briefing
     for sentence in _sentences(text):
         subject: str | None = None
@@ -352,6 +355,8 @@ def _binding_problems(label: str, text: str, ctx: _Context) -> Iterator[Problem]
                 continue
             fact: Fact | None = b.facts.get(key)
             if fact is None or not fact.owners or subject in fact.owners:
+                continue
+            if subject is None and card is not None and key.split(".")[0] == card:
                 continue
             owners = " or ".join("{" + o + "}" for o in sorted(fact.owners))
             yield Problem(
@@ -450,8 +455,8 @@ def check(answer: object, briefing: Briefing) -> Verdict:
         names=name_patterns(briefing),
         kept=frozenset(kept),
     )
-    for label, text, _card in _fields(draft):
-        problems += _text_problems(label, text, ctx)
+    for label, text, card in _fields(draft):
+        problems += _text_problems(label, text, card, ctx)
         problems += _lock_problems(label, text, ctx)
 
     move_ids = {m.id for m in briefing.moves}

@@ -68,6 +68,13 @@ jobs:
       # (the first of FH_APP_ORIGINS), which is the VAPID subject (ADR 0030).
       PUSH_SECRETS: >-
         FH_VAPID_PRIVATE_KEY=fh-vapid-private-key:latest,FH_APP_ORIGINS=fh-app-origins:latest
+      # The Claude and LangSmith keys (ADR 0052): the daily job only, which is the only one that
+      # calls Claude. Never in GitHub, and never in the group the weekly job shares.
+      BRAIN_SECRETS: >-
+        FH_ANTHROPIC_API_KEY=fh-anthropic-api-key:latest,LANGSMITH_API_KEY=fh-langsmith-api-key:latest
+      # Claude's switch for the morning report. On unless the prod environment says otherwise; to
+      # turn it off, see docs/runbooks/ai-reports.md.
+      DAILY_AI: ${{ vars.FH_DAILY_AI || 'true' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -136,6 +143,8 @@ jobs:
           deploy() {
             envs=FH_ENV=prod,FH_RAW_STORE=r2,FH_LOG_JSON=true
             [ "$7" = - ] || envs="$envs,FH_NEXT_JOB=projects/$PROJECT/locations/$REGION/jobs/$7"
+            # Only the daily job calls Claude, and every call is traced (CLAUDE.md, rule 3).
+            [ "$1" != daily ] || envs="$envs,FH_DAILY_AI=$DAILY_AI,LANGSMITH_TRACING=true"
             gcloud run jobs deploy "$1" --project "$PROJECT" --region "$REGION" --quiet \
               --image "$IMAGE" --service-account "$2" --set-secrets "$3" --args "$4" \
               --tasks 1 --max-retries 0 --task-timeout "$5" --cpu 1 --memory "$6" \
@@ -146,7 +155,7 @@ jobs:
           deploy snapshot-evening "$JOBS_SA" "$SNAPSHOT_SECRETS" snapshot,--set,evening 30m 512Mi -
           deploy migrate "$REPORTS_SA" DATABASE_URL=fh-database-url:latest migrate 10m 512Mi -
           gcloud run jobs execute migrate --project "$PROJECT" --region "$REGION" --wait
-          deploy daily "$REPORTS_SA" "$REPORT_SECRETS" run,daily,--require-snapshot-today 30m 1Gi weekly
+          deploy daily "$REPORTS_SA" "$REPORT_SECRETS,$BRAIN_SECRETS" run,daily,--require-snapshot-today 30m 1Gi weekly
           deploy weekly "$REPORTS_SA" "$REPORT_SECRETS" run,weekly,--require-snapshot-today 30m 1Gi -
           # The backup reads the migrated schema, on its own clock (Cloud Scheduler, 09:17).
           deploy backup "$BACKUP_SA" "$BACKUP_SECRETS" backup,run 15m 1Gi -

@@ -38,7 +38,7 @@ def parse_through_the_executor(body: dict[str, Any]) -> ReportDraft:
     with serving(FakeClaude(body=served)) as claude:
         result = LiveExecutor(SecretStr("sk-fake"), base_url=claude.url).execute(
             ModelCall(
-                "claude-sonnet-5-5",
+                "claude-sonnet-5-6",
                 "medium",
                 request.max_tokens,
                 60.0,

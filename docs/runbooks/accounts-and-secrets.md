@@ -27,7 +27,7 @@ Values live in **Bitwarden** and in the places listed below, never in this repo 
 | `FH_NTFY_TOPIC` | dev topic | | prod's own topic (2026-11-07) | Anyone with a topic can read and send on it. Make a new one with `uv run fh keygen --topic`, set it, resubscribe on the phone |
 | `FH_R2_ENDPOINT`, `FH_R2_ACCESS_KEY_ID`, `FH_R2_SECRET_ACCESS_KEY` | the same token as prod, for now | | 2026-11-07 | Cloudflare → R2 → Manage API tokens: create a token, set it, then delete the old one. The laptop gets its own token at the end of the cutover ([cloud-snapshots.md](cloud-snapshots.md), step 5) |
 | `LANGSMITH_API_KEY` | ✓ | ✓ (2026-11-06) | ✓ (2026-11-07) | Revoke it in LangSmith, set the new one in all three places |
-| `FH_ANTHROPIC_API_KEY` | ✓ | | not here: Secret Manager, before M4 | Revoke it in the Anthropic Console |
+| `FH_ANTHROPIC_API_KEY` | ✓ | | not here: Secret Manager | Revoke it in the Anthropic Console |
 | `FH_HEALTHCHECKS_PING_KEY` | | | 2026-11-14 | Regenerate it in the project's settings |
 
 **Google Secret Manager** (the Cloud Run jobs, ADR 0025 and 0027; the first five filled 2026-11-14, [scheduled-jobs.md](scheduled-jobs.md) setup, step 3; the last two in [prod-database.md](prod-database.md), step 2). Two accounts read them: `fh-jobs` (the snapshot jobs) reads the **first five only**, and `fh-reports` (`daily`, `weekly`, `migrate`) reads all seven. Values are added only with `scripts/gcp-secrets.sh` at a hidden prompt:
@@ -76,7 +76,7 @@ Never paste a key into chat, and never run the paid command through Claude Code.
 | `fh-vapid-private-key` | The key that signs push notifications. **Made by `scripts/vapid-setup.sh`, never typed**; `gcp-secrets.sh` refuses it | `fh-reports` (the `daily` and `weekly` jobs only) | 4 (built; [phone-app.md](phone-app.md) Part 3) |
 | `fh-vapid-public-key` | Its public half, which the API gives the app | `fh-api` | 4 (the same script) |
 | `fh-backup-r2-access-key-id`, `fh-backup-r2-secret-access-key` | A second R2 token (`backup-job`), **scoped to `fantasy-helper-backups` only**. Typed with `scripts/gcp-secrets.sh` before the backups PR merges ([backups.md](backups.md), step 3). `fh-backup` also reads `fh-database-url`, `fh-r2-endpoint`, `fh-ntfy-topic` and `fh-healthchecks-ping-key`, and **never** the encryption key | `fh-backup` only | 5 (built, ADR 0031) |
-| `fh-anthropic-api-key`, `fh-langsmith-api-key` | The Claude key (with a spend limit) and the LangSmith key, for the report jobs | `fh-reports` | Before M4 |
+| `fh-anthropic-api-key`, `fh-langsmith-api-key` | The cloud's own Claude key (in the workspace with the monthly limit) and LangSmith key. Typed with `scripts/gcp-secrets.sh` before B2 merges ([ai-reports.md](ai-reports.md)). If one leaks: revoke it at its source, add a new one, deploy | `fh-reports`, and only the `daily` job is given them | M4 B2 (built, ADR 0052) |
 
 The phone app itself is built by Cloudflare with three build variables (the API's address, the Supabase project URL and the **publishable** key, `sb_publishable_...`). Supabase is retiring the older `anon` key at the end of 2026: if that's what was saved on 2026-11-07, copy the publishable one from the project's API keys page before part 4. The steps are in [phone-app.md](phone-app.md), part 2.
 

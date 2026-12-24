@@ -202,7 +202,7 @@ gh secret set FH_HEALTHCHECKS_PING_KEY --env prod
 
 - [x] Check that your iPhone runs **iOS 16.4 or later** (Settings → General → About). Web Push needs it, and the app has to be added to the Home Screen; we'll do that together in M3.
 - [ ] **Later, not now:**
-  - **Before M4:** the Claude API key goes into **Google Secret Manager** (the report jobs read their secrets there since 2026-11-14, not from GitHub), with a monthly spend limit set in the Anthropic Console. The LangSmith key goes there too: the cloud jobs don't have it yet.
+  - **Before M4:** the Claude API key goes into **Google Secret Manager** (the report jobs read their secrets there since 2026-11-14, not from GitHub), with a monthly spend limit set in the Anthropic Console. The LangSmith key goes there too. The steps are in [ai-reports.md](ai-reports.md).
   - **Before M7:** friend invites need a custom email sender (for example Resend's free tier). That requires a domain you own, about $10–15 a year. Decide whether you want one before the beta.
   - **Before M8:** an API key from the second model provider, for the Skeptic.
 

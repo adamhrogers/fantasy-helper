@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `snapshot-morning` | Cloud Scheduler, 06:17 Eastern | `fh snapshot --set morning` | `snapshot-morning` (06:47) |
 | `snapshot-evening` | Cloud Scheduler, 17:17 Eastern | `fh snapshot --set evening` | `snapshot-evening` (17:47) |
-| `daily` | `snapshot-morning`, when **everything** saved and passed | `fh run daily --require-snapshot-today` | `daily` (07:45: the late-report alert) |
+| `daily` | `snapshot-morning`, when **everything** saved and passed | `fh run daily --require-snapshot-today`, with Claude on (`FH_DAILY_AI`, [ai-reports.md](ai-reports.md)) | `daily` (07:45: the late-report alert) |
 | `weekly` | `daily`, when it finishes | `fh run weekly --require-snapshot-today` | `weekly` (08:00) |
 | `backup` | Cloud Scheduler, 09:17 Eastern (on its own clock, not the chain) | `fh backup run` | `backup` (10:17). Runbook: [backups.md](backups.md) |
 | `migrate` | the deploy | `fh migrate` | none: the deploy waits for it |
