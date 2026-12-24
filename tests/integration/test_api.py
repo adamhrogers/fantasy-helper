@@ -155,6 +155,7 @@ def test_each_user_sees_only_their_own_leagues_and_reports(
     with make_client(engine) as client:
         mine = client.get("/v1/me", headers=a.headers()).json()
         assert [lg["name"] for lg in mine["leagues"]] == ["Ana's league"]
+        assert [lg["format"] for lg in mine["leagues"]] == [None]  # its rules aren't loaded yet
         got = client.get("/v1/reports/daily", headers=a.headers()).json()
         assert got["for_date"] == "2026-11-15"
         # The day's games come with the daily reports (none are scheduled in this test).
@@ -167,11 +168,12 @@ def test_each_user_sees_only_their_own_leagues_and_reports(
 
         # A date with nothing saved is an empty answer, not an error and not someone else's.
         empty = client.get("/v1/reports/weekly", headers=a.headers()).json()
-        assert empty == {"for_date": None, "reports": [], "games": None}
+        assert empty == {"for_date": None, "reports": [], "games": None, "espn_ids": {}}
         assert client.get("/v1/reports/daily?date=2020-01-01", headers=a.headers()).json() == {
             "for_date": None,
             "reports": [],
             "games": None,
+            "espn_ids": {},
         }
         assert client.get("/v1/reports/scorecard", headers=a.headers()).status_code == 422
 
@@ -323,6 +325,15 @@ def lock_world(engine: Engine, people: tuple[Person, Person]) -> Iterator[dict[s
         session.execute(delete(GameLockRow).where(GameLockRow.player_id == player))
         session.execute(delete(NbaGameRow).where(NbaGameRow.id.in_([game, last_season])))
         session.execute(delete(PlayerRow).where(PlayerRow.id == player))
+
+
+def test_each_league_says_how_it_is_played(
+    engine: Engine, people: tuple[Person, Person], lock_world: dict[str, UUID]
+) -> None:
+    a, _ = people
+    with make_client(engine) as client:
+        (league,) = client.get("/v1/me", headers=a.headers()).json()["leagues"]
+    assert (league["platform"], league["format"]) == ("sleeper", "lock_in")
 
 
 def lock_body(person: Person, world: dict[str, UUID], **replace: Any) -> dict[str, str]:

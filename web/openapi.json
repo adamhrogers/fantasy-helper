@@ -169,9 +169,29 @@
         "type": "object"
       },
       "JsonValue": {},
+      "LeagueFormat": {
+        "description": "How grades are sliced (spec: registry `league, platform, format`).",
+        "enum": [
+          "points",
+          "categories",
+          "lock_in"
+        ],
+        "title": "LeagueFormat",
+        "type": "string"
+      },
       "LeagueOut": {
         "additionalProperties": false,
         "properties": {
+          "format": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LeagueFormat"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -404,6 +424,16 @@
       "ReportsOut": {
         "additionalProperties": false,
         "properties": {
+          "espn_ids": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Espn Ids",
+            "type": "object"
+          },
           "for_date": {
             "anyOf": [
               {

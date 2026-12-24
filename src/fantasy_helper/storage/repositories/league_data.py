@@ -7,10 +7,11 @@ from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import delete, func, insert, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from fantasy_helper.domain.league import LeagueRules
+from fantasy_helper.domain.league import LeagueFormat, LeagueRules
 from fantasy_helper.domain.records import (
     MatchupRecord,
     RosterEntryRecord,
@@ -195,6 +196,11 @@ def upsert_transactions(session: Session, league_id: UUID, records: list[Transac
 # ------------------------------------------------------------------------------- reading
 
 
+def _rules(row: LeagueSettingsVersionRow) -> LeagueRules:
+    # The stored JSON includes the computed content_hash, which isn't an input field.
+    return LeagueRules.model_validate({k: v for k, v in row.rules.items() if k != "content_hash"})
+
+
 def latest_rules(session: Session, league_id: UUID) -> tuple[int, LeagueRules] | None:
     """The league's current settings version and rules."""
     row = session.scalars(
@@ -205,9 +211,20 @@ def latest_rules(session: Session, league_id: UUID) -> tuple[int, LeagueRules] |
     ).first()
     if row is None:
         return None
-    # The stored JSON includes the computed content_hash, which isn't an input field.
-    fields = {k: v for k, v in row.rules.items() if k != "content_hash"}
-    return row.version, LeagueRules.model_validate(fields)
+    return row.version, _rules(row)
+
+
+def latest_formats(session: Session, league_ids: Sequence[UUID]) -> dict[UUID, LeagueFormat]:
+    """How each league is played (points, categories, lock-in), by its current rules: one query
+    for all of them. A league whose rules were never loaded is left out."""
+    version = LeagueSettingsVersionRow
+    rows = session.scalars(
+        select(version)
+        .where(version.league_id.in_(league_ids))
+        .ext(distinct_on(version.league_id))
+        .order_by(version.league_id, version.version.desc())
+    )
+    return {row.league_id: _rules(row).format for row in rows}
 
 
 def rules_at_version(session: Session, league_id: UUID, version: int) -> LeagueRules | None:
@@ -221,8 +238,7 @@ def rules_at_version(session: Session, league_id: UUID, version: int) -> LeagueR
     ).first()
     if row is None or not isinstance(row.rules, dict):
         return None  # saved rules that aren't a JSON object can't be read: no rules
-    fields = {k: v for k, v in row.rules.items() if k != "content_hash"}
-    return LeagueRules.model_validate(fields)
+    return _rules(row)
 
 
 def matchups_in_periods(

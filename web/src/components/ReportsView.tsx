@@ -1,4 +1,5 @@
 import type { GameDay, League, Me, ReportDocument, ReportsOut } from '../api/types';
+import type { EspnIds } from '../lib/players';
 import { formatDay, formatTime, freshness, todayIn } from '../lib/freshness';
 import { CardView } from './CardView';
 import { LockControl, lockTargetOf, type LockActions } from './LockControl';
@@ -13,17 +14,29 @@ function platformLabel(platform: string): string {
   return platform ? platform.charAt(0).toUpperCase() + platform.slice(1) : '';
 }
 
+const FORMATS: Record<string, string> = { points: 'Points', categories: 'Categories', lock_in: 'Lock-In' };
+
+/** What kind of league it is, under its own name: "ESPN Points", "Sleeper Lock-In". Only the
+ *  platform when the API sent no format (an older API, or a league whose rules aren't loaded yet)
+ *  or one this app doesn't know. */
+export function leagueType(league: League): string {
+  const format: unknown = league.format;
+  const known = typeof format === 'string' && Object.hasOwn(FORMATS, format) ? FORMATS[format] : '';
+  return [platformLabel(league.platform), known].filter(Boolean).join(' ');
+}
+
 interface SectionProps {
   league: League | null;
   report: ReportDocument | null;
   forDate: string | null;
   timeZone: string;
+  espnIds: EspnIds;
   lockActions?: LockActions;
 }
 
-function LeagueSection({ league, report, forDate, timeZone, lockActions }: SectionProps) {
+function LeagueSection({ league, report, forDate, timeZone, espnIds, lockActions }: SectionProps) {
   const name = league?.name ?? 'League';
-  const details = [league ? platformLabel(league.platform) : '', report ? `Built ${formatTime(report.generated_at, timeZone)}` : '']
+  const details = [league ? leagueType(league) : '', report ? `Built ${formatTime(report.generated_at, timeZone)}` : '']
     .filter(Boolean)
     .join(' · ');
   return (
@@ -50,10 +63,10 @@ function LeagueSection({ league, report, forDate, timeZone, lockActions }: Secti
             );
           }
           return (
-            <CardView key={card.id} card={card}>
+            <CardView key={card.id} card={card} espnIds={espnIds}>
               {target && lockActions && <LockControl target={target} actions={lockActions} />}
               {lockActions && card.kind === 'opponent_locks' && (
-                <OpponentLocks card={card} leagueId={report.league_id} actions={lockActions} />
+                <OpponentLocks card={card} leagueId={report.league_id} actions={lockActions} espnIds={espnIds} />
               )}
             </CardView>
           );
@@ -89,6 +102,8 @@ interface ReportsViewProps {
 export function ReportsView({ reports, me, now, lockActions }: ReportsViewProps) {
   const today = todayIn(me.timezone, now);
   const state = freshness(reports.for_date, today);
+  // Missing from an API older than this app: every player then shows their initials.
+  const espnIds: EspnIds = reports.espn_ids ?? {};
   const byLeague = new Map(reports.reports.map((report) => [report.league_id, report]));
   const known = new Set(me.leagues.map((league) => league.id));
   const unknown = reports.reports.filter((report) => !known.has(report.league_id));
@@ -104,6 +119,7 @@ export function ReportsView({ reports, me, now, lockActions }: ReportsViewProps)
           report={byLeague.get(league.id) ?? null}
           forDate={reports.for_date}
           timeZone={me.timezone}
+          espnIds={espnIds}
           lockActions={lockActions}
         />
       ))}
@@ -114,6 +130,7 @@ export function ReportsView({ reports, me, now, lockActions }: ReportsViewProps)
           report={report}
           forDate={reports.for_date}
           timeZone={me.timezone}
+          espnIds={espnIds}
         />
       ))}
     </>

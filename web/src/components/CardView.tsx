@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Card } from '../api/types';
+import { playersOf, type EspnIds } from '../lib/players';
+import { PlayerPhoto } from './PlayerPhoto';
 import { PointsChart } from './PointsChart';
 
 // A small label for the kinds the app knows. A kind it doesn't know (the API may add some before
@@ -41,17 +43,33 @@ export function CardView({
   card,
   children,
   childrenReplaceItems = false,
+  espnIds = {},
 }: {
   card: Card;
   children?: ReactNode;
   childrenReplaceItems?: boolean;
+  /** ESPN's number for each player, for the photos beside the title. */
+  espnIds?: EspnIds;
 }) {
   const label = kindLabel(card.kind);
   const items = childrenReplaceItems ? [] : itemsOf(card);
+  const players = playersOf(card);
+  const title = <h3 className="card-title">{card.title}</h3>;
   return (
     <article className="card" data-kind={card.kind}>
       {label && <p className="card-kind">{label}</p>}
-      <h3 className="card-title">{card.title}</h3>
+      {players.length > 0 ? (
+        <div className="card-head">
+          <span className="photos">
+            {players.map((player) => (
+              <PlayerPhoto key={player.id} player={player} espnId={espnIds[player.id]} />
+            ))}
+          </span>
+          {title}
+        </div>
+      ) : (
+        title
+      )}
       {card.body && <p className="card-body">{card.body}</p>}
       {childrenReplaceItems && children}
       {items.length > 0 && (

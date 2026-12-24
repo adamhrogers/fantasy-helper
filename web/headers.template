@@ -2,9 +2,10 @@
 # static assets, ADR 0009). The build (vite.config.ts, headers.ts) writes dist/_headers from it,
 # putting the exact API and Supabase addresses, taken from the build variables, in place of the two
 # placeholders: no address lives in this public repo, and the policy lets the app call those two
-# and nothing else. Only this app's own files may run or load.
+# and nothing else. Only this app's own files may run or load, except player photos, which come from
+# ESPN's picture address (src/lib/players.ts) and can only ever be pictures.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' {{CONNECT_ORIGINS}}; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https://a.espncdn.com; font-src 'self'; connect-src 'self' {{CONNECT_ORIGINS}}; manifest-src 'self'; worker-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY

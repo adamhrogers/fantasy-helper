@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import type { ApiResult } from '../api/client';
 import type { Card, LockTarget } from '../api/types';
+import type { EspnIds } from '../lib/players';
 import { isLocked, type LockActions } from './LockControl';
+import { PlayerPhoto } from './PlayerPhoto';
 
 export interface OpponentGame {
   game_id: string;
@@ -56,7 +58,17 @@ export function gameLabel(game: OpponentGame): string {
 /** One opponent starter: a tap per game he played ("he locked this one"). Not tapping means not
  *  known, so there is no "didn't lock" button. Once a game is tapped the others go away, with an
  *  undo, so a starter never has two locks. */
-function OpponentRow({ leagueId, player, actions }: { leagueId: string; player: OpponentPlayer; actions: LockActions }) {
+function OpponentRow({
+  leagueId,
+  player,
+  actions,
+  espnId,
+}: {
+  leagueId: string;
+  player: OpponentPlayer;
+  actions: LockActions;
+  espnId: string | undefined;
+}) {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const target = (game: OpponentGame): LockTarget => ({ league_id: leagueId, player_id: player.player_id, game_id: game.game_id });
@@ -73,7 +85,10 @@ function OpponentRow({ leagueId, player, actions }: { leagueId: string; player: 
   const who = player.slot ? `${player.name} (${player.slot})` : player.name;
   return (
     <li className="opponent-row">
-      <span>{who}</span>
+      <span className="player-line">
+        <PlayerPhoto player={player} espnId={espnId} />
+        {who}
+      </span>
       {locked ? (
         <p className="card-locked">
           Locked {gameLabel(locked)}.{' '}
@@ -101,7 +116,17 @@ function OpponentRow({ leagueId, player, actions }: { leagueId: string; player: 
 
 /** The taps under an opponent-locks card: which game each of the opponent's starters locked, once
  *  the user knows it. They go to the same lock list as the user's own (PUT/DELETE /v1/locks). */
-export function OpponentLocks({ card, leagueId, actions }: { card: Card; leagueId: string; actions: LockActions }) {
+export function OpponentLocks({
+  card,
+  leagueId,
+  actions,
+  espnIds = {},
+}: {
+  card: Card;
+  leagueId: string;
+  actions: LockActions;
+  espnIds?: EspnIds;
+}) {
   const players = opponentPlayersOf(card);
   if (players.length === 0) return null;
   return (
@@ -109,7 +134,7 @@ export function OpponentLocks({ card, leagueId, actions }: { card: Card; leagueI
       <p className="card-locked">Tap the game he locked:</p>
       <ul className="opponent-locks">
         {players.map((player) => (
-          <OpponentRow key={player.player_id} leagueId={leagueId} player={player} actions={actions} />
+          <OpponentRow key={player.player_id} leagueId={leagueId} player={player} actions={actions} espnId={espnIds[player.player_id]} />
         ))}
       </ul>
     </div>

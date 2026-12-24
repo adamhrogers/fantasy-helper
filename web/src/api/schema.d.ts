@@ -188,8 +188,15 @@ export interface components {
             version: string;
         };
         JsonValue: unknown;
+        /**
+         * LeagueFormat
+         * @description How grades are sliced (spec: registry `league, platform, format`).
+         * @enum {string}
+         */
+        LeagueFormat: "points" | "categories" | "lock_in";
         /** LeagueOut */
         LeagueOut: {
+            format?: components["schemas"]["LeagueFormat"] | null;
             /**
              * Id
              * Format: uuid
@@ -316,6 +323,10 @@ export interface components {
         ReportKind: "daily" | "weekly" | "scorecard";
         /** ReportsOut */
         ReportsOut: {
+            /** Espn Ids */
+            espn_ids?: {
+                [key: string]: string;
+            };
             /** For Date */
             for_date: string | null;
             games?: components["schemas"]["GameDay"] | null;
