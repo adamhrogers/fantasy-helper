@@ -14,11 +14,13 @@ from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.facts import SheetKind
+from fantasy_helper.domain.holds import Hold
 from fantasy_helper.domain.league import League, Platform
 from fantasy_helper.domain.reports import ReportDocument, ReportKind
 from fantasy_helper.domain.runs import RunKind, RunRecord, RunStatus
 from fantasy_helper.domain.users import Role, User
 from fantasy_helper.evaluation import rewrites
+from fantasy_helper.reports.held import held_card
 from fantasy_helper.storage import migrate
 from fantasy_helper.storage.db import make_engine
 from fantasy_helper.storage.repositories import brain_attempts as attempts
@@ -100,6 +102,110 @@ def test_the_morning_query_names_the_late_and_missing_days(engine: Engine) -> No
         f"{today - timedelta(days=ago)} {why}"
         for ago, why in ((2, "no report"), (3, "no push"), (4, "late"))
     )
+
+
+def test_the_good_mornings_query_counts_back_to_the_last_miss(engine: Engine) -> None:
+    user_id, league_id = add_league(engine)
+    today = eastern_now().date()
+    held = held_card((Hold.GAMES_MISSING,))
+
+    def morning(ago: int, *, at: time = time(6, 30), ai: bool = True, held_: bool = False,
+                due: bool = True) -> None:  # fmt: skip
+        day = today - timedelta(days=ago)
+        with Session(engine) as session, session.begin():
+            if due:
+                sheet = BASE.model_copy(
+                    update={"id": uuid4(), "league_id": league_id, "for_date": day}
+                )
+                read_models.save_fact_sheet(session, sheet)
+            saved = saved_reports.save(session, ReportDocument(
+                user_id=user_id, league_id=league_id, kind=ReportKind.DAILY, for_date=day,
+                generated_at=datetime.combine(day, time(6, 20), NBA_TIMEZONE),
+                cards=(held,) if held_ else (), engine_only=not ai,
+            ))  # fmt: skip
+            session.execute(
+                text("update reports set notified_at = :at where id = :id"),
+                {"at": datetime.combine(day, at, NBA_TIMEZONE), "id": saved},
+            )
+
+    def asked() -> tuple[int, str | None]:
+        (row,) = query(engine, "good_mornings")
+        assert row["needed"] == 5
+        return row["good_in_a_row"], row["last_miss"]
+
+    assert BASE.recap or BASE.moves or BASE.lock_choices  # so Claude is due
+    for ago in (9, 8):
+        morning(ago)
+    morning(7, at=time(9, 0))
+    for ago in (6, 5, 4, 3):
+        morning(ago)
+    morning(2, ai=False, due=False)  # nothing for Claude to write about: still good
+    morning(1)
+    streak, miss = asked()
+    todays = 1 if eastern_now().time() >= time(8) else 0  # no report yet today: a miss from 8 a.m.
+    assert (streak, miss) == (
+        (0, f"{today} no report") if todays else (6, f"{today - timedelta(days=7)} late")
+    )
+    morning(0)
+    assert asked() == (6 + todays, f"{today - timedelta(days=7)} late")
+
+
+@pytest.mark.parametrize(
+    ("change", "why"),
+    [({"ai": False}, "without Claude"), ({"held_": True}, "calls held")],
+)
+def test_a_morning_without_claude_or_with_held_calls_isnt_good(
+    engine: Engine, change: dict[str, bool], why: str
+) -> None:
+    user_id, league_id = add_league(engine)
+    day = eastern_now().date() - timedelta(days=1)
+    with Session(engine) as session, session.begin():
+        sheet = BASE.model_copy(update={"id": uuid4(), "league_id": league_id, "for_date": day})
+        read_models.save_fact_sheet(session, sheet)
+        for when, broken in ((day, True), (day + timedelta(days=1), False)):
+            saved = saved_reports.save(session, ReportDocument(
+                user_id=user_id, league_id=league_id, kind=ReportKind.DAILY, for_date=when,
+                generated_at=datetime.combine(when, time(6, 20), NBA_TIMEZONE),
+                cards=(held_card((Hold.GAMES_MISSING,)),) if broken and "held_" in change else (),
+                engine_only=broken and "ai" in change,
+            ))  # fmt: skip
+            session.execute(
+                text("update reports set notified_at = :at where id = :id"),
+                {"at": datetime.combine(when, time(6, 30), NBA_TIMEZONE), "id": saved},
+            )
+
+    (row,) = query(engine, "good_mornings")
+
+    assert row["last_miss"] == f"{day} {why}"
+    assert row["good_in_a_row"] in (0, 1)  # today counts from 8 a.m.
+
+
+def test_a_league_that_stops_getting_reports_breaks_the_count(engine: Engine) -> None:
+    today = eastern_now().date()
+    leagues_ = [add_league(engine), add_league(engine)]
+    for ago, how_many in ((3, 2), (2, 1), (1, 2)):
+        day = today - timedelta(days=ago)
+        with Session(engine) as session, session.begin():
+            for user_id, league_id in leagues_[:how_many]:
+                saved = saved_reports.save(session, ReportDocument(
+                    user_id=user_id, league_id=league_id, kind=ReportKind.DAILY, for_date=day,
+                    generated_at=datetime.combine(day, time(6, 20), NBA_TIMEZONE), cards=(),
+                    engine_only=False,
+                ))  # fmt: skip
+                session.execute(
+                    text("update reports set notified_at = :at where id = :id"),
+                    {"at": datetime.combine(day, time(6, 30), NBA_TIMEZONE), "id": saved},
+                )
+    with engine.connect() as connection:
+        sql = (SKILL / "good_mornings.sql").read_text()
+        # Ask as of 7 a.m. today, so today itself isn't in it yet.
+        frozen = f"timestamp '{today} 07:00'"
+        assert sql.count("now() at time zone 'America/New_York'") == 1
+        sql = sql.replace("now() at time zone 'America/New_York'", frozen)
+        row = connection.exec_driver_sql(sql).one()
+    assert (row.good_in_a_row, row.last_miss) == (
+        1, f"{today - timedelta(days=2)} a league has no report",
+    )  # fmt: skip
 
 
 @pytest.mark.parametrize(

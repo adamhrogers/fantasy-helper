@@ -22,6 +22,7 @@ from fantasy_helper.pipeline import daily as daily_module
 from fantasy_helper.pipeline import weekly as weekly_module
 from fantasy_helper.pipeline.daily import LeagueDaily, run_daily
 from fantasy_helper.pipeline.ingest import run_ingest
+from fantasy_helper.pipeline.preflight import Preflight
 from fantasy_helper.pipeline.weekly import LeagueWeekly, head_to_head, run_weekly
 from fantasy_helper.reports import daily as reports_daily
 from fantasy_helper.reports.head_to_head import head_to_head_card
@@ -426,6 +427,8 @@ def test_the_card_shows_before_anyone_has_played_and_changes_nothing_else(
     with a recap to show it doesn't, and with none (the recap is switched off here) it does."""
     if not recap:
         monkeypatch.setattr(reports_daily, "_recap", lambda *_a, **_k: None)
+    # Before the recorded snapshots there are no projections, which would hold the calls (ADR 0057).
+    monkeypatch.setattr(daily_module, "preflight", lambda *_a: Preflight())
     run = Run(session, tmp_path)
     with monkeypatch.context() as m:
         m.setattr(daily_module, "head_to_head", lambda _ws: None)

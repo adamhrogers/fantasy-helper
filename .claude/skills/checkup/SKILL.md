@@ -33,12 +33,12 @@ A "high" or "critical" alert is an Act; a "medium" or "low" one is a Watch. A re
 
 This needs `gcloud` signed in, so it works in Claude Code on Adam's Mac and not in a cloud thread. Without it, mark these rows "not checked" and say to ask for a checkup on the Mac.
 
-**Ask before the first command**, once, naming the four queries and the job list. Go ahead only on a yes in this conversation ("checkup, prod ok" counts). `scripts/fh-sql.sh`, the read-only login, is the only way to prod here. Never run `scripts/fh-prod.sh`.
+**Ask before the first command**, once, naming the five queries and the job list. Go ahead only on a yes in this conversation ("checkup, prod ok" counts). `scripts/fh-sql.sh`, the read-only login, is the only way to prod here. Never run `scripts/fh-prod.sh`.
 
 From a current checkout:
 
 ```bash
-for q in morning_reports claude_drafts ai_cost recent_runs; do echo "== $q"; scripts/fh-sql.sh --wide "$(cat .claude/skills/checkup/$q.sql)"; done
+for q in morning_reports good_mornings claude_drafts ai_cost recent_runs; do echo "== $q"; scripts/fh-sql.sh --wide "$(cat .claude/skills/checkup/$q.sql)"; done
 ```
 
 `recent_runs` only sees the daily and weekly runs that got as far as saving a row. The snapshots, the backup and a run that died are in Cloud Run's own list:
@@ -64,6 +64,7 @@ If Claude's drafts are at an Act line below, also give them `scripts/fh-prod.sh 
 | Number | OK | Act | From |
 |---|---|---|---|
 | Morning report pushed by 8 a.m. | No missed day in 30 | 2 or more missed | `morning_reports` |
+| Good mornings in a row (M4 needs 5: on time, every league, no calls held, Claude's words) | 5 or more | Never: under 5 is a Watch, with `last_miss` as the reason | `good_mornings` |
 | Lock and streaming calls beat the simple choice (average lift when choices differ) | Above 0 and not "Incomplete"; better, the whole 95% range above 0 | 0 or below once not "Incomplete" | grades |
 | Matchup odds error (Brier score, lower is better) | Under 0.25, and best under 0.20 | 0.25 or more once not "Incomplete" | grades |
 | Claude's drafts, of the newest 21 reports | At most 7 rewritten and 1 fallback | 11 rewritten or 3 fallbacks | `claude_drafts` |

@@ -86,6 +86,7 @@ class LeagueResult:
     matchups: int = 0
     transactions: int = 0
     unresolved_players: int = 0
+    unresolved_by_team: Counter[str] = field(default_factory=Counter)  # by the team's platform ID
     trades_without_players: int = 0  # ESPN hides other teams' proposals (M1 spike)
     rostered_sleeper: int = 0
     rostered_sleeper_linked: int = 0  # linked to an ESPN player
@@ -491,6 +492,7 @@ def _store_roster(
         player_id = resolver.resolve(entry.player)
         if player_id is None:
             result.unresolved_players += 1
+            result.unresolved_by_team[entry.team_external_id] += 1
         else:
             resolved.append((entry, player_id))
     result.roster_entries = store_league.replace_roster(session, result.league.id, today, resolved)

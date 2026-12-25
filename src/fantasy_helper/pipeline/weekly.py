@@ -42,6 +42,7 @@ from fantasy_helper.domain.facts import (
     LeftOut,
     SheetKind,
 )
+from fantasy_helper.domain.holds import Hold
 from fantasy_helper.domain.league import League, LineupMode
 from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.recommendations import Recommendation
@@ -66,8 +67,15 @@ from fantasy_helper.facts.weekly import (
 )
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
-from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, IngestReport, phone_summary, run_ingest
+from fantasy_helper.pipeline.ingest import (
+    PLATFORM_NAMES,
+    IngestReport,
+    LeagueResult,
+    phone_summary,
+    run_ingest,
+)
 from fantasy_helper.pipeline.odds_calls import logged_forecast, odds_call, odds_key
+from fantasy_helper.pipeline.preflight import held_problems, preflight
 from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import (
@@ -103,6 +111,7 @@ class LeagueWeekly:
     # furthest off, either team's; None with no checks (so the warning fires when the card does).
     banked_gap: float | None = None
     period_mismatch: bool = False  # ESPN's matchup spans several calendar weeks: no forecast
+    held: tuple[Hold, ...] = ()  # why no move or forecast was made or logged (ADR 0057)
 
 
 @dataclass
@@ -136,6 +145,7 @@ def run_weekly(
     result = WeeklyResult(ingest=ingest)
     now = clock.now()
     failed = {lg.league.id: lg.failure for lg in ingest.leagues if lg.failure}
+    loaded = {lg.league.id: lg for lg in ingest.leagues}
     box_scores: dict[int, list[PlayerGameStatRow]] = {}  # one load per season, shared by leagues
     for league in leagues.list_for_user(session, user.id):
         if league.id in failed:
@@ -146,7 +156,14 @@ def run_weekly(
         try:
             with session.begin_nested():
                 result.leagues.append(
-                    _league_week(session, league, user, now, box_scores[league.season])
+                    _league_week(
+                        session,
+                        league,
+                        user,
+                        now,
+                        box_scores[league.season],
+                        loaded=loaded.get(league.id),
+                    )
                 )
         except Exception as exc:
             kind = classify_exception(exc)
@@ -506,19 +523,25 @@ def _league_week(
     user: User,
     now: datetime,
     box_scores: Sequence[PlayerGameStatRow],
+    *,
+    loaded: LeagueResult | None = None,
 ) -> LeagueWeekly:
     ws = load_weekly(session, league, now=now, box_scores=box_scores, all_teams=True)
+    # The daily run's own checks, on this run's data: a league it held gets no call here either.
+    held = preflight(session, league, loaded, ws).held
     # The plan and its calls come from a copy sorted by player id, as in the daily run, so both
     # name the same move in an exact tie (ADR 0048). Everything else reads the week as loaded.
     ordered = by_player_id(ws)
     setup = stream_setup(ordered)
     points, lock_in, slots, vor = setup.points, setup.lock_in, setup.slots, setup.vor
     forecast = week_forecast(ws)
-    odds = log_odds(session, ws, forecast, user=user, now=now)
+    odds = None if held else log_odds(session, ws, forecast, user=user, now=now)
     if odds is not None:
         forecast = odds.forecast
+    if held:
+        forecast = replace(forecast, matchup=None, totals=None)
     mine, theirs = forecast.mine, forecast.theirs
-    moves = setup.moves
+    moves = () if held else setup.moves
     fact_sheet = FactSheet(
         league_id=league.id, kind=SheetKind.WEEKLY, week=ws.week, from_day=ws.from_day,
         as_of=now, settings_version=ws.settings_version,
@@ -530,7 +553,7 @@ def _league_week(
             for p in ws.mine.active if p.team_games_this_week == 0
         ),
         matchup=forecast.matchup,
-        head_to_head=_head_to_head_or_none(ws, league),
+        head_to_head=None if held else _head_to_head_or_none(ws, league),
         running_totals=forecast.totals,
         banked_checks=banked_checks(ws),
         adds=(
@@ -570,14 +593,16 @@ def _league_week(
             stored, created = log_call(session, rec, key, now=now)
             logged.append((key, stored))
             new += int(created)
-    report = weekly_report(fact_sheet, logged, user_id=user.id, generated_at=now, lock_in=lock_in)
+    report = weekly_report(
+        fact_sheet, logged, user_id=user.id, generated_at=now, lock_in=lock_in, held=held
+    )
     # Saved inside this league's savepoint, with its calls. A rerun keeps the first saved id, so
     # the report handed on carries the id that's actually stored.
     report = report.model_copy(update={"id": saved_reports.save(session, report)})
     gap = max((c.ours - c.reported for c in fact_sheet.banked_checks), key=abs, default=None)
     return LeagueWeekly(
         league, sheet=fact_sheet, report=report, calls=len(logged), new_calls=new,
-        banked_gap=gap, period_mismatch=ws.period_mismatch,
+        banked_gap=gap, period_mismatch=ws.period_mismatch, held=held,
     )  # fmt: skip
 
 
@@ -639,6 +664,7 @@ def weekly_summary(result: WeeklyResult, attempts: int) -> tuple[str, list[str]]
             f"overview failed for {n} {platform} league{'s' if n > 1 else ''}: "
             f"{outcome(kind, attempts)}"
         )
+    problems += held_problems([(lg.league, lg.held) for lg in done])
     spanning = [lg for lg in done if lg.period_mismatch]
     if spanning:
         problems.append(

@@ -66,6 +66,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0053](0053-ci-skips-docs-and-runs-tests-in-parallel.md) | CI skips the Python checks for docs, and runs the tests in parallel | Accepted · 2026-12-24 |
 | [0054](0054-the-daily-report-carries-the-main-screens-numbers.md) | The daily report carries the numbers the main screen draws, in one typed object (`reports.screen`, migration 0011); whichever run comes first logs the chance to win | Accepted · 2026-12-24 |
 | [0055](0055-rewrite-rates-come-from-the-attempt-log.md) | How often Claude's drafts are rejected is counted from the attempt log, with a warning at a limit; `RULES_VERSION` says which guardrails judged a draft | Accepted · 2026-12-25 |
+| [0057](0057-a-leagues-calls-are-held-when-its-data-fails-a-check.md) | A league whose data fails a check gets its recap but no calls, no forecast and no Claude draft that day, and the report says why | Accepted · 2026-12-25 |
 
 ## Template
 
