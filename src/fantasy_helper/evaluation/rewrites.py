@@ -1,4 +1,4 @@
-"""How often Claude's drafts for the daily report are rejected (ADR 0054). Pure functions over the
+"""How often Claude's drafts for the daily report are rejected (ADR 0055). Pure functions over the
 attempt log: no database, no clock.
 
 A **drafted report** is one league in one run where Claude was called. It was **rewritten** when
@@ -7,8 +7,9 @@ accepted, so the engine's report stood. Both rates are counted over the newest `
 reports since the guardrails, setup, prompt, model or effort last changed: a rate that mixes two
 versions describes neither.
 
-A morning Claude was never called (no key, the spending limit) saves no attempt, so it isn't
-counted here. Neither is a draft that passed but couldn't be used, such as after tip-off. The run
+A league Claude was never called for saves no attempt, so it isn't counted here: no key, the
+spending limit, or a trace or a save that failed for the league before it, which stops the calls
+for the rest. Neither is a draft that passed but couldn't be used, such as after tip-off. The run
 warns about each of those itself.
 """
 
@@ -106,23 +107,29 @@ def current_window(reports: Sequence[DraftedReport]) -> Sequence[DraftedReport]:
     return since_last_change(reports)[-WINDOW:]
 
 
-def alerts(reports: Sequence[DraftedReport], run_id: UUID) -> list[str]:
-    """The warnings for the run `run_id`: one for each rate that has just reached its limit. None
-    when the run drafted nothing, so a rerun that reused its drafts can't repeat one."""
+def alerts(reports: Sequence[DraftedReport], run_id: UUID, *, remind: bool = False) -> list[str]:
+    """The warnings for the run `run_id`: one for each rate that has just reached its limit, or
+    that is still there when `remind` is set. Nothing records that a warning was sent, so the
+    weekly reminder is what catches one that got lost. None when the run drafted nothing, so a
+    rerun that reused its drafts can't repeat one."""
     if not reports or reports[-1].run_id != run_id:
         return []
     current = since_last_change(reports)
     window = current[-WINDOW:]
     now = rates(window)
     out = []
-    if _just_reached(current, lambda r: r.rewritten >= REWRITE_LIMIT):
+    if now.rewritten >= REWRITE_LIMIT and (
+        remind or _just_reached(current, lambda r: r.rewritten >= REWRITE_LIMIT)
+    ):
         why = ", ".join(f"{kind} {n}" for kind, n in reason_counts(window)[:3])
         out.append(
             f"Claude's first draft was rejected in {now.rewritten} of its last {now.reports} "
             f"reports (the limit is {REWRITE_LIMIT})"
             + (f". Most common reasons: {why}" if why else "")
         )
-    if _just_reached(current, lambda r: r.fell_back >= FALLBACK_LIMIT):
+    if now.fell_back >= FALLBACK_LIMIT and (
+        remind or _just_reached(current, lambda r: r.fell_back >= FALLBACK_LIMIT)
+    ):
         out.append(
             f"Claude's words weren't used in {now.fell_back} of its last {now.reports} reports "
             f"(the limit is {FALLBACK_LIMIT})"

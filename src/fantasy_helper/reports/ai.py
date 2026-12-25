@@ -6,7 +6,7 @@ every number on a pick is the logged one. Lock-or-pass cards and the recap stay 
 engine made them, with at most a sentence added. When the AI leaves out moves of the engine's plan,
 one "Engine plan" card lists them, so a disagreement is never hidden.
 
-The main screen (ADR 0053) gets the same words, each on its own: why, the case against and the
+The main screen (ADR 0054) gets the same words, each on its own: why, the case against and the
 confidence of every pick, a sentence per lock call, the summary and the recap.
 """
 

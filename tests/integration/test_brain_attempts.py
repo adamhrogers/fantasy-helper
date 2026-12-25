@@ -30,6 +30,7 @@ from fantasy_helper.domain.brain_attempts import (
     AttemptPurpose,
     BrainAttemptRecord,
 )
+from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.drafts import Confidence, DraftItem, ReportDraft
 from fantasy_helper.domain.facts import DailyFactSheet, SheetKind
 from fantasy_helper.domain.league import League, LeagueFormat, Platform
@@ -522,7 +523,12 @@ def test_fh_report_rewrites_counts_reports_and_not_previews(
     scratch: Engine, sheet: DailyFactSheet, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     run, at = uuid4(), NOW + timedelta(days=60)  # the newest version in the shared database
-    new = {"created_at": at, "setup": "writer-rates", "rules_version": "rules-9"}
+    # The command reads the real clock, so the report's date has to follow it.
+    today = datetime.now(NBA_TIMEZONE).date()
+    new = {
+        "created_at": at, "report_date": today, "setup": "writer-rates",
+        "rules_version": "rules-9",
+    }  # fmt: skip
     save(
         scratch,
         attempt(sheet, app_run_id=run, rejections={"lock": 2}, **new),
@@ -532,7 +538,7 @@ def test_fh_report_rewrites_counts_reports_and_not_previews(
     )  # fmt: skip
     monkeypatch.setenv("DATABASE_URL", scratch.url.render_as_string(hide_password=False))
     monkeypatch.setenv("FH_DATA_DIR", str(tmp_path))
-    result = CliRunner().invoke(app, ["report", "rewrites", "--weeks", "60"])
+    result = CliRunner().invoke(app, ["report", "rewrites", "--weeks", "1"])
     assert result.exit_code == 0, result.output
     assert "Now: the last 1 reports" in result.output
     assert "  rewritten 1 of 1 (100%), alert at 11" in result.output

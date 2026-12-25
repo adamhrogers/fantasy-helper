@@ -1,4 +1,4 @@
-"""How often Claude's drafts are rejected, and when that is worth a warning (ADR 0054)."""
+"""How often Claude's drafts are rejected, and when that is worth a warning (ADR 0055)."""
 
 import hashlib
 from datetime import UTC, date, datetime, timedelta
@@ -31,12 +31,12 @@ LEAGUES = [UUID(int=n) for n in (1, 2, 3)]
 
 def test_a_change_to_the_guardrails_is_a_decision_about_their_version() -> None:
     """If this fails you changed guardrails.py. Could a draft now pass or fail that didn't before?
-    Then give RULES_VERSION the next number, so the rewrite rates start again (ADR 0054). Either
+    Then give RULES_VERSION the next number, so the rewrite rates start again (ADR 0055). Either
     way, put the new hash here."""
     source = Path(guardrails.__file__).read_bytes()
     assert (guardrails.RULES_VERSION, hashlib.sha256(source).hexdigest()) == (
         "guardrails-1",
-        "8a438d03cf0ec87ac0d1fb40d58d78a3d22ccd61e054bd684711817ab14fce82",
+        "f6dc5e4b2c67d1363abbbe080bf4180c738bc6d50c5ba6c2f21d36a5b955e68d",
     )
 
 
@@ -129,6 +129,13 @@ def test_a_rate_that_stays_high_or_hovers_warns_once() -> None:
     back = dip + mornings(2)
     assert rates(current_window(back)).rewritten == 11
     assert warned(back) == []
+
+
+def test_the_monday_reminder_repeats_a_warning_only_while_the_rate_is_high() -> None:
+    high = mornings(3, 3, 3, 3, 3)
+    assert len(alerts(high, high[-1].run_id, remind=True)) == 1
+    fine = mornings(1, 1, 1)
+    assert alerts(fine, fine[-1].run_id, remind=True) == []
 
 
 def test_it_warns_again_after_a_real_recovery() -> None:

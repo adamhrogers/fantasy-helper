@@ -1,5 +1,5 @@
 """LeagueScreen: one league's main screen, as the morning run saves it with the daily report
-(ADR 0053).
+(ADR 0054).
 
 The cards in a report are sentences. The redesigned app draws the same facts as a graph, bars and
 photos, so it needs the numbers themselves. Every one of them is computed by code before the

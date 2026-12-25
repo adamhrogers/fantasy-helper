@@ -2,7 +2,7 @@
 
 **Read this when** you run the test suite, need a local database, record fixtures, write a migration, or hit something odd. It was §6 of `session-handoff.md` until 2026-11-23.
 
-**Commands:** `uv sync`, `uv run pytest`, `uv run ruff check . && uv run ruff format .`, `uv run mypy` (strict), `uv run lint-imports`, `uv run alembic upgrade head`, `uv run fh doctor`. There are 434 tests on `main` at `f7544b2` (404 run without a database; the other 30 need `FH_TEST_DATABASE_URL` and are skipped without it): unit, golden (`tests/golden/`, the hand-checked scores), contract (`tests/contract/`) and integration (DB). In a fresh worktree, `uv` and `gcloud` may not be on the shell's PATH: they live in `~/.local/bin` and `~/google-cloud-sdk/bin`.
+**Commands:** `uv sync`, `uv run pytest -n auto`, `uv run ruff check . && uv run ruff format .`, `uv run mypy` (strict), `uv run lint-imports`, `uv run alembic upgrade head`, `uv run fh doctor`. There are 434 tests on `main` at `f7544b2` (404 run without a database; the other 30 need `FH_TEST_DATABASE_URL` and are skipped without it): unit, golden (`tests/golden/`, the hand-checked scores), contract (`tests/contract/`) and integration (DB). In a fresh worktree, `uv` and `gcloud` may not be on the shell's PATH: they live in `~/.local/bin` and `~/google-cloud-sdk/bin`.
 
 **This Mac and Homebrew (2026-11-14).** Adam's laptop is a 2018 Intel MacBook Pro on macOS 14. Homebrew moved Intel Macs to its lowest support tier in 2026 (no new prebuilt packages; support ends 2027-09-01), so **any `brew install` or `brew upgrade` that touches an updated package compiles from source**: a `brew upgrade` spent hours on LLVM and Rust just to update uv. So:
 - **Never suggest a plain `brew upgrade`.** Run `brew outdated` and upgrade one package by name, only if it's needed.
@@ -16,7 +16,7 @@ PGBIN=/usr/local/opt/postgresql@17/bin; export LC_ALL=en_US.UTF-8; D=<scratch di
 "$PGBIN/initdb" -D "$D/data" -U fh --auth=trust -E UTF8
 "$PGBIN/pg_ctl" -D "$D/data" -o "-p 54329 -c unix_socket_directories='' -c listen_addresses=localhost" -l "$D/server.log" -w start
 "$PGBIN/createdb" -h localhost -p 54329 -U fh fh_test
-FH_TEST_DATABASE_URL=postgresql://fh@localhost:54329/fh_test uv run pytest
+FH_TEST_DATABASE_URL=postgresql://fh@localhost:54329/fh_test uv run pytest -n auto
 "$PGBIN/pg_ctl" -D "$D/data" -m fast stop
 ```
 TCP only, because long scratch paths exceed the 103-byte Unix socket limit. `LC_ALL` is required, or the postmaster refuses to start. DB tests refuse any database whose name lacks "test".

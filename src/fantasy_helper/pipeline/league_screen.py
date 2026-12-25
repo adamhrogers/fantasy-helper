@@ -1,4 +1,4 @@
-"""Build one league's main screen (`domain.screens.LeagueScreen`, ADR 0053) from what the daily run
+"""Build one league's main screen (`domain.screens.LeagueScreen`, ADR 0054) from what the daily run
 has already loaded, decided and logged. No query, no model call, and no number of its own: the
 projections, the chance to win, the expected games and the leans all come from the engine, and a
 call's numbers come from its row in the registry, as on the cards.

@@ -30,13 +30,13 @@ uv run fh brain costs
 
 ## How often drafts are rejected
 
-Free and read-only, on the real reports ([ADR 0054](../decisions/0054-rewrite-rates-come-from-the-attempt-log.md)):
+Free and read-only, on the real reports ([ADR 0055](../decisions/0055-rewrite-rates-come-from-the-attempt-log.md)):
 
 ```bash
 scripts/fh-prod.sh report rewrites
 ```
 
-It shows how many reports needed a rewrite, how many fell back to the engine's words, and why, by week and league. The daily run also warns once when 11 of the newest 21 reports were rewritten or 3 fell back, and Monday's notification ends with the past week's line. The limits are at the top of `evaluation/rewrites.py`. The count restarts when the prompt, model, effort, setup or guardrails change.
+It shows how many reports needed a rewrite, how many fell back to the engine's words, and why, by week and league. The daily run also warns once when 11 of the newest 21 reports were rewritten or 3 fell back (and again on Mondays while that lasts), and Monday's notification ends with the past week's line. A league Claude was never called for isn't counted; that morning's warning covers it. The limits are at the top of `evaluation/rewrites.py`. The count restarts when the prompt, model, effort, setup or guardrails change.
 
 ## Turn it on in the cloud (once, before the PR merges)
 

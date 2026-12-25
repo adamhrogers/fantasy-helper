@@ -147,7 +147,7 @@ def recent(session: Session, league_ids: Sequence[UUID], *, limit: int) -> list[
 def report_results(
     session: Session, league_ids: Sequence[UUID], report_kind: SheetKind
 ) -> list[AttemptResult]:
-    """How every scheduled report's attempts ended, oldest first (ADR 0054). Previews are left
+    """How every scheduled report's attempts ended, oldest first (ADR 0055). Previews are left
     out, and the drafts aren't loaded."""
     if not league_ids:
         return []

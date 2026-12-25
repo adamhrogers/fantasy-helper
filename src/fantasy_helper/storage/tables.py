@@ -488,7 +488,7 @@ class ReportRow(Base):
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     engine_only: Mapped[bool] = mapped_column(Boolean)
     cards: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
-    # What the league's main screen draws (`domain.screens.LeagueScreen`, ADR 0053): read whole,
+    # What the league's main screen draws (`domain.screens.LeagueScreen`, ADR 0054): read whole,
     # with the cards. NULL for weekly reports, older ones, and a screen that couldn't be built.
     screen: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # When the push announcing this report was accepted by a device's push service (ADR 0030).
@@ -640,7 +640,7 @@ class BrainAttemptRow(Base):
     draft: Mapped[dict[str, Any] | None] = mapped_column(
         JSONB(none_as_null=True)  # SQL NULL, never JSON null: only an accepted draft
     )
-    # ADR 0054. NULL on attempts saved before migration 0012.
+    # ADR 0055. NULL on attempts saved before migration 0012.
     rules_version: Mapped[str | None] = mapped_column(Text)  # the guardrails in force
     # Problems by kind, {} when it passed. NULL: no answer was checked.
     rejections: Mapped[dict[str, int] | None] = mapped_column(JSONB(none_as_null=True))

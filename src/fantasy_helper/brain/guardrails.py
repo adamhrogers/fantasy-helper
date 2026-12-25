@@ -27,7 +27,7 @@ from fantasy_helper.domain.drafts import Confidence, ReportDraft
 from fantasy_helper.domain.facts import FactLockChoice, MoveChoiceError
 
 RULES_VERSION = "guardrails-1"
-"""Saved with every attempt (ADR 0054), so rewrite rates from before and after a rule change are
+"""Saved with every attempt (ADR 0055), so rewrite rates from before and after a rule change are
 never mixed. Give it the next number whenever a change here could pass or reject a different
 draft; a test fails until someone has decided."""
 
@@ -350,9 +350,10 @@ def _sentence_spans(text: str) -> Iterator[str]:
 def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) -> Iterator[Problem]:
     """A fact follows its own subject in the same sentence. One exception: in card m1's own item,
     "This move gains {m1.gain}" names nobody, so the number can only be read as that card's. Once
-    the sentence names someone else, the rule holds there too."""
+    the sentence names someone else, before the number or after it, the rule holds there too."""
     b = ctx.briefing
     for sentence in _sentences(text):
+        named = {key for key, _pos in sentence if key in b.subjects} - {ME}
         subject: str | None = None
         for key, _pos in sentence:
             if key in b.subjects:
@@ -361,7 +362,8 @@ def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) ->
             fact: Fact | None = b.facts.get(key)
             if fact is None or not fact.owners or subject in fact.owners:
                 continue
-            if subject is None and card is not None and key.split(".")[0] == card:
+            own_card = card is not None and key.split(".")[0] == card
+            if own_card and subject is None and named <= fact.owners:
                 continue
             owners = " or ".join("{" + o + "}" for o in sorted(fact.owners))
             yield Problem(

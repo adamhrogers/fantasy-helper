@@ -58,7 +58,7 @@ def daily_move_cards(calls: Sequence[Recommendation], adds: FactAdds | None) -> 
 
 
 def engine_screen_move(rec: Recommendation) -> ScreenMove:
-    """The same logged move for the main screen (ADR 0053), with its numbers on their own."""
+    """The same logged move for the main screen (ADR 0054), with its numbers on their own."""
     add, drop = rec.claim.moves[0].player_id, rec.claim.moves[1].player_id
     d = rec.detail
     return ScreenMove(

@@ -61,7 +61,7 @@ class BrainAttemptRecord(DomainModel):
     cost_usd: Decimal = Field(ge=0)
     cost_is_estimate: bool
     draft: ReportDraft | None = None  # only an accepted draft
-    # Both None on attempts saved before migration 0012 (ADR 0054).
+    # Both None on attempts saved before migration 0012 (ADR 0055).
     rules_version: str | None = Field(default=None, min_length=1)  # the guardrails in force
     # Guardrail problems by kind, never their text: {} passed, None means nothing was checked.
     rejections: dict[str, int] | None = None
@@ -79,7 +79,7 @@ class BrainAttemptRecord(DomainModel):
 
 class AttemptResult(DomainModel):
     """How one attempt ended, without its draft or cost: what the rewrite rates count
-    (ADR 0054)."""
+    (ADR 0055)."""
 
     created_at: UtcDatetime
     app_run_id: UUID

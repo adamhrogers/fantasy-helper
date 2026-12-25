@@ -11,7 +11,7 @@
    scoring (facts.daily, reports.recap): the matchup, his team, the league's standouts, pickups
    and what was expected against what wasn't. Our day totals are checked against the platform's.
 5. The chance to win the matchup, logged under the weekly overview's key too
-   (`pipeline.odds_calls`, ADR 0053), and each league's main screen (`pipeline.league_screen`):
+   (`pipeline.odds_calls`, ADR 0054), and each league's main screen (`pipeline.league_screen`):
    the numbers behind the cards, for the app to draw.
    One daily ReportDocument per league: lock cards or move cards first, then the recap, and the
    screen. Saved (a rerun replaces the same day's report, ADR 0026). A screen that fails is a
@@ -106,7 +106,7 @@ class LeagueDaily:
     moves: int = 0
     new_moves: int = 0
     moves_failure: FailureKind | None = None
-    # The chance to win, as logged, and the main screen (ADR 0053). Each failure is a warning (and
+    # The chance to win, as logged, and the main screen (ADR 0054). Each failure is a warning (and
     # a retry if a retry can help): the calls, cards and report never depend on them.
     odds: Recommendation | None = None
     odds_failure: FailureKind | None = None

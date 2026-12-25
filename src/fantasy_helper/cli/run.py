@@ -222,14 +222,16 @@ def _ai_step(
 def _rewrite_check(
     url: str, league_ids: list[UUID], *, run_id: UUID, today: date
 ) -> tuple[str, list[str]]:
-    """How often Claude's drafts get rejected (ADR 0054): the past week's line on Mondays, and a
-    warning on the morning a rate reaches its limit. Never raises."""
+    """How often Claude's drafts get rejected (ADR 0055): the past week's line on Mondays, and a
+    warning on the morning a rate reaches its limit, repeated on Mondays while it stays there.
+    Never raises."""
     try:
         with transaction(url) as session:
             results = brain_attempts.report_results(session, league_ids, SheetKind.DAILY)
         done = rewrites.drafted_reports(results)
-        week = rewrites.week_line(done, today) if today.weekday() == 0 else ""
-        return week, rewrites.alerts(done, run_id)
+        monday = today.weekday() == 0
+        week = rewrites.week_line(done, today) if monday else ""
+        return week, rewrites.alerts(done, run_id, remind=monday)
     except Exception as exc:  # a broken count must not cost the run its ending
         return "", [f"Claude's rewrite rate couldn't be checked ({type(exc).__name__})"]
 

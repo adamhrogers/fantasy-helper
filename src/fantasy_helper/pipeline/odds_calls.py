@@ -1,5 +1,5 @@
 """The chance to win this week's matchup as a call, as both the daily and the weekly run log it
-(ADR 0053).
+(ADR 0054).
 
 One `CallType.MATCHUP_ODDS` recommendation per league and morning, under
 `matchup_odds:{week}:{first day counted}`. The daily run starts first, so its row is usually the

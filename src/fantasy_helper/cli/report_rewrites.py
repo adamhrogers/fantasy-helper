@@ -1,4 +1,4 @@
-"""`fh report rewrites`: how often Claude's drafts for the daily report are rejected (ADR 0054).
+"""`fh report rewrites`: how often Claude's drafts for the daily report are rejected (ADR 0055).
 
 Free and read-only. It sits under `fh report` because that is what `scripts/fh-prod.sh` lets
 through to the production database, where the real reports are. Registered in `cli/main.py`."""
@@ -99,8 +99,8 @@ def rewrites(
         names = {league.id: league.name for league in leagues.list_for_user(session, owner.id)}
         results = brain_attempts.report_results(session, list(names), SheetKind.DAILY)
     typer.echo(
-        "How often Claude's drafts for the daily report were rejected. Read-only, previews and "
-        "reused drafts not counted."
+        "How often Claude's drafts for the daily report were rejected. Read-only. Previews, reused "
+        "drafts and leagues Claude was never called for aren't counted."
     )
     today = SystemClock().now().astimezone(NBA_TIMEZONE).date()
     for line in rewrite_lines(drafted_reports(results), names, today=today, weeks=weeks):

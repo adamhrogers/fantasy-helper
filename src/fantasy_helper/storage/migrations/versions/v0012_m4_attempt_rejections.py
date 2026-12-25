@@ -1,4 +1,4 @@
-"""m4 rewrite tracking: why a draft was rejected, and by which rules (ADR 0054)
+"""m4 rewrite tracking: why a draft was rejected, and by which rules (ADR 0055)
 
 Revision ID: 0012
 Revises: 0011

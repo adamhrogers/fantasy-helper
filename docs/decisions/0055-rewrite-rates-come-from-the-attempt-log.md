@@ -1,4 +1,4 @@
-# ADR 0054: Rewrite rates come from the attempt log
+# ADR 0055: Rewrite rates come from the attempt log
 
 **Status:** Accepted · 2026-12-25 · builds on ADRs 0011, 0044, 0047 and 0052
 
@@ -7,7 +7,7 @@
 - **`guardrails.RULES_VERSION` is changed by hand** when a change could pass or reject a different draft. A test holds the file's hash, so no edit gets through without someone deciding.
 - **Two rates, over the newest 21 drafted reports** (about a week of three leagues), counted by `evaluation/rewrites.py`. A drafted report is one league in one run where Claude was called. **Rewritten:** the first draft that was checked failed. **Fell back:** no draft was accepted, whatever the reason, so the engine's report stood.
 - **The count restarts** when the setup, model, effort, first prompt or rules change.
-- **The daily run warns when a rate reaches its limit:** 11 rewritten or 3 fallen back. It's the first warning in the run's notification. It doesn't repeat while the rate stays there, or hovers: the rate must have been under its limit for the 7 runs before.
+- **The daily run warns when a rate reaches its limit:** 11 rewritten or 3 fallen back. It's the first warning in the run's notification. It doesn't repeat while the rate stays there, or hovers: the rate must have been under its limit for the 7 runs before. The exception is Monday, which repeats it while the rate is still at its limit. Whether a warning was sent isn't saved, so this is what catches one that got lost (a failed send, a crash).
 - **Mondays,** the run's notification ends with the past 7 days in one line.
 - **`fh report rewrites`** shows the rates by week, league and reason. It is under `report` so `scripts/fh-prod.sh` can run it on the real reports.
 - Previews and reused drafts aren't counted.
@@ -19,10 +19,11 @@ The limits are a first guess, to be revisited after two weeks of real mornings. 
 
 ## Rejected
 - **A LangSmith dashboard.** It holds single attempts, not reports, and it's another place to look.
+- **Saving each warning sent.** Another table to stop a repeat, when a weekly reminder does the job.
 - **A chart in the phone app.** The main screen is losing noise, and this is about runs, not about the user's team.
 - **The guardrail file's hash as the version.** A comment would restart the count.
 - **Percentages as limits.** With a handful of reports after a change, one rewrite would cross them.
 
 ## Consequences
-- A morning when Claude was never called (no key, the spending limit) saves no attempt, so it isn't a counted fallback. Neither is an accepted draft that came too late to use. Each still warns that morning, as before.
+- A league Claude was never called for saves no attempt, so it isn't a counted fallback: no key, the spending limit, or an unsent trace or failed save that stopped the calls for the leagues after it. A LangSmith outage can therefore count as one fallback when three reports lost their words. Neither is an accepted draft that came too late to use. Each still warns that morning, as before.
 - A change to the rewrite prompt alone doesn't restart the count.
