@@ -105,6 +105,10 @@ class WeeklySheet:
     week: int
     week_start: date
     week_end: date
+    # The Monday-to-Sunday week, numbered from opening night. It is `week`, except from the second
+    # half of ESPN's All-Star matchup on. A streaming call's key uses it, so a move suggested again
+    # in that second week is a new call with its own numbers.
+    calendar_week: int
     from_day: date  # the first day counted (today, or the week's first day)
     as_of: datetime
     mine: TeamWeek
@@ -177,8 +181,9 @@ def load_weekly(
 
     rosters = league_data.latest_rosters(session, league.id)
     rostered = {pid for _, pid, _ in rosters}
-    # Sleeper's per-game projections, numbered by its own week whatever the league's platform.
-    snapshots = snapshots_as_of(session, sleeper_week_of(opening, today), now)
+    # Sleeper's per-game projections go by the calendar week, whatever the league's platform.
+    calendar_week = sleeper_week_of(opening, today)
+    snapshots = snapshots_as_of(session, calendar_week, now)
     pool = players.with_external_id(session, league.platform.value)
     candidates = nba.projected_players(session, [s for s in snapshots.values() if s])
     fa_ids = [pid for pid in candidates if pid in pool and pid not in rostered]
@@ -272,7 +277,8 @@ def load_weekly(
     adds_left, adds_allowed = _add_budget(session, league, rules, week_start, week_end)
     return WeeklySheet(
         league=league, rules=rules, settings_version=version, week=week,
-        week_start=week_start, week_end=week_end, from_day=from_day, as_of=now,
+        week_start=week_start, week_end=week_end, calendar_week=calendar_week, from_day=from_day,
+        as_of=now,
         mine=team(league.my_team_external_id),
         opponent=team(opp_id) if opp_id else None,
         free_agents=free_agents,

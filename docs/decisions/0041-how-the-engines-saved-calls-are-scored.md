@@ -6,6 +6,8 @@ The scoring rules were written before any call was scored, so the results couldn
 
 **Update, 2026-11-30 (M4 A6, ADR 0046): the AI's calls.** No call had been scored for an AI setup yet. Each move the AI keeps is its own row, under the key `ai:{setup}:{report date}:{engine key}`, beside the engine's row for the same move. The grader scores one producer per pass: the engine's pass reads only keys without the `ai:` prefix, and an AI setup's pass only `ai:` keys naming that setup (`grade_calls` takes the setup as `agent_setup`; `fh report grades` still grades only the engine). Within a pass the headline rules below are unchanged and read the engine key inside the AI key, so the report date is ignored: an AI setup's move counts once a week, by its first row, however many daily reports kept it. An `ai:` key that can't be read is its own headline call, as any unreadable key is. An AI and an engine result are compared side by side, never added together.
 
+**Update, 2026-12-25: ESPN's two-week All-Star matchup.** No call from it exists yet. A streaming key's week is the calendar week, while `detail.week` stays the matchup. They differ only from the second week of that matchup on. So a move suggested again in the second week is its own call and headline, with its own numbers, instead of the first week's row coming back.
+
 ## Decision
 
 **What the score answers:** did the engine's call do better than the simple choice saved with it? Three other questions are kept apart from that one: whether the saved confidence was right, whether the user followed the call (not measured here), and whether the app helps anyone (a score can't show that).

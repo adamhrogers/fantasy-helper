@@ -597,7 +597,13 @@ def _league_week(
             logged.append((key, stored))
             new += int(created)
     report = weekly_report(
-        fact_sheet, logged, user_id=user.id, generated_at=now, lock_in=lock_in, held=held
+        fact_sheet,
+        logged,
+        user_id=user.id,
+        generated_at=now,
+        lock_in=lock_in,
+        held=held,
+        week_end=ws.week_end,
     )
     # Saved inside this league's savepoint, with its calls. A rerun keeps the first saved id, so
     # the report handed on carries the id that's actually stored.

@@ -295,6 +295,7 @@ def _log_picks(
         source=accepted.source,
         owner=CallOwner(one.report.user_id, league.platform, one.league.week.rules.format),
         window=week_window(one.league.week),
+        calendar_week=one.league.week.calendar_week,
         now=clock.now(),
         lineups=pick_lineups(one.sheet, one.league.week, accepted.draft.moves),
     )

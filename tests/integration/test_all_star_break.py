@@ -5,14 +5,17 @@ One game a day (BOS hosts NYK) from February 8 to March 7, with the break Februa
 only starter scores 20 a game and the opponent's 10, and every finished day has its lineup."""
 
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine
+from pydantic import JsonValue
+from sqlalchemy import Engine, delete
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.facts import FactMove
 from fantasy_helper.domain.league import (
     AcquisitionLimits,
     League,
@@ -38,9 +41,10 @@ from fantasy_helper.domain.users import Role, User
 from fantasy_helper.facts.daily import load_daily
 from fantasy_helper.facts.weekly import WeeklySheet, load_weekly
 from fantasy_helper.pipeline.ingest import _finished_days
+from fantasy_helper.pipeline.stream_calls import stream_calls
 from fantasy_helper.pipeline.weekly import LeagueWeekly, _league_week
 from fantasy_helper.storage.repositories import league_data, leagues, nba, users
-from fantasy_helper.storage.tables import PlayerGameStatRow, PlayerRow
+from fantasy_helper.storage.tables import NbaGameRow, PlayerGameStatRow, PlayerRow
 from tests.integration.test_daily_recap import key
 
 pytestmark = pytest.mark.db
@@ -232,3 +236,45 @@ def test_the_weekly_report_says_which_week_a_day_is_in(session: Session) -> None
     assert "Wed: 1 of 1" in items
     assert "Thu: 1 of 1" in items
     assert "Thu 25: 1 of 1" in items
+
+
+def test_the_report_names_the_last_day_even_when_i_have_no_game_on_it(session: Session) -> None:
+    # On the first Sunday, with my last game on February 27, the matchup still ends on the 28th.
+    today = date(2027, 2, 21)
+    league = build(session, today)
+    user = users.get_by_id(session, league.user_id)
+    assert user is not None
+    last = nba.game_index(session, 2027)["2027-02-28"][0]
+    session.execute(delete(NbaGameRow).where(NbaGameRow.id == last))
+    built = _league_week(session, league, user, morning(today), nba.box_scores(session, 2027))
+    assert built.report is not None
+    (card,) = [c for c in built.report.cards if c.id == "weekly-matchup"]
+    assert "Sun Feb 21 to Sun Feb 28" in card.body
+
+
+def test_a_move_suggested_again_in_the_second_week_is_a_new_call(session: Session) -> None:
+    league = build(session, date(2027, 3, 2))
+    user = users.get_by_id(session, league.user_id)
+    assert user is not None
+
+    added = uuid4()
+
+    def call(day: date) -> tuple[str, JsonValue]:
+        """The key and saved week of the same made-up move, suggested that morning."""
+        now = morning(day)
+        ws = load_weekly(session, league, now=now)
+        (out,) = ws.mine.players
+        free = replace(out, player_id=added, name="Free",
+                       week=replace(out.week, player_id=added))  # fmt: skip
+        move = FactMove(add=free.player_id, add_name="Free", drop=out.player_id, drop_name="Mine",
+                        gain=9.0, games_added=1)  # fmt: skip
+        ws = replace(ws, free_agents=(free,))
+        ((key, rec),) = stream_calls(ws, [move], user=user, now=now)
+        return key, rec.detail["week"]
+
+    first, first_week = call(date(2027, 2, 15))
+    assert call(date(2027, 2, 18)) == (first, first_week)  # the same week: the same call
+    second, second_week = call(date(2027, 2, 25))
+    after, after_week = call(date(2027, 3, 2))
+    assert len({first, second, after}) == 3
+    assert (first_week, second_week, after_week) == (18, 18, 19)  # the matchup, for the grader

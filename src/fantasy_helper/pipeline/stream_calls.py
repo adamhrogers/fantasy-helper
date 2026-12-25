@@ -125,7 +125,7 @@ def stream_calls(
         )
         calls.append(
             (
-                stream_key(ws.week, move.add, move.drop),
+                stream_key(ws.calendar_week, move.add, move.drop),
                 Recommendation.model_validate(
                     base
                     | {

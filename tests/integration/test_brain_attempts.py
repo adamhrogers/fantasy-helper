@@ -343,7 +343,8 @@ def ai_calls(
     with Session(engine) as session, session.begin():
         return log_ai_moves(
             session, sheet=sheet, draft=the_draft, source=SOURCE,
-            owner=CallOwner(owner, Platform.ESPN, LeagueFormat.POINTS), window=WINDOW, now=now,
+            owner=CallOwner(owner, Platform.ESPN, LeagueFormat.POINTS), window=WINDOW,
+            calendar_week=sheet.week, now=now,
         )  # fmt: skip
 
 
@@ -447,7 +448,8 @@ def test_the_engines_own_name_is_never_an_ai_setup(
         log_ai_moves(
             session, sheet=sheet, draft=draft("m1"),
             source=AiSource(uuid4(), uuid4(), "engine", "model-x", "p1"),
-            owner=CallOwner(owner, Platform.ESPN, LeagueFormat.POINTS), window=WINDOW, now=NOW,
+            owner=CallOwner(owner, Platform.ESPN, LeagueFormat.POINTS), window=WINDOW,
+            calendar_week=sheet.week, now=NOW,
         )  # fmt: skip
 
 
