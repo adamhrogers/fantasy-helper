@@ -348,9 +348,10 @@ Adam's idea: model how players affect each other (a teammate's minutes and point
 |---|
 | Invite flow on the existing Supabase Auth. A **league onboarding screen** in the PWA (Sleeper league ID, or ESPN cookies stored encrypted) replaces `fh league add` for friends. Home Screen install guide. |
 | Per-card thumbs up/down, the weekly question, engagement metrics (opens, active days, on-time delivery, cost per report) |
+| **A penetration test before the first friend is invited** (Adam, 2026-12-24): attack the running app the way an outsider would, ideally on a separate copy with made-up data. It tries forged and expired sign-ins, reading or changing another user's data, hostile input (the league onboarding screen included) and floods of requests. |
 | Runbooks: onboarding a friend, ESPN cookie refresh, failed or late run. The RatBall note goes out if any RatBall-derived data reaches friends. |
 
-**Done when** (spec): the first friend receives reports. **Plus:** a tenancy test proves one user can't read another's data or credentials.
+**Done when** (spec): the first friend receives reports. **Plus:** a tenancy test proves one user can't read another's data or credentials. The penetration test has run after the onboarding screen was built, and every serious finding is fixed and tested again.
 **Needed from Adam:** the list of beta friends and their leagues (open question in the spec).
 
 ---
