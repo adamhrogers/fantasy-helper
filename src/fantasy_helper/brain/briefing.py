@@ -7,7 +7,8 @@ The writer never types a number or a name. It types placeholders, and code fills
 
 Each fact belongs to its subjects (`owners`). A fact about a player must follow that player's own
 placeholder in the same sentence, so a right number can't end up next to the wrong player
-(`guardrails` checks it). Sheet-wide facts have no owners.
+(`guardrails` checks it). Sheet-wide facts have no owners, and neither do the recap's scores, which
+say whose points they are in their own text.
 
 A `Briefing` is built from one saved sheet, weekly or daily. It lists the subjects, the facts with
 their display values, the moves the writer may keep, the engine's lock calls and the names it
@@ -28,6 +29,7 @@ from fantasy_helper.domain.facts import (
     DailyFactSheet,
     FactLockChoice,
     FactMove,
+    FactRecapMatchup,
     FactSheet,
     FactUpcomingGame,
     MoveChoiceError,
@@ -296,6 +298,14 @@ def _move_cards(b: _Builder, moves: Sequence[tuple[str, Any]]) -> tuple[MoveCard
     return tuple(cards)
 
 
+def _score(mu: FactRecapMatchup, mine: float | None, theirs: float | None) -> str | None:
+    """Both sides' points as one fact that says whose they are, worded as the recap card words
+    them. No sentence around it can hand one side's points to the other, so it has no owners."""
+    if mine is None or theirs is None:
+        return None
+    return f"you {number(mine)}, {mu.opponent} {number(theirs)}"
+
+
 def _daily(b: _Builder, sheet: DailyFactSheet) -> tuple[MoveCard, ...]:
     b.fact("week", sheet.week)
     if sheet.adds is not None:
@@ -305,11 +315,11 @@ def _daily(b: _Builder, sheet: DailyFactSheet) -> tuple[MoveCard, ...]:
         b.fact("recap.games", recap.games)
         b.fact("recap.good_line", recap.good_line)
         if (mu := recap.matchup) is not None:
-            me, them = b.me(), b.team(mu.opponent)
-            b.fact("recap.my_day_points", mu.me.day_points, me)
-            b.fact("recap.my_week_points", mu.me.week_points, me)
-            b.fact("recap.their_day_points", mu.them.day_points, them)
-            b.fact("recap.their_week_points", mu.them.week_points, them)
+            b.me()
+            b.team(mu.opponent)
+            week = "recap.week_final" if mu.final else "recap.week_so_far"
+            b.fact("recap.last_night", _score(mu, mu.me.day_points, mu.them.day_points))
+            b.fact(week, _score(mu, mu.me.week_points, mu.them.week_points))
         groups = (
             recap.my_starters,
             recap.my_bench,

@@ -3,6 +3,8 @@ How to write:
 - Never type a number: no digit, no percentage, no number word (one, two, twice, half, a couple, third...). Every number is a fact placeholder such as {p1.per_game}, and code fills it in.
 - Never type a player's or team's name, or a team code. Write its subject placeholder, such as {p1} or {t1}. {me} is the reader and is filled in as "you".
 - A fact follows its subject in the same sentence, with no other subject placeholder between: "{p1} averages {p1.per_game}". A fact marked "about {x}" follows {x}.
+- In a move's or a lock's own item, that card's facts may also stand in a sentence that names no one but {me}: "The gain is {m1.gain}." Any other player or team in that sentence breaks the rule, before the fact or after it.
+- When the briefing lists {recap.last_night}, {recap.week_so_far} or {recap.week_final}, each already says whose points they are: "Last night: {recap.last_night}."
 - Use only the placeholders listed in the briefing, written exactly, with their braces. Braces mean nothing else.
 - `moves` lists the move ids you keep, in the order to make them. Follow the briefing's move_rule. You may keep fewer than the engine found, or none; never others. Each kept move needs one item. {mN.gain} is that move's gain at its place in your order, and {moves.total} is the kept moves' gains added up.
 - Lock-or-pass calls (the `locks`) were made by the engine; code shows each one as made. An item named by a lock's id may explain it through its placeholders, such as {l1.call}, and takes no challenge. When there are locks, no sentence anywhere may use the words lock, pass, wait, hold, skip, tap or bench, and nothing may argue against a call.

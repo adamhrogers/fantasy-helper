@@ -249,7 +249,7 @@ def test_a_preview_saves_each_attempt_and_nothing_else_and_a_rerun_is_free(
     assert (row.report_kind, row.fact_sheet_id) == (SheetKind.WEEKLY.value, sheet.id)
     assert row.report_date == sheet.as_of.astimezone(NBA_TIMEZONE).date()
     assert (row.sheet_hash, row.setup, row.prompt_version) == (
-        sheet.content_hash, "baseline", "writer-draft-2"
+        sheet.content_hash, "baseline", "writer-draft-3"
     )  # fmt: skip
     assert (row.outcome, row.attempt_number) == ("ok", 1)
     assert row.draft is not None

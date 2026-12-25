@@ -22,7 +22,7 @@ from enum import StrEnum
 
 from pydantic import ValidationError
 
-from fantasy_helper.brain.briefing import ME, RECAP_CANDIDATE, Briefing, Fact, FactKind, number
+from fantasy_helper.brain.briefing import ME, Briefing, Fact, FactKind, number
 from fantasy_helper.domain.drafts import Confidence, ReportDraft
 from fantasy_helper.domain.facts import FactLockChoice, MoveChoiceError
 
@@ -351,12 +351,10 @@ def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) ->
     """A fact follows its own subject in the same sentence. One exception: in card m1's own item,
     "This move gains {m1.gain}" names nobody, so the number can only be read as that card's. Once
     the sentence names someone else, before the number or after it, the rule holds there too. "You"
-    is no one else on a move or a lock. In the recap it is one side of the matchup, so the
-    opponent's points can't be handed to it."""
+    is never someone else: a card's numbers are the reader's own move or call."""
     b = ctx.briefing
-    no_one_else = frozenset[str]() if card == RECAP_CANDIDATE else frozenset({ME})
     for sentence in _sentences(text):
-        named = {key for key, _pos in sentence if key in b.subjects} - no_one_else
+        named = {key for key, _pos in sentence if key in b.subjects} - {ME}
         subject: str | None = None
         for key, _pos in sentence:
             if key in b.subjects:
@@ -366,7 +364,7 @@ def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) ->
             if fact is None or not fact.owners or subject in fact.owners:
                 continue
             own_card = card is not None and key.split(".")[0] == card
-            if own_card and subject is None and named <= fact.owners:
+            if own_card and subject in (None, ME) and named <= fact.owners:
                 continue
             owners = " or ".join("{" + o + "}" for o in sorted(fact.owners))
             yield Problem(

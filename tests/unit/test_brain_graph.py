@@ -105,7 +105,7 @@ def test_a_good_draft_is_accepted_filled_and_tagged(log: _Log) -> None:
         "run": "run-1",
         "league": LEAGUE_TAG_SYNTHETIC,
         "setup": "baseline",
-        "prompt": "writer-draft-2",
+        "prompt": "writer-draft-3",
     }
     assert [e[:2] for e in log.events] == [("info", "writer_accepted")]
 
@@ -124,8 +124,8 @@ def test_a_rewrite_starts_fresh_from_the_briefing_and_the_problems() -> None:
     assert "Zebrafish" not in second.prompt  # the earlier draft is not
     assert daily().model_view_json() in second.prompt
     assert [tags["prompt"] for _id, tags in tracer.begun] == [
-        "writer-draft-2",
-        "writer-rewrite-2",
+        "writer-draft-3",
+        "writer-rewrite-3",
     ]
 
 
@@ -304,7 +304,7 @@ def test_the_made_up_request_is_tagged_synthetic_and_asks_for_a_report_draft() -
     assert request.league == "synthetic"
     assert request.schema is ReportDraft
     assert request.setup == "baseline"
-    assert request.prompt_version == "writer-draft-2"
+    assert request.prompt_version == "writer-draft-3"
     assert candidate_ids(made_up_sheet()) == {"m1", "m2", "recap"}
 
 
