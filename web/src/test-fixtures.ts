@@ -3,11 +3,15 @@ import type { Api, ApiError } from './api/client';
 import type {
   Card,
   League,
+  LeagueScreen,
   LockTarget,
   Me,
+  PlayerNight,
   ReportDocument,
   ReportsOut,
+  RosterPlayer,
   RunningTotals,
+  ScreenMove,
 } from './api/types';
 import { vi } from 'vitest';
 
@@ -129,6 +133,87 @@ export function runningTotals(overrides: Partial<RunningTotals> = {}): RunningTo
   return {
     measure: 'points',
     teams: [line('Me', true, [44, 82, 150], [187, 224, 224, 224]), line('Rivals', false, [44, 111, 133], [172, 211, 211, 211])],
+    ...overrides,
+  };
+}
+
+const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+
+export function night(n: number, name: string, overrides: Partial<PlayerNight> = {}): PlayerNight {
+  return { player_id: id(n), name, started: true, slot: 'UTIL', value: 30, expected: 28, low: 20, high: 36, mark: 'normal', line: {}, ...overrides };
+}
+
+export function rostered(n: number, name: string, overrides: Partial<RosterPlayer> = {}): RosterPlayer {
+  return { player_id: id(n), name, slot: 'UTIL', days: [], ...overrides };
+}
+
+export function move(n: number, overrides: Partial<ScreenMove> = {}): ScreenMove {
+  return {
+    source: 'claude',
+    recommendation_id: id(900 + n),
+    add: { player_id: id(500 + n), name: `Added Player${n}` },
+    drop: { player_id: id(600 + n), name: `Dropped Player${n}` },
+    gain: 12.4,
+    games_added: 2,
+    add_days: ['2026-11-05', '2026-11-07'],
+    why: 'He plays twice more.',
+    against: 'His minutes dip.',
+    confidence: 'medium',
+    ...overrides,
+  };
+}
+
+/** A points league's screen on the Thursday morning of `runningTotals`, with every part filled. */
+export function pointsScreen(overrides: Partial<LeagueScreen> = {}): LeagueScreen {
+  return {
+    mode: 'points',
+    week: 3,
+    week_start: '2026-11-02',
+    week_end: '2026-11-08',
+    opponent: 'Rivals',
+    matchup: { opponent: 'Rivals', my_points: 224, my_sd: 20, their_points: 211, their_sd: 20, my_banked: 150, their_banked: 133, win_probability: 0.665 },
+    totals: runningTotals(),
+    games_left: {
+      slots: 10,
+      mine: 18,
+      theirs: 15,
+      days: [
+        { day: '2026-11-05', mine: 8, my_bench: 0, theirs: 7, their_bench: 0 },
+        { day: '2026-11-06', mine: 10, my_bench: 2, theirs: 8, their_bench: 1 },
+      ],
+    },
+    adds: { allowed: 4, left: 3 },
+    moves: [move(1), move(2, { source: 'engine', gain: 4.1, games_added: 1, why: null, against: null, confidence: null, ahead: 0.58 })],
+    night: {
+      day: '2026-11-04',
+      games: 9,
+      opponent: 'Rivals',
+      lineups_known: true,
+      my_points: 68,
+      their_points: 22.5,
+      mine: [
+        night(1, 'Mine Low', { value: 20 }),
+        night(2, 'Mine High', { value: 48, mark: 'above', line: { pts: 29, reb: 1, fgm: 11, fga: 19 } }),
+        night(3, 'Mine Benched', { value: 33, started: false, slot: 'BENCH' }),
+        night(4, 'Mine Missing', { value: null, mark: null }),
+      ],
+      theirs: [night(11, 'Their Only', { value: 22.5, mark: 'below' })],
+      top: [night(21, 'Best Game', { value: 71, owner: 'Third Team', line: { pts: 34, ast: 13 } })],
+      pickups: [night(22, 'New Pickup', { value: 46, mark: 'above', owner: 'Third Team', added_by: 'Third Team', added_on: '2026-11-02' })],
+      better: [],
+      worse: [],
+      sat_out: [],
+    },
+    roster: [
+      rostered(2, 'Mine High', { days: [{ day: '2026-11-05', status: 'starts' }, { day: '2026-11-07', status: 'bench' }] }),
+      rostered(1, 'Mine Low'),
+      rostered(3, 'Mine Benched', { slot: 'BENCH' }),
+      rostered(4, 'Mine Missing', { days: [{ day: '2026-11-05', status: 'out' }] }),
+      rostered(5, 'Mine Idle', { days: [{ day: '2026-11-06', status: 'starts' }], over_replacement: -4.2 }),
+    ],
+    warnings: [],
+    summary: 'You lead and it is close.',
+    recap: 'A good night.',
     ...overrides,
   };
 }

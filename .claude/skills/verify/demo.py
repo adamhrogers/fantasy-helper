@@ -18,6 +18,7 @@ import jwt
 import typer
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric import ec
+from demo_points import points_reports
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import make_url, text
@@ -26,6 +27,7 @@ from tests.contract.conftest import recorded
 from tests.unit import test_daily_report as daily
 from tests.unit import test_weekly_report as weekly
 
+from fantasy_helper.adapters.espn import mapper as espn
 from fantasy_helper.adapters.sleeper import mapper as sleeper
 from fantasy_helper.api.app import create_app
 from fantasy_helper.api.auth import TokenVerifier
@@ -147,6 +149,24 @@ def seed(session: Session) -> None:
             )
         session.add(nba_game(game_id, utc_now() - timedelta(days=1)))
     session.add(nba_game(uuid4(), utc_now()))  # so today has a first game
+    seed_points_leagues(session, user.id)
+
+
+def seed_points_leagues(session: Session, user_id: UUID) -> None:
+    """The two leagues the new look's points screen is seen on (demo_points.py)."""
+    made = []
+    for name in ("Hardwood Regulars of the Northeast", "Quiet Monday League"):
+        league, _ = leagues.upsert(
+            session,
+            League(user_id=user_id, platform=Platform.ESPN, external_id=name, season=2027,
+                   name=name),
+        )  # fmt: skip
+        points = espn.map_rules(recorded("espn_points/settings.json"))
+        league_data.save_rules(session, league.id, points, utc_now())
+        made.append(league.id)
+    today = utc_now().astimezone(NBA_TIMEZONE).date()
+    for doc in points_reports(user_id, today, *made):
+        saved_reports.save(session, doc)
 
 
 def nba_game(game_id: UUID, tip: datetime) -> NbaGameRow:

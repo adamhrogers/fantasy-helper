@@ -61,7 +61,9 @@ def test_a_column_added_by_a_later_migration_is_left_out_of_older_backups_only()
         assert list(versions.glob(f"v{revision}_*.py")), f"{column}: no migration {revision}"
         names = [{c.name for c in backed_up_columns(tables[table], r)}
                  for r in (f"{int(revision) - 1:04d}", revision, None)]  # fmt: skip
-        assert names[0] == names[2] - {column}
+        together = {c for (t, c), r in COLUMNS_ADDED_AT.items() if (t, r) == (table, revision)}
+        assert column in together
+        assert names[0] == names[2] - together
         assert names[1] == names[2]
 
 

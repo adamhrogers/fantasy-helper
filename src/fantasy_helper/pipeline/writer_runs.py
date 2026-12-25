@@ -14,6 +14,7 @@ from fantasy_helper.brain.briefing import Briefing, brief
 from fantasy_helper.brain.draft import first_request, rewrite_request
 from fantasy_helper.brain.gateway import Outcome
 from fantasy_helper.brain.graph import WriterAttempt
+from fantasy_helper.brain.guardrails import RULES_VERSION
 from fantasy_helper.domain.brain_attempts import AttemptMatch, AttemptPurpose, BrainAttemptRecord
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.facts import DailyFactSheet, FactSheet, SheetKind
@@ -109,6 +110,8 @@ def attempt_record(
     now: datetime,
 ) -> BrainAttemptRecord:
     attempt, usage = seen.attempt, seen.attempt.usage
+    # A trace that wasn't sent throws the answer away, so the log says so too.
+    outcome = Outcome.TRACE_FAILED if attempt.trace_problem else attempt.outcome
     return BrainAttemptRecord(
         created_at=now,
         app_run_id=app_run_id,
@@ -125,8 +128,7 @@ def attempt_record(
         prompt_version=seen.request.prompt_version,
         trace_id=attempt.run_id,
         request_id=attempt.request_id,
-        # A trace that wasn't sent throws the answer away, so the log says so too.
-        outcome=(Outcome.TRACE_FAILED if attempt.trace_problem else attempt.outcome).value,
+        outcome=outcome.value,
         input_tokens=usage.input_tokens if usage is not None else None,
         output_tokens=usage.output_tokens if usage is not None else None,
         cache_read_tokens=usage.cache_read_tokens if usage is not None else None,
@@ -135,4 +137,6 @@ def attempt_record(
         cost_usd=attempt.cost,
         cost_is_estimate=attempt.cost_is_estimate,
         draft=seen.draft,
+        rules_version=RULES_VERSION,
+        rejections=seen.rejections if outcome is Outcome.OK else None,
     )

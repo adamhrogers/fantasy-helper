@@ -38,9 +38,9 @@ export default defineConfig(({ mode }) => {
         registerType: 'prompt',
         injectRegister: false,
         injectManifest: {
-          // The app shell and nothing else: the page, its scripts and styles, the favicon.
+          // The app shell and nothing else: the page, its scripts, styles and fonts, the favicon.
           // Nothing the API returns is ever cached (src/sw.ts).
-          globPatterns: ['index.html', 'assets/**/*.{js,css}', 'favicon.svg'],
+          globPatterns: ['index.html', 'assets/**/*.{js,css,woff2}', 'favicon.svg'],
         },
         manifest: {
           id: '/',

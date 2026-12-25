@@ -218,6 +218,19 @@ describe('notifications', () => {
     await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2)); // the report it announced is fetched
   });
 
+  it('stays on the new look for the daily report it already shows, and loads the latest', async () => {
+    window.history.replaceState(null, '', '/new');
+    const send = serviceWorker();
+    const api = fakeApi();
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    await screen.findByRole('heading', { level: 1, name: 'Test League A' });
+    send({ type: 'OPEN', path: '/today' });
+    await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
+    expect(window.location.pathname).toBe('/new');
+    send({ type: 'OPEN', path: '/week' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'This Week' })).toBeInTheDocument();
+  });
+
   it('ignores any other message from the service worker', async () => {
     const send = serviceWorker();
     const api = fakeApi();
