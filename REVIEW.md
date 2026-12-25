@@ -37,7 +37,7 @@ These have gone wrong here before, or nearly did.
 - **Outside calls:** each has a timeout, so a slow server can't hold up the morning run.
 - **Setup:** a new setting or secret reaches every job and environment that needs it, and a missing one fails loudly.
 - **Workflows:** actions are pinned to a full commit SHA, and code from an unreviewed branch never runs where secrets are available. The one exception is the LangSmith key in `ci.yml`'s smoke trace; a second one is a finding.
-- **Script output:** a script or command that Claude or CI runs on real league data prints structure and counts, never people's names.
+- **Script output:** a script that checks or records real league data prints structure and counts, never leaguemates' names. Commands that show users their own leagues are fine.
 - **Tests:** a fix or a new rule has a test that would fail without it.
 
 ## Leave out

@@ -29,16 +29,16 @@ Assume an attacker has read this public repo and knows the API's address. Outsid
 
 ## This repository is public
 
-- Never commit a league's name or ID, a leaguemate, an email address, or a project or topic ID. Those live in the database or `.env`. Use made-up leagues in docs, tests and screenshots, and record the general idea instead of the real case.
+- Never commit a league's name or ID, a leaguemate, an email address, a project or topic ID, or which real players are on a user's roster or in their opinions. Those live in the database or `.env`. Use made-up leagues and rosters in docs, tests and screenshots, and record the general idea instead of the real case.
 - Recorded API responses come only from the redacting recorder, never edited by hand (ADR 0012).
-- A script that reads real league data prints structure and counts, never names.
+- A script that checks or records real league data prints structure and counts, never leaguemates' names. Commands meant to show users their own leagues, such as `fh league list`, are fine, but their output stays out of git, pull requests and CI.
 - gitleaks scans every commit and the full history. It finds keys, not names, so names are on us.
 
 ## Working with production
 
-- **Only Adam runs a command that reads a production secret.** That includes `scripts/fh-prod.sh`. Claude gives Adam the command to run.
+- **Only Adam runs a command that reads a production secret,** `scripts/fh-prod.sh` above all. Claude gives Adam the command to run. The one exception is the read-only login below, and only when Adam says yes.
 - Checking the cloud's state without reading a secret's value is fine: jobs, schedules, run history and job logs.
-- To look at production data, use the login that can only read ([docs/runbooks/read-only-access.md](docs/runbooks/read-only-access.md)).
+- To look at production data, use the login that can only read, through `scripts/fh-sql.sh` ([docs/runbooks/read-only-access.md](docs/runbooks/read-only-access.md)). It can't see league logins or change anything.
 - A GitHub Action is pinned to a full commit, and code from an unreviewed branch never runs where production secrets are available.
 
 ## Before friends join
