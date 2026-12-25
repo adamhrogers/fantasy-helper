@@ -2,7 +2,7 @@
 
 **Starting a new session? Read [docs/session-handoff.md](docs/session-handoff.md) first, and only that.** It is short on purpose: where things stand, how we work with Adam, what's next, and an index of where everything else lives. Read other docs only when the task needs them (see "Keep sessions cheap" below).
 
-A fantasy basketball assistant: a daily report and weekly plan with specific moves, tuned to each league's scoring, built on the user's own takes, and graded on every call it makes. Before changing anything structural, read the relevant part of `docs/architecture.md` (system design) and `docs/roadmap.md` (milestones and current status), and the one ADR in `docs/decisions/` that covers it (search for the topic; don't read them all).
+A fantasy basketball assistant: a daily report and weekly plan with specific moves, tuned to each league's scoring, built on the user's own takes, and graded on every call it makes. Read [PRODUCT.md](PRODUCT.md) before planning a feature or changing what a report says, [DESIGN.md](DESIGN.md) before changing `web/` or a report's words, and [SECURITY.md](SECURITY.md) before touching sign-in, the API, secrets, permissions, logs or league data. Before changing anything structural, read the relevant part of `docs/architecture.md` (system design) and `docs/roadmap.md` (milestones and current status), and the one ADR in `docs/decisions/` that covers it (search for the topic; don't read them all).
 
 ## Commands
 
@@ -67,7 +67,7 @@ Every turn re-sends everything already in the conversation, so what a session lo
 - **Big files in pieces.** `grep -n '^#' <file>` for the headings, then Read with `offset` and `limit`. Search before reading a whole file.
 - **Keep command output short.** Pipe `uv run pytest`, `mypy` and `ruff` through `tail -30` (or use `-q`) unless you're debugging a failure, then read the part that failed. Same for `git log` (`-10`) and `gh` or `gcloud` listings (`--limit`).
 - **One task per session.** Start a new session when the task changes, and give it a short brief (the files and the finish line), not this conversation.
-- **Keep the always-read files small.** `CLAUDE.md` and `docs/session-handoff.md` load in every session: dated findings go in `docs/archive/`, facts about the code in `docs/reference/`, decisions in ADRs.
+- **Keep the always-read files small.** `CLAUDE.md` and `docs/session-handoff.md` load in every session: dated findings go in `docs/archive/`, facts about the code in `docs/reference/`, decisions in ADRs, and lasting principles in `PRODUCT.md`, `DESIGN.md` or `SECURITY.md`.
 
 ## Rules that are never broken
 

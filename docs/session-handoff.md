@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-24. Every session reads this file, so it stays short (aim for under 15 KB): where things stand, how we work with Adam, what's next, and where to look for the rest. The 72 KB version (dated findings, the architecture map, data-source facts, engineering gotchas, session history) was split on 2026-11-23; nothing was deleted, it moved ([the index below](#5-where-to-look-for-the-rest)).
 
-The repo is **public**, so nothing here is secret or personal. League names and IDs, the owner's email, the Supabase project ID and the ntfy topic live in `.env` and the database. `uv run fh league list` shows the leagues. Keep specific players and leagues out of the docs; record the general idea.
+The repo is **public**, so nothing here is secret or personal ([SECURITY.md](../SECURITY.md)). `uv run fh league list` shows the leagues.
 
 **Keeping this file short:** end a PR by updating "Where things stand" and "What's next", not by appending a "Found on <date>" entry. A dated finding goes in [archive/handoff-log.md](archive/handoff-log.md); a fact about the code goes in [reference/](reference/); a decision goes in an ADR.
 
@@ -10,14 +10,9 @@ The repo is **public**, so nothing here is secret or personal. League names and 
 
 ## 1. The project in one paragraph
 
-A fantasy basketball assistant for Adam (customer one), then a friends beta, then a paid launch for 2027-28. Every morning it sends a short briefing to his phone, with specific moves tuned to each league's own scoring, built on his own takes (a watchlist of beliefs), and it **grades every call it makes** against a baseline, all season. It doubles as a portfolio case study (deployment strategist; "the Blitzy pattern scaled down": an orchestrator with specialized agents and validation). The source spec is *Fantasy Basketball Helper: Product Spec* (2026-10-15, 25 pages; it lives outside the repo).
+A fantasy basketball assistant for Adam, then a friends beta, then a paid launch for 2027-28. Every morning it sends specific moves to the phone, tuned to each league's scoring, and grades every call it makes. The source spec is *Fantasy Basketball Helper: Product Spec* (2026-10-15, 25 pages; it lives outside the repo).
 
-**Core principles** (never broken; the rules are in CLAUDE.md):
-- **Code computes every number; models only argue.** The engine makes candidate moves with expected values; LLMs read a FactSheet, select, explain and challenge; guardrails reject ungrounded numbers.
-- **Evidence over opinion.** Every call is logged before tip-off and never edited; inputs are versioned snapshots; grades come later, against a baseline.
-- **Adapters isolate platforms.** ESPN's API is unofficial; when it changes, only `adapters/espn/` changes.
-
-**The long-term goal (Adam, 2026-11-15):** the daily and weekly reports are the first deliverable, not the finish line. The main thing he wants is **a chat buddy he can talk to all the time**, about players, moves and his own opinions, that remembers what he tells it. The data we collect and his opinions are what it works from, and the grading loop keeps it honest. He asked for the chat **as early as it logically fits**, so it is phased as **M4b** (a third lane). He also wants reports **customizable per user** as a direction, not now: keep the app drawing reports generically from their cards. See "The buddy" and "Direction: reports shaped by each user" in [roadmap.md](roadmap.md). Don't build chat before M4's tool server and brain exist, and don't let it write to the call log: opinions become confirmed, gradable takes.
+What it's for and where it's going (the chat buddy) is in [PRODUCT.md](../PRODUCT.md), how it looks and reads is in [DESIGN.md](../DESIGN.md), and what it protects is in [SECURITY.md](../SECURITY.md). They were pulled out of this file on 2026-12-24.
 
 ## 2. Where things stand
 
@@ -44,17 +39,10 @@ The live status table for M3 is the one in [m3-plan.md](m3-plan.md); this is the
 - **One branch and one PR per milestone** (`m0-foundation`, `m1-data-spike`), merged into `main` **by Adam**. **M3 is the exception: one branch and PR per part** (`m3-part3-api`, …), because the deploy and `prod` work only from `main`.
 - **Commit footer:** `Co-Authored-By:` with the name of the model doing the work, as the session's own instructions give it. **PR body footer:** `🤖 Generated with [Claude Code](https://claude.com/claude-code)`. After opening a PR, use the app's PR tools (get_status / bind) and offer Auto-fix.
 - **Never tell Adam to `git checkout <branch>` for a branch a session's worktree holds** (it failed twice, 2026-11-16): git allows a branch in one folder at a time, and sessions keep their branches checked out in `.claude/worktrees/`. Run `git worktree list` before giving any branch command. Give `git fetch && git checkout --detach origin/<branch>` (always works) and `git checkout main` to go back, release your own worktree's branch with `git checkout --detach` before handing it over (commit from there with `git push origin HEAD:<branch>`), and prefer steps that need no checkout at all.
-- **Prod secrets are read only by Adam's own commands.** On 2026-11-15 the app's permission check refused `scripts/fh-prod.sh doctor` from Claude's session. Listing jobs, policies, run history and job logs with `gcloud` works and is how the cloud's state gets checked; anything that reads a secret's value is Adam's to run, or to allow.
-- **Secrets never pass through chat.**
-  - Keys are generated straight into `.env` without being printed.
-  - ESPN cookies are typed at `fh league add`'s hidden prompt.
-  - GitHub secrets are set by Adam with `gh secret set`.
-  - Scripts that touch real league data print **structure and counts only**, never member names.
+- **Secrets and production:** the rules are in [SECURITY.md](../SECURITY.md). Checking the cloud's state with `gcloud` works from Claude's session; anything that reads a secret's value is Adam's to run. GitHub secrets are set by Adam with `gh secret set`.
 - **Style he likes:** plain language, concise, step-by-step for anything he has to do by hand, with commands in their own fenced `bash` blocks. He asks "what is X?" questions; answer them directly. He isn't attached to specific tools and accepts reasoned recommendations.
 - **He wants the reasoning and the honest state:** what was verified, what wasn't, and false alarms called false alarms.
 - **Code reviews go on GitHub** (Adam, PR #3): post the findings as inline review comments on the PR, fix them all, reply on each comment with the fixing commit and its test, then resolve the threads. He merges once the threads are resolved and CI is green.
-- **Live data has context** (Adam, 2026-11-06): reason with dates and the matchup week as a whole; games in progress today aren't final. Don't fit a rule to data that isn't consistent; say it doesn't fit (that's how lock detection got parked).
-- **Matches are silent, mismatches get their own card** (Adam, 2026-11-23): when our totals agree with the platform's, a report says nothing; when they don't, it's a card with both numbers.
 - **Parallelism:** parallel sessions are fine once a plan is approved. M4's brain work (`brain/`, `mcp_server/`) shares no files with M3's phone app (`web/`, `api/`, `delivery/`), so it runs beside it.
 - **Mind the usage limit** (2026-11-23): every session carries its starting context on every turn, so read only what the task needs ([CLAUDE.md](../CLAUDE.md), "Keep sessions cheap").
 

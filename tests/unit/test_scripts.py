@@ -45,6 +45,7 @@ def fake_gcloud(bin_dir: Path) -> None:
     [
         (["CLAUDE.md", "docs/session-handoff.md"], "true"),  # PR 87
         (["docs/decisions/0001-x.md", ".claude/skills/verify/SKILL.md", "REVIEW.md"], "true"),
+        (["PRODUCT.md", "DESIGN.md", "SECURITY.md"], "true"),
         (["docs/roadmap.md", "src/fantasy_helper/cli/main.py"], "false"),
         (["src/fantasy_helper/cli/main.py", "docs/roadmap.md"], "false"),
         (["docs/runbooks/backups.md"], "false"),  # a test reads it

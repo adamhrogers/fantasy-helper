@@ -1,6 +1,6 @@
 # Review instructions
 
-Adam relies on this review before he merges: security first, then logic errors. `CLAUDE.md` has the project's rules. This file says what to look for, and what to leave out.
+Adam relies on this review before he merges: security first, then logic errors. `CLAUDE.md` has the project's rules. For a change to `web/` or a report's words, also read `DESIGN.md`; for sign-in, the API, secrets or permissions, `SECURITY.md`. This file says what to look for, and what to leave out.
 
 ## Only report what's real and matters
 
@@ -30,11 +30,14 @@ These have gone wrong here before, or nearly did.
 - **Dates:** NBA days are Eastern. Look for a user's time zone, UTC or the machine's own date used in their place.
 - **Matchups:** a matchup's length and dates come from the league's own data, never from an assumed 7 days or calendar week.
 - **Today's games:** a game that has started, finished or been postponed today is counted once, not twice and not zero times.
+- **Our totals against the platform's:** when they differ, the report shows both numbers. When they agree, it says nothing.
+- **Rules read from live data:** a rule about how ESPN or Sleeper behaves fits all the recorded data, not most of it. If some doesn't fit, the change says so instead of working around it.
 - **Thin data:** a player who is injured, new or has few games doesn't lead to a confident call, such as dropping a star.
 - **Reruns and retries:** running a job twice, or again after it stopped halfway, doesn't repeat a call, a notification or a charge, and stays within each source's request limits.
 - **Outside calls:** each has a timeout, so a slow server can't hold up the morning run.
 - **Setup:** a new setting or secret reaches every job and environment that needs it, and a missing one fails loudly.
 - **Workflows:** actions are pinned to a full commit SHA, and code from an unreviewed branch never runs where secrets are available. The one exception is the LangSmith key in `ci.yml`'s smoke trace; a second one is a finding.
+- **Script output:** a script or command that Claude or CI runs on real league data prints structure and counts, never people's names.
 - **Tests:** a fix or a new rule has a test that would fail without it.
 
 ## Leave out
