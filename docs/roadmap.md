@@ -4,6 +4,31 @@
 
 **Update 2026-11-29 (Adam): the dates on this page are history, not deadlines.** They will probably be missed, and that's fine: no shortcuts and no cutting scope to hit them, including the Dec 15 hard stop. The order of the milestones still holds, and M4 is next. The date plans and cut lists below are kept only as a record.
 
+## Where things stand
+
+One row per milestone. Change a row when its state changes; the step-by-step status is in the plan it links to. For work in flight, look at the open pull requests and `git log origin/main --oneline -10`, not here.
+
+| Milestone | State | Detail |
+|---|---|---|
+| M0 to M2 | Done | Below |
+| M3 Phone app and delivery | Done 2026-11-29. The daily backup is paused since that day, on purpose; the saved ones expire 35 days after they're made | [m3-plan.md](m3-plan.md), [runbooks/backups.md](runbooks/backups.md#paused-since-2026-11-29) |
+| M4 Daily report and registry | **In progress.** Lane A is merged. In lane B, the engine's moves and Claude's words in the morning report are merged and deployed (2026-12-24). Next: check the first cloud report with Claude's words (due 2026-12-25), then the rest of lane B | [m4-plan.md](m4-plan.md) |
+| App redesign (beside M4) | One screen per league. Steps 1 to 4 are merged; step 5, the switch, is PR #97 | ADRs 0054 and 0056 |
+| M4b Chat, the buddy | Next after M4 | "The buddy" below |
+| M5 to M8, P9 to P12 | Not started, except lock-in v2's first two stages (part of M5), which are merged | Below |
+
+**Tabled. Don't restart unless Adam asks:**
+- Lock-in v2's stage 3 (Adam, 2026-11-29: "a down-the-line kind of thing"). The approved plan is at the end of ADR 0037. On Adam's laptop, step 3B's worktree held unfinished, uncommitted code, so check it before any cleanup.
+- Report lane D, the day-by-day planner: plan it with Adam before any code (below).
+- PR #4's review items 6, 7, 10 and 12, until `raw_upload.py` or the R2 store is touched.
+
+**Open items with no milestone of their own:**
+- **By February:** map ESPN's `scheduleSettings.matchupPeriods` to scoring days before the All-Star break. Until then a period that started before this calendar week is flagged (`period_mismatch`), with no banked points or win probability.
+- **After two weeks of real mornings:** revisit the limits on how often Claude's drafts are rejected (ADR 0055).
+- **Before M7:** a domain, a custom email sender for Supabase Auth (the built-in one reaches only organization members, 2 emails an hour), the tenancy test extended to every new route, and a database role for the API that can't touch tables it doesn't serve.
+- **If the 60% database size alert fires:** the storage levers are in ADR 0021.
+- **Dependabot:** the first security PR is still to be seen, to confirm the major-version `ignore` doesn't apply to security updates (ADR 0024).
+
 **The date plan before that update: friends beta about Dec 8, with M4's brain work and the chat running as parallel lanes (planned Nov 15, then Nov 22, then Nov 29). Without parallel lanes the plan no longer fits before the hard stop. Hard stop: Dec 15.** Each milestone ends with something Adam uses the next morning and an automated check that proves it works. Lanes (A, B, …) inside a milestone have no dependencies on each other, so they can run as parallel sessions once you approve.
 
 **What changed in v0.6 (Nov 15):**

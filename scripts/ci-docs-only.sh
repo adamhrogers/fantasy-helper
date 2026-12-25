@@ -12,7 +12,7 @@ docs_only=false  # an empty list means something went wrong: run everything
 while IFS= read -r file; do
   case "$file" in
     docs/runbooks/backups.md) echo false; exit 0 ;;  # tests/unit/test_backup.py checks its list
-    docs/*.md | .claude/*.md | CLAUDE.md | REVIEW.md) docs_only=true ;;
+    docs/*.md | .claude/*.md | CLAUDE.md | REVIEW.md | PRODUCT.md | DESIGN.md | SECURITY.md) docs_only=true ;;
     *) echo false; exit 0 ;;
   esac
 done

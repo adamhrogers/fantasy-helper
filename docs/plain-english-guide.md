@@ -1,6 +1,6 @@
 # Fantasy Helper in plain English
 
-**Written:** 2026-11-15, for Adam, as a guide with no assumed technical background. **Where things stand:** this describes the project as it is on 2026-11-16 (first written the day before) and says clearly which parts are built, which are running, and which are still to come. The technical documents (`session-handoff.md`, `architecture.md`, the ADRs) hold the details; this one holds the picture.
+**Written:** 2026-11-15, for Adam, as a guide with no assumed technical background. **Where things stand:** this describes the project as it is on 2026-11-16 (first written the day before) and says clearly which parts are built, which are running, and which are still to come. The technical documents (`roadmap.md`, `architecture.md`, the ADRs) hold the details; this one holds the picture.
 
 ---
 
