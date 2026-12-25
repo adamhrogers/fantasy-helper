@@ -266,7 +266,9 @@ def load_weekly(
             if opp_id:
                 their_by_day = league_data.reported_team_points(session, league.id, week, opp_id)
                 their_reported = _reported_through(their_by_day, days, opening)
-    adds_left, adds_allowed = _add_budget(session, league, rules, week_start, week_end)
+    adds_left, adds_allowed = _add_budget(
+        session, league, rules, week_start, game_days=len(set(day_of_game.values()))
+    )
     return WeeklySheet(
         league=league, rules=rules, settings_version=version, week=week,
         week_start=week_start, week_end=week_end, from_day=from_day, as_of=now,
@@ -387,11 +389,12 @@ def _reported_through(
     return sum(reported_by_period[p] for p in periods)
 
 
-def matchup_add_limit(limits: AcquisitionLimits, days: int) -> int | None:
-    """Adds allowed in a matchup of `days` days: a per-day rate scales with its length (week 1
-    runs Tuesday to Sunday; some weeks are longer). None: no limit."""
+def matchup_add_limit(limits: AcquisitionLimits, game_days: int) -> int | None:
+    """Adds allowed in a matchup with `game_days` days that have an NBA game. ESPN's per-day rate
+    skips days without one: in the weeks of election day and Thanksgiving, no team in the points
+    league made more than 3 adds, against 4 in full weeks (checked 2026-12-25). None: no limit."""
     if limits.per_matchup_per_day is not None:
-        return round(limits.per_matchup_per_day * days)
+        return round(limits.per_matchup_per_day * game_days)
     return limits.per_matchup
 
 
@@ -421,10 +424,10 @@ def _lockable(
 
 
 def _add_budget(
-    session: Session, league: League, rules: LeagueRules, week_start: date, week_end: date
+    session: Session, league: League, rules: LeagueRules, week_start: date, *, game_days: int
 ) -> tuple[int | None, int | None]:
     """(adds left, adds allowed) this matchup week; (None, None) when the league has no limit."""
-    allowed = matchup_add_limit(rules.acquisition_limits, (week_end - week_start).days + 1)
+    allowed = matchup_add_limit(rules.acquisition_limits, game_days)
     if allowed is None:
         return None, None
     since = datetime.combine(week_start, time(0), NBA_TIMEZONE)

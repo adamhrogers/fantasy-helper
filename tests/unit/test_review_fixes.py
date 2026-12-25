@@ -47,10 +47,11 @@ def test_players_without_a_season_average_are_never_dropped() -> None:
     assert keep == {returning_star.player_id, good.player_id}
 
 
-def test_the_add_budget_follows_the_matchup_length() -> None:
+def test_the_add_budget_follows_the_matchups_game_days() -> None:
     rate = AcquisitionLimits(per_matchup_per_day=0.571)
     assert matchup_add_limit(rate, 7) == 4
-    assert matchup_add_limit(rate, 6) == 3  # week 1: Tuesday to Sunday
+    assert matchup_add_limit(rate, 6) == 3  # week 1, or a week with one day off
+    assert matchup_add_limit(rate, 5) == 3  # the NBA Cup week of 2026-12-07: teams made 3
     assert matchup_add_limit(AcquisitionLimits(per_matchup=5), 6) == 5
     assert matchup_add_limit(AcquisitionLimits(), 7) is None
 

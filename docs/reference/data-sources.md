@@ -15,7 +15,7 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
   - stat IDs: 0 PTS, 1 BLK, 2 STL, 3 AST, 6 REB, 11 TO, 13 FGM, 14 FGA, 15 FTM, 16 FTA, 17 3PM, 18 3PA, 19 FG%, 20 FT%, 42 GP
   - slots: 0–4 positions, 5 G, 6 F, 11 UTIL, 12 BENCH, 13 IR
   - team IDs 1–30 → standard codes; the schedule's abbreviations differ (GS, NO, NY, SA, UTAH, WSH)
-- Transaction IDs are UUIDs (the redactor pseudonymizes them consistently). Add limits are a per-day rate when `matchupLimitPerScoringPeriod` is set.
+- Transaction IDs are UUIDs (the redactor pseudonymizes them consistently). Add limits are a per-day rate when `matchupLimitPerScoringPeriod` is set, counting only days with an NBA game, rounded. ESPN sends no per-week number, so this comes from every team's `matchupAcquisitionTotals` for weeks 1 to 9 (2026-12-25): the most any team made was 3 in the weeks with a day off (3, 6 and 8) and 4 in full weeks.
 
 **Sleeper** (official `/v1` plus undocumented `api.sleeper.com/projections`):
 - `/v1/state/nba` (season "2026", week). `/v1/players/nba`: **at most once a day** (Sleeper's request). **`espn_id`/`yahoo_id` are empty for every NBA player**, but `birth_date` is filled for 1,841 of 1,852 active players.

@@ -124,7 +124,8 @@ class RosterSlot(DomainModel):
 class AcquisitionLimits(DomainModel):
     per_season: int | None = Field(default=None, ge=0)  # None means unlimited
     per_matchup: int | None = Field(default=None, ge=0)
-    # ESPN can scale the matchup limit by the matchup's length: 0.571 a day is 4 per 7-day week.
+    # ESPN can scale the matchup limit by the matchup's days with an NBA game: 0.571 a day is 4
+    # in a full week and 3 in a week with a day off (Christmas Eve, Thanksgiving).
     per_matchup_per_day: float | None = Field(default=None, ge=0)
 
 
