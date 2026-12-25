@@ -68,7 +68,7 @@ uv run fh ingest
 ## Development
 
 ```bash
-uv run pytest                 # DB tests also need FH_TEST_DATABASE_URL (a database named *test*)
+uv run pytest -n auto         # DB tests also need FH_TEST_DATABASE_URL (a database named *test*)
 uv run ruff check . && uv run ruff format .
 uv run mypy
 uv run lint-imports           # architecture contracts

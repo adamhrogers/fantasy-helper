@@ -8,7 +8,7 @@ A fantasy basketball assistant: a daily report and weekly plan with specific mov
 
 ```bash
 uv sync                                   # install
-uv run pytest                             # tests (DB tests need FH_TEST_DATABASE_URL)
+uv run pytest -n auto                     # tests, one worker per core (DB tests need FH_TEST_DATABASE_URL; leave -n off for one file)
 uv run ruff check . && uv run ruff format .
 uv run mypy                               # strict
 uv run lint-imports                       # architecture contracts

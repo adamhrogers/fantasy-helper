@@ -85,7 +85,8 @@ warn_required_dynamic_aliases = true
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = ["--strict-markers", "--strict-config", "-ra"]
+# loadgroup: under `-n`, tests that share something server-wide stay in one worker (xdist_group).
+addopts = ["--strict-markers", "--strict-config", "-ra", "--dist=loadgroup"]
 markers = ["db: needs a dedicated Postgres test database (FH_TEST_DATABASE_URL)"]
 
 # ---------------------------------------------------------------------------
@@ -145,6 +146,7 @@ dev = [
     "mypy>=2.4.0",
     "pre-commit>=4.7.0",
     "pytest>=9.1.1",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.17.2",
     "types-boto3[s3]>=1.43.126",
 ]
