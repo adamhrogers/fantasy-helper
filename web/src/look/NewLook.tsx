@@ -106,7 +106,7 @@ function warningsOf(daily: Resource<ReportsOut>, state: Freshness, report: Repor
   return [...lines, ...(pointsScreen(report)?.warnings ?? [])];
 }
 
-function Menu({ entries, current, onPick, onClose, children }: { entries: Entry[]; current: string | undefined; onPick: (id: string) => void; onClose: () => void; children: React.ReactNode }) {
+function Menu({ entries, current, stale, onPick, onClose, children }: { entries: Entry[]; current: string | undefined; stale: boolean; onPick: (id: string) => void; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -141,11 +141,17 @@ function Menu({ entries, current, onPick, onClose, children }: { entries: Entry[
                       {todo}
                     </span>
                   )}
-                  {todo === 0 && (
-                    <span className="lk-done" role="img" aria-label="Nothing to do">
-                      <Icon name="check" />
-                    </span>
-                  )}
+                  {todo === 0 &&
+                    // No moves can also mean they couldn't be worked out, or that the report is old.
+                    (stale || (screen?.warnings.length ?? 0) > 0 ? (
+                      <span className="lk-care" role="img" aria-label="Something to check">
+                        <Icon name="warning" weight={2.2} />
+                      </span>
+                    ) : (
+                      <span className="lk-done" role="img" aria-label="Nothing to do">
+                        <Icon name="check" />
+                      </span>
+                    ))}
                 </button>
               </li>
             );
@@ -198,6 +204,9 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
   const entry = entries.find((e) => e.id === chosen) ?? entries[0];
   const report = entry?.report ?? null;
   const screen = pointsScreen(report);
+  // A refresh can bring a report with nothing for the sheet to show. Close it then, or the page
+  // behind it would stay out of reach.
+  if (more && !screen) setMore(false);
   const state = freshness(reports?.for_date ?? null, today);
   const espnIds: EspnIds = reports?.espn_ids ?? {};
   const opponent = screen?.opponent ?? 'Opponent';
@@ -233,7 +242,7 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={21} weight={2} />
           </button>
           {menu && (
-            <Menu entries={entries} current={entry?.id} onPick={pick} onClose={closeMenu}>
+            <Menu entries={entries} current={entry?.id} stale={state.state !== 'current'} onPick={pick} onClose={closeMenu}>
               <div className="lk-settings">
                 <button type="button" className="lk-plain lk-setting" onClick={onRefresh} disabled={refreshing}>
                   <Icon name="refresh" weight={2.2} /> {refreshing ? 'Refreshing…' : 'Refresh'}

@@ -1,9 +1,9 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LeagueScreen, ReportDocument, ReportsOut } from '../api/types';
 import { App } from '../App';
-import { card, fail, fakeApi, fakeAuth, LEAGUE_A, LEAGUE_B, ME, night, ok, pointsScreen, report, reports } from '../test-fixtures';
+import { card, fail, fakeApi, fakeAuth, LEAGUE_A, LEAGUE_B, ME, move, night, ok, pointsScreen, report, reports } from '../test-fixtures';
 
 /** 9:00 AM on Thursday 2026-11-05 in New York: the morning `pointsScreen` was built for. */
 const THURSDAY = new Date('2026-11-05T14:00:00Z');
@@ -80,6 +80,17 @@ describe('the top of the screen', () => {
     expect(screen.getByRole('heading', { level: 1, name: LEAGUE_B.name })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Leagues and settings' })).toBeNull();
     expect(window.localStorage.getItem('fh-look-league')).toBe(LEAGUE_B.id);
+  });
+
+  it.each([
+    ['nothing to do, on a quiet day', {}, DAY, 'Nothing to do'],
+    ['something to check, when a part of the report failed', { warnings: ['The engine’s moves couldn’t be worked out today.'] }, DAY, 'Something to check'],
+    ['something to check, when the report is old', {}, '2026-11-04', 'Something to check'],
+  ])('marks a league without moves as having %s', async (_, overrides, for_date, label) => {
+    const { user } = await open({ moves: [], ...overrides }, { out: { for_date } });
+    await user.click(screen.getByRole('button', { name: /Test League A/ }));
+    const league = within(screen.getByRole('region', { name: 'Leagues and settings' })).getByRole('button', { name: /Test League A/ });
+    expect(within(league).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([label]);
   });
 
   it('keeps refresh, notifications and sign out at the bottom of the menu', async () => {
@@ -180,6 +191,14 @@ describe('the matchup', () => {
     expect(screen.getByRole('group', { name: 'Points' })).toHaveTextContent('You 210Sun, projectedRivals 210');
   });
 
+  it('has a day for every day of a matchup longer than a week, with one letter each so they fit', async () => {
+    const totals = pointsScreen().totals!;
+    const points = Array.from({ length: 15 }, (_, i) => ({ day: `2026-11-${String(i + 1).padStart(2, '0')}`, actual: i === 0 ? 0 : null, projected: i * 30 }));
+    await open({ totals: { ...totals, teams: totals.teams.map((team) => ({ ...team, points })) as typeof totals.teams } });
+    const days = within(screen.getByRole('group', { name: 'Pick a day' })).getAllByRole('button');
+    expect(days.map((day) => day.textContent)).toEqual(['0', ...'MTWTFSSMTWTFSS']);
+  });
+
   it('shows the two projected totals when there is no graph, and one line with no matchup at all', async () => {
     await open({ totals: null });
     expect(screen.getByRole('group', { name: 'Points' })).toHaveTextContent('You 224ProjectedRivals 211');
@@ -215,9 +234,20 @@ describe('moves', () => {
     expect(screen.queryByText(/confidence/)).toBeNull();
   });
 
-  it('is one short line on a day with none', async () => {
+  it('says a later pick of Claude’s counts on the ones above it, as its card does', async () => {
+    const { user } = await open({ moves: [move(1), move(2)] });
+    await user.click(screen.getByRole('button', { name: /Added Player1/ }));
+    expect(screen.queryByText(/being made first/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Added Player2/ }));
+    expect(screen.getByText(/Counts on the moves above being made first\.$/)).toBeInTheDocument();
+  });
+
+  it('is one short line on a day with none, which doesn’t claim a failed run found nothing', async () => {
     await open({ moves: [] });
     expect(screen.getByText('No moves today.')).toBeInTheDocument();
+    cleanup();
+    await open({ moves: [], warnings: ['The engine’s moves couldn’t be worked out today.'] });
+    expect(screen.getByText('No moves to show today.')).toBeInTheDocument();
   });
 });
 
@@ -316,6 +346,23 @@ describe('More', () => {
     await openMore(user);
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('a refresh while More is open', () => {
+  it('closes the sheet and frees the page when the new report has no screen', async () => {
+    let screenGone = false;
+    const api = fakeApi({ reports: vi.fn(async () => ok(reports(DAY, [thursday(LEAGUE_A, { screen: screenGone ? null : pointsScreen() })]))) });
+    const user = userEvent.setup();
+    const { container } = render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    await user.click(await screen.findByRole('button', { name: 'More' }));
+    expect(container.querySelector('[inert]')).not.toBeNull();
+    screenGone = true;
+    vi.setSystemTime(THURSDAY.getTime() + 10 * 60_000); // away long enough for the app to reload itself
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(await screen.findByText(/fills in with the next morning report/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(container.querySelector('[inert]')).toBeNull();
   });
 });
 

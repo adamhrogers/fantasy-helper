@@ -160,8 +160,7 @@ def full_screen(today: date) -> LeagueScreen:
             ScreenMove(source=MoveSource.CLAUDE, recommendation_id=pid("move 2"),
                        add=player("Shay Gilcrest-Alexandrov"), drop=player("Ayo Dosanto"), gain=9.7,
                        games_added=1, add_days=(d[2],), confidence="medium",
-                       why="Gilcrest-Alexandrov fills your empty center slot. Counts on the first "
-                           "move being made.",
+                       why="Gilcrest-Alexandrov fills your empty center slot.",
                        against="It leaves one add for the weekend."),
             ScreenMove(source=MoveSource.ENGINE, recommendation_id=pid("move 3"),
                        add=player("Peyton Pritchett"), drop=player("Jabari Smithson Jr."),

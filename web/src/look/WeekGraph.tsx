@@ -131,6 +131,7 @@ function Graph({ data, opponent }: { data: ChartData; opponent: string }) {
             onPointerMove={pick}
           />
         </svg>
+        {/* A matchup over the All-Star break is longer than a week: one letter a day still fits. */}
         <div className="lk-days" role="group" aria-label="Pick a day" onKeyDown={arrow}>
           {days.map((iso, i) => (
             <button
@@ -142,7 +143,7 @@ function Graph({ data, opponent }: { data: ChartData; opponent: string }) {
               style={{ left: `${(scale.x(i) / GRAPH.width) * 100}%`, width: `${(step / GRAPH.width) * 100}%` }}
               onClick={() => setPicked(i)}
             >
-              {i === 0 ? '0' : weekday(iso)}
+              {i === 0 ? '0' : days.length > 9 ? weekday(iso).charAt(0) : weekday(iso)}
             </button>
           ))}
         </div>

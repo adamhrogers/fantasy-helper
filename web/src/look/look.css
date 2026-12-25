@@ -494,6 +494,7 @@
 }
 
 .lk-todo,
+.lk-care,
 .lk-done {
   display: grid;
   flex: none;
@@ -512,6 +513,10 @@
 
 .lk-done {
   color: var(--up);
+}
+
+.lk-care {
+  color: var(--amber);
 }
 
 .lk-settings {

@@ -33,7 +33,7 @@ function Confidence({ word }: { word: string }) {
 }
 
 /** Why, the case against and the numbers: only what was logged with the move. */
-function Reasons({ move, afterOthers }: { move: ScreenMove; afterOthers: boolean }) {
+function Reasons({ move, later }: { move: ScreenMove; later: boolean }) {
   const { games_added: added, add_days: days } = move;
   const games = `${added > 0 ? `+${added}` : added || 'No more'} ${added === 1 ? 'game' : 'games'} in a starting slot`;
   const starts = days.length > 0 ? `${move.add.name} would start ${dayList(days)}.` : '';
@@ -42,7 +42,7 @@ function Reasons({ move, afterOthers }: { move: ScreenMove; afterOthers: boolean
   const numbers = [
     word ? `${word.charAt(0).toUpperCase()}${word.slice(1)} confidence, ${games}` : games,
     typeof move.ahead === 'number' && `Comes out ahead ${percent(move.ahead)} of the time`,
-    afterOthers && 'Counts on the engine’s earlier moves being made first',
+    later && `Counts on the ${move.source === 'claude' ? 'moves above' : 'engine’s earlier moves'} being made first`,
   ].filter(Boolean);
   return (
     <div className="lk-note">
@@ -65,7 +65,8 @@ function Reasons({ move, afterOthers }: { move: ScreenMove; afterOthers: boolean
   );
 }
 
-function Move({ move, afterOthers, espnIds }: { move: ScreenMove; afterOthers: boolean; espnIds: EspnIds }) {
+/** `later`: not the first in the list. Each gain was worked out as if the moves before it were made. */
+function Move({ move, later, espnIds }: { move: ScreenMove; later: boolean; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
   const claude = move.source === 'claude';
   const who = claude ? 'Claude’s pick' : 'From the engine';
@@ -92,7 +93,7 @@ function Move({ move, afterOthers, espnIds }: { move: ScreenMove; afterOthers: b
           <Icon name="chevron" />
         </span>
       </button>
-      {open && <Reasons move={move} afterOthers={afterOthers} />}
+      {open && <Reasons move={move} later={later} />}
     </li>
   );
 }
@@ -107,11 +108,11 @@ export function Moves({ screen, espnIds }: { screen: LeagueScreen; espnIds: Espn
         <AddsLeft adds={screen.adds} />
       </div>
       {screen.moves.length === 0 ? (
-        <p className="lk-quiet">No moves today.</p>
+        <p className="lk-quiet">{screen.warnings.length > 0 ? 'No moves to show today.' : 'No moves today.'}</p>
       ) : (
         <ul className="lk-moves">
           {screen.moves.map((move, i) => (
-            <Move key={move.recommendation_id} move={move} afterOthers={move.source === 'engine' && i > 0} espnIds={espnIds} />
+            <Move key={move.recommendation_id} move={move} later={i > 0} espnIds={espnIds} />
           ))}
         </ul>
       )}
