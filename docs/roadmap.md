@@ -346,12 +346,12 @@ Adam's idea: model how players affect each other (a teammate's minutes and point
 
 | Work |
 |---|
-| Invite flow on the existing Supabase Auth. A **league onboarding screen** in the PWA (Sleeper league ID, or ESPN cookies stored encrypted) replaces `fh league add` for friends. Home Screen install guide. |
+| Invite flow on the existing Supabase Auth. A **league onboarding screen** in the PWA (Sleeper league ID, or ESPN cookies stored encrypted) replaces `fh league add` for friends. **Decide first, in an ADR,** how the API saves those cookies without holding the key that decrypts everyone's (ADR 0029 keeps that key away from it). Home Screen install guide. |
 | Per-card thumbs up/down, the weekly question, engagement metrics (opens, active days, on-time delivery, cost per report) |
-| **A penetration test before the first friend is invited** (Adam, 2026-12-24): attack the running app the way an outsider would, ideally on a separate copy with made-up data. It tries forged and expired sign-ins, reading or changing another user's data, hostile input (the league onboarding screen included) and floods of requests. |
+| **A penetration test, with every serious finding fixed and tested again, before the first friend is invited** (Adam, 2026-12-24): attack the running app the way an outsider would, on a separate copy with made-up data. It tries forged and expired sign-ins, creating an account, guessing the emailed code, reading tables through Supabase's own Data API, reading or changing another user's data, hostile input (the league onboarding screen included) and floods of requests. Production gets only a read-only check of its settings (sign-ups off, tables closed to the publishable key). Check Supabase's, Google Cloud's and Cloudflare's testing rules first. |
 | Runbooks: onboarding a friend, ESPN cookie refresh, failed or late run. The RatBall note goes out if any RatBall-derived data reaches friends. |
 
-**Done when** (spec): the first friend receives reports. **Plus:** a tenancy test proves one user can't read another's data or credentials. The penetration test has run after the onboarding screen was built, and every serious finding is fixed and tested again.
+**Done when** (spec): the first friend receives reports. **Plus:** a tenancy test proves one user can't read another's data or credentials. The penetration test ran after the onboarding screen was built and before the first invite, and no serious finding is open.
 **Needed from Adam:** the list of beta friends and their leagues (open question in the spec).
 
 ---

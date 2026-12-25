@@ -11,8 +11,8 @@ Adam relies on this review before he merges: security first, then logic errors. 
 
 ## What Important means here
 
-- **Security:** a secret or credential reaching git, a log, a trace, a model or an error message. Personal or league data reaching git, a log or an ops alert (ntfy, Healthchecks). Outside text (news, team names) reaching a model as instructions instead of marked data. A user reading or changing another user's data. The server sending a request to an address a user supplied without checking it against a fixed list of hosts, as `domain/push.py` does. New access or permissions that the change doesn't need.
-- **An outside attacker getting in:** assume they have read this public repo and know the API's address. An API route other than `/livez` that answers without a valid sign-in, or a weaker token check in `api/auth.py`. A way for a stranger to create an account or be linked to someone else's. Input from a request, a league or a news source that ends up run as SQL, a shell command or code in the page. A looser list of allowed sites (CORS) or content-security policy than the change needs. The internet-facing API given the key that decrypts league logins, or any secret it doesn't need. An error or public page that reveals private data or how to get in.
+- **Security:** a secret or credential reaching git, a log, a trace, a model or an error message. Personal or league data reaching git, a log an ops alert (ntfy, Healthchecks) or a push notification's text. Outside text (news, team names) reaching a model as instructions instead of marked data. A user reading or changing another user's data. The server sending a request to an address a user supplied without checking it against a fixed list of hosts, as `domain/push.py` does. New access or permissions that the change doesn't need.
+- **An outside attacker getting in:** assume they have read this public repo and know the API's address. An API route other than `/livez` that answers without a valid sign-in, or a weaker token check in `api/auth.py`. A way for a stranger to create an account or be linked to someone else's. Input from a request, a league or a news source that ends up run as SQL, a shell command or code in the page. A looser list of allowed sites (CORS) or content-security policy than the change needs. The internet-facing API given the key that decrypts league logins, or any secret it doesn't need. An error or public page that reveals private data or how to get in. A request that lets a stranger exhaust the API, its database connections or an outside service, such as input with no size limit or costly work before the sign-in check.
 - **Wrong advice:** a wrong number, player, date or league rule in a report, a call or a grade.
 - **Lost or changed history:** a missed or rewritten snapshot, an edited call, or a call saved after tip-off.
 - **Silent failure:** a job that fails, or does only part of its work, and reports success or sends no alert.
@@ -34,7 +34,7 @@ These have gone wrong here before, or nearly did.
 - **Reruns and retries:** running a job twice, or again after it stopped halfway, doesn't repeat a call, a notification or a charge, and stays within each source's request limits.
 - **Outside calls:** each has a timeout, so a slow server can't hold up the morning run.
 - **Setup:** a new setting or secret reaches every job and environment that needs it, and a missing one fails loudly.
-- **Workflows:** actions are pinned to a full commit SHA, and code from an unreviewed branch never runs where secrets are available.
+- **Workflows:** actions are pinned to a full commit SHA, and code from an unreviewed branch never runs where secrets are available. The one exception is the LangSmith key in `ci.yml`'s smoke trace; a second one is a finding.
 - **Tests:** a fix or a new rule has a test that would fail without it.
 
 ## Leave out
