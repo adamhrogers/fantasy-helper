@@ -21,7 +21,10 @@ from fantasy_helper.brain.bad_drafts import (
     SHEETS,
     run_examples,
 )
+from fantasy_helper.brain.briefing import brief
+from fantasy_helper.brain.draft import made_up_sheet
 from fantasy_helper.brain.guardrails import ProblemKind, Verdict, check, counts
+from fantasy_helper.domain.facts import FactRecapMatchup, FactRecapSide
 from fantasy_helper.domain.recommendations import Action
 
 K = ProblemKind
@@ -138,6 +141,36 @@ def test_a_card_states_its_own_facts_without_repeating_its_subject() -> None:
 def test_a_cards_own_fact_stands_only_where_no_one_else_is_named(text: str, ok: bool) -> None:
     items = [_item("m1", text), GOOD_DAILY["items"][1]]
     verdict = check({**GOOD_DAILY, "items": items}, SHEETS["daily"]())
+    assert kinds(verdict) == (frozenset() if ok else {K.BINDING})
+
+
+@pytest.mark.parametrize(
+    ("text", "ok"),
+    [
+        ("{recap.their_day_points} points is what {me} scored last night.", False),
+        ("A total of {recap.their_week_points} so far puts {me} in front.", False),
+        ("{recap.my_day_points} points is what {t1} scored.", False),
+        ("{recap.my_day_points} points is what {me} scored last night.", True),
+        ("{recap.their_day_points} points is what {t1} scored.", True),
+        ("The score was {recap.my_day_points} to {recap.their_day_points}.", True),
+        ("{me} scored {recap.my_day_points}; {t1} scored {recap.their_day_points}.", True),
+    ],
+)
+def test_the_recap_never_hands_one_sides_points_to_the_other(text: str, ok: bool) -> None:
+    sheet = made_up_sheet()
+    assert sheet.recap is not None
+    matchup = FactRecapMatchup(
+        mode="points",
+        week=1,
+        final=False,
+        opponent="Rival Squad",
+        me=FactRecapSide(name="My Squad", day_points=200.0, week_points=500.0),
+        them=FactRecapSide(name="Rival Squad", day_points=310.0, week_points=700.0),
+        day_points_are="total",
+    )
+    recap = sheet.recap.model_copy(update={"matchup": matchup})
+    answer = {**GOOD_DAILY, "items": [GOOD_DAILY["items"][0], _item("recap", text)]}
+    verdict = check(answer, brief(sheet.model_copy(update={"recap": recap})))
     assert kinds(verdict) == (frozenset() if ok else {K.BINDING})
 
 

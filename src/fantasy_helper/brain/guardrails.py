@@ -22,7 +22,7 @@ from enum import StrEnum
 
 from pydantic import ValidationError
 
-from fantasy_helper.brain.briefing import ME, Briefing, Fact, FactKind, number
+from fantasy_helper.brain.briefing import ME, RECAP_CANDIDATE, Briefing, Fact, FactKind, number
 from fantasy_helper.domain.drafts import Confidence, ReportDraft
 from fantasy_helper.domain.facts import FactLockChoice, MoveChoiceError
 
@@ -345,10 +345,13 @@ def _sentence_spans(text: str) -> Iterator[str]:
 def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) -> Iterator[Problem]:
     """A fact follows its own subject in the same sentence. One exception: in card m1's own item,
     "This move gains {m1.gain}" names nobody, so the number can only be read as that card's. Once
-    the sentence names someone else, before the number or after it, the rule holds there too."""
+    the sentence names someone else, before the number or after it, the rule holds there too. "You"
+    is no one else on a move or a lock. In the recap it is one side of the matchup, so the
+    opponent's points can't be handed to it."""
     b = ctx.briefing
+    no_one_else = frozenset[str]() if card == RECAP_CANDIDATE else frozenset({ME})
     for sentence in _sentences(text):
-        named = {key for key, _pos in sentence if key in b.subjects} - {ME}
+        named = {key for key, _pos in sentence if key in b.subjects} - no_one_else
         subject: str | None = None
         for key, _pos in sentence:
             if key in b.subjects:
