@@ -4,7 +4,7 @@ import type { GameDay, LocksOut, Me, ReportDocument, ReportsOut } from '../api/t
 import type { LockActions } from '../components/LockControl';
 import { InstallHelp } from '../components/InstallHelp';
 import { LoadProblem } from '../components/Notices';
-import { Notifications, type NotificationsProps } from '../components/Notifications';
+import { Notifications } from '../components/Notifications';
 import { leagueType, ReportCards } from '../components/ReportCards';
 import { UpdateBar } from '../components/UpdateBar';
 import { formatPoints, weekday } from '../lib/chart';
@@ -13,6 +13,7 @@ import { locksToDecide, lockWeek } from '../lib/locks';
 import type { EspnIds } from '../lib/players';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
 import type { Resource } from '../useDashboard';
+import { usePush, type PushSetup } from '../usePush';
 import { Categories } from './Categories';
 import { LEAGUE_KEY, remember, remembered, type Theme } from './device';
 import { GamesLeft } from './GamesLeft';
@@ -34,7 +35,7 @@ export interface HomeProps {
   refreshing: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
-  push?: Pick<NotificationsProps, 'platform' | 'device'>;
+  push?: PushSetup;
 }
 
 interface Entry {
@@ -211,6 +212,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const [chosen, setChosen] = useState(() => remembered(LEAGUE_KEY));
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
+  const notifications = usePush(api, push); // here, not in the menu: see usePush
   const [installDismissed, setInstallDismissed] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);
@@ -276,7 +278,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
                 <button type="button" className="lk-plain lk-setting" onClick={onSignOut}>
                   <Icon name="out" weight={2.2} /> Sign out
                 </button>
-                <Notifications api={api} {...push} />
+                <Notifications control={notifications} />
                 <p className="lk-muted">
                   {report && `Report built ${formatTime(report.generated_at, me.timezone)} · `}Signed in as {me.name} · build {__APP_BUILD__}
                 </p>

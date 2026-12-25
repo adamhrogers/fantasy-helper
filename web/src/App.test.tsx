@@ -15,7 +15,7 @@ import {
   report,
   reports,
 } from './test-fixtures';
-import { FakeBrowser, IPHONE_APP } from './test-push-fixtures';
+import { FakeBrowser, IPHONE_APP, subscription } from './test-push-fixtures';
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
@@ -184,6 +184,16 @@ describe('notifications', () => {
     await openMenu(user);
     await user.click(await screen.findByRole('button', { name: 'Enable notifications' }));
     expect(await screen.findByRole('button', { name: 'Turn off' })).toBeInTheDocument();
+  });
+
+  it('saves this phone’s address again each time the app opens, with the menu closed', async () => {
+    const api = fakeApi();
+    const platform = new FakeBrowser();
+    platform.state = 'granted';
+    platform.current = subscription();
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} push={{ platform, device: IPHONE_APP }} />);
+    await waitFor(() => expect(api.saveSubscription).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
   });
 
   it('offers nothing while signed out, and asks the push service for nothing', async () => {

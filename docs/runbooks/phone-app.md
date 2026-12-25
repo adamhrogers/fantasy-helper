@@ -142,14 +142,14 @@ The service reads a secret when it starts, so then re-run the deploy: GitHub →
 3. Close Safari and open **Fantasy** from the Home Screen icon.
 4. Sign in there with your email and your password (Part 1, step 2; the iPhone's keychain can remember it). **Sign in inside the Home Screen app, not in Safari:** the installed app has its own storage and doesn't see a Safari sign-in.
 
-**Right looks like:** two tabs, **Today** and **This Week**, a section per league, each card with a title, a line of detail and the reason underneath. The footer says who you're signed in as. On a laptop it's the same address in any browser, with nothing to install.
+**Right looks like:** one screen for a league, with its name and type at the top. Tap the name for the menu: your other leagues, Refresh, notifications, Sign out, and who you're signed in as. On a laptop it's the same address in any browser, with nothing to install.
 
 ## The app day to day
 
-- **Today** shows the latest daily report and **This Week** the latest weekly one. The ↻ button at the top loads them again; the app also reloads when you come back to it after a few minutes.
-- **A yellow banner at the top** means the newest report isn't from today (in your time zone, which the app reads from your profile). It names the day the report is from. Nothing is hidden: the older report is shown, labeled.
-- **Updates:** when a new version has been built, a bar says "A new version is ready." Tap **Update** and the app reloads on it. The footer's `build` code is a hash of the app's own files, so it changes only when the app does, not on every push to `main`.
-- **Sign out** is at the bottom. A sign-in that expired signs you out with a note; sign in again.
+- **Each league's screen** shows the latest daily report, and **More** has the rest of it. **Refresh**, in the menu under the league's name, loads it again; the app also reloads when you come back to it after a few minutes.
+- **A yellow line at the top** says when something needs care. "This report is from…" means the newest report isn't from today (in your time zone, which the app reads from your profile). It names the day the report is from. Nothing is hidden: the older report is shown, labeled.
+- **Updates:** when a new version has been built, a bar says "A new version is ready." Tap **Update** and the app reloads on it. The `build` code at the bottom of the menu is a hash of the app's own files, so it changes only when the app does, not on every push to `main`.
+- **Sign out** is in the menu. A sign-in that expired signs you out with a note; sign in again.
 - A card kind the app has never seen shows as a plain card (title, detail, reason), so the API can add kinds without breaking an installed app.
 
 ## The app shows yesterday
@@ -241,7 +241,7 @@ Cloudflare rebuilds the app from `main` at the same time (about a minute).
 
 ### 6. Turn notifications on, in the app, on your iPhone
 1. Open **Fantasy** from the Home Screen icon (not Safari). If a bar says "A new version is ready", tap **Update**. If it doesn't show, close the app from the app switcher and open it twice.
-2. On **Today**, scroll to the bottom, above "Signed in as…". Tap **Enable notifications**.
+2. Tap the league's name at the top. At the bottom of the menu, tap **Enable notifications**.
 3. iOS asks to allow notifications. Tap **Allow**. (iOS asks once. If you tap Don't Allow, the app says notifications are blocked and how to allow them in Settings.)
 
 **Right looks like:** the button turns into "Notifications are on." with **Turn off** beside it.
@@ -302,7 +302,7 @@ Almost never needed, and it costs you a few taps: **a new pair stops every phone
 scripts/vapid-setup.sh --rotate
 ```
 
-It tells you what it will break and waits for you to type `rotate`. Afterwards run **Actions → Deploy → Run workflow** (the API reads its key when it starts), then on each phone open the app: it says notifications are off (it noticed its subscription belongs to the old key) and the button makes a new one. Then run step 7 again.
+It tells you what it will break and waits for you to type `rotate`. Afterwards run **Actions → Deploy → Run workflow** (the API reads its key when it starts), then on each phone open the app and tap the league's name at the top: the menu says notifications are off (it noticed its subscription belongs to the old key) and the button makes a new one. Then run step 7 again.
 
 ## Changing the app's address
 The push subscription belongs to the app's address, and so does the installed app (Part 2): moving to a domain means a reinstall, and then step 6 again. The job takes the address it presents to the push service from the first address in `fh-app-origins`, so put the new address first.

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Api } from './api/client';
 import type { AuthClient } from './auth/types';
 import { LoadProblem, NotSetUp } from './components/Notices';
-import type { NotificationsProps } from './components/Notifications';
 import { SignIn } from './components/SignIn';
 import { useTheme, type Theme } from './look/device';
 import { Home } from './look/Home';
@@ -10,13 +9,14 @@ import { useNotificationOpens } from './useNotificationOpens';
 import { useAuthStatus } from './useAuthStatus';
 import { useDashboard } from './useDashboard';
 import { useNow } from './useNow';
+import type { PushSetup } from './usePush';
 
 export interface AppProps {
   auth: AuthClient;
   api: Api;
   codeSignIn: boolean;
   /** For tests: the browser's push support and the phone, in place of the real ones. */
-  push?: Pick<NotificationsProps, 'platform' | 'device'>;
+  push?: PushSetup;
 }
 
 export function App({ auth, api, codeSignIn, push }: AppProps) {
