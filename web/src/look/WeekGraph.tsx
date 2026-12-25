@@ -9,6 +9,7 @@ import {
   nearestDay,
   readChart,
   valueOn,
+  matchupDay,
   weekday,
   type ChartData,
   type View,
@@ -58,7 +59,8 @@ function Graph({ data, opponent }: { data: ChartData; opponent: string }) {
   const labelY = apart(scale.y(theirEnd?.value ?? 0), scale.y(myEnd?.value ?? 0), 17, GRAPH);
 
   const mineHere = valueOn(mine, day);
-  const name = weekday(days[day] ?? '');
+  const start = days[1] ?? ''; // days[0] is the day before the matchup, at zero
+  const name = matchupDay(days[day] ?? '', start);
   const when = day === 0 ? 'Start of the week' : !mineHere?.banked ? `${name}, projected` : day === banked ? `${name}, so far` : name;
 
   const pick = (event: PointerEvent<SVGRectElement>) => {
@@ -139,7 +141,7 @@ function Graph({ data, opponent }: { data: ChartData; opponent: string }) {
               type="button"
               className="lk-plain lk-day"
               aria-pressed={i === day}
-              aria-label={i === 0 ? 'Start of the week' : weekday(iso, 'long')}
+              aria-label={i === 0 ? 'Start of the week' : matchupDay(iso, start, 'long')}
               style={{ left: `${(scale.x(i) / GRAPH.width) * 100}%`, width: `${(step / GRAPH.width) * 100}%` }}
               onClick={() => setPicked(i)}
             >

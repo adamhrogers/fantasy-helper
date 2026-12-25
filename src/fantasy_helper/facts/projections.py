@@ -22,10 +22,12 @@ from fantasy_helper.storage.repositories import nba
 from fantasy_helper.storage.tables import stat_line
 
 
-def snapshots_as_of(session: Session, week: int, as_of: datetime) -> dict[str, UUID | None]:
+def snapshots_as_of(session: Session, sleeper_week: int, as_of: datetime) -> dict[str, UUID | None]:
+    """The latest snapshot of each projection source. `sleeper_week` is Sleeper's week number, not
+    the league's: ESPN's runs one behind after the All-Star break."""
     return {
         "sleeper_game": nba.latest_projection_snapshot(
-            session, Provider.SLEEPER, ProjectionScope.WEEK, str(week), as_of
+            session, Provider.SLEEPER, ProjectionScope.WEEK, str(sleeper_week), as_of
         ),
         "sleeper_season": nba.latest_projection_snapshot(
             session, Provider.SLEEPER, ProjectionScope.SEASON, None, as_of

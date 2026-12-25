@@ -18,7 +18,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from fantasy_helper.domain.calendar import NBA_TIMEZONE, matchup_week_bounds
+from fantasy_helper.domain.calendar import NBA_TIMEZONE, MatchupCalendar
 from fantasy_helper.domain.recommendations import (
     AI_KEY_PREFIX,
     MIN_GRADED_CALLS,
@@ -121,7 +121,7 @@ class CallContext:
     boxes: Mapping[UUID, Sequence[Box]] = field(default_factory=dict)  # every row, each player
     is_espn: bool = False
     matchup: Matchup | None = None
-    opening_night: date | None = None
+    calendar: MatchupCalendar | None = None  # the platform's matchup weeks
 
 
 # ------------------------------------------------------------------------------ results
@@ -666,14 +666,14 @@ def _stream_differ(call: SavedCall) -> bool | None:
 
 def _check_periods(call: SavedCall, ctx: CallContext, matchup: Matchup) -> None:
     week = saved_week(call)
-    if week is None or ctx.opening_night is None:
+    if week is None or ctx.calendar is None:
         raise _CantError(Reason.WRONG_PERIODS)
     try:
-        first, last = matchup_week_bounds(ctx.opening_night, week)
+        first, last = ctx.calendar.bounds(week)
     except ValueError:
         raise _CantError(Reason.WRONG_PERIODS) from None
-    low = (first - ctx.opening_night).days + 1
-    high = (last - ctx.opening_night).days + 1
+    low = (first - ctx.calendar.opening).days + 1
+    high = (last - ctx.calendar.opening).days + 1
     for side in (matchup.my_periods, matchup.their_periods):
         if not side:
             raise _CantError(Reason.WRONG_PERIODS)

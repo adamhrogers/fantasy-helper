@@ -1,6 +1,7 @@
 """Facts for the weekly overview: one sheet per league, for the rest of the matchup week.
 
-The week is dated: the matchup week's days (Monday to Sunday, week 1 from opening night), and
+The week is dated: the matchup week's days (Monday to Sunday, week 1 from opening night; ESPN's
+All-Star matchup is two weeks), and
 only games that haven't tipped yet. The weekly run happens before the day's games, so on a
 Monday morning that's the whole week; run mid-week, it's what's left.
 
@@ -16,15 +17,15 @@ scored by this league's rules and given a spread from the player's own box score
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters.espn.mapper import scoring_period_of
-from fantasy_helper.domain.calendar import NBA_TIMEZONE, matchup_week_bounds, matchup_week_of
+from fantasy_helper.domain.calendar import NBA_TIMEZONE, sleeper_week_of
 from fantasy_helper.domain.league import (
     AcquisitionLimits,
     League,
@@ -104,6 +105,10 @@ class WeeklySheet:
     week: int
     week_start: date
     week_end: date
+    # The Monday-to-Sunday week, numbered from opening night. It is `week`, except from the second
+    # half of ESPN's All-Star matchup on. A streaming call's key uses it, so a move suggested again
+    # in that second week is a new call with its own numbers.
+    calendar_week: int
     from_day: date  # the first day counted (today, or the week's first day)
     as_of: datetime
     mine: TeamWeek
@@ -125,9 +130,9 @@ class WeeklySheet:
     # every finished game day (a missing day is unknown, not zero), or the league isn't ESPN.
     my_banked_reported: float | None = None
     their_banked_reported: float | None = None
-    # ESPN's matchup for this week began in an earlier calendar week (a multi-week period, like
-    # the All-Star break): the opponent and banked points can't be read by calendar week, so
-    # the matchup forecast is skipped rather than guessed.
+    # ESPN's matchup has points from before `week_start`, so it began earlier than our calendar
+    # says (the All-Star break is already allowed for): the matchup forecast is skipped rather
+    # than guessed.
     period_mismatch: bool = False
     # Every other rostered team (not mine, not the opponent), loaded only when asked for: the
     # weekly run values every rostered player for the tool server's cards (ADR 0051).
@@ -146,13 +151,14 @@ def load_weekly(
     also builds every other rostered team (`others`); their players are already loaded, so it
     adds no query, only their games' distributions."""
     rules_row = league_data.latest_rules(session, league.id)
-    opening = nba.season_start(session, league.season)
-    if rules_row is None or opening is None or league.my_team_external_id is None:
+    calendar = nba.matchup_calendar(session, league.season, league.platform)
+    if rules_row is None or calendar is None or league.my_team_external_id is None:
         raise MissingFactsError("settings, schedule or my team aren't loaded yet")
     version, rules = rules_row
     today = now.astimezone(NBA_TIMEZONE).date()
-    week = matchup_week_of(opening, today)
-    week_start, week_end = matchup_week_bounds(opening, week)
+    opening = calendar.opening
+    week = calendar.week_of(today)
+    week_start, week_end = calendar.bounds(week)
     from_day = max(week_start, today)
 
     # Games still counting: today's (even if they've tipped: their box scores aren't in yet, so
@@ -175,7 +181,9 @@ def load_weekly(
 
     rosters = league_data.latest_rosters(session, league.id)
     rostered = {pid for _, pid, _ in rosters}
-    snapshots = snapshots_as_of(session, week, now)
+    # Sleeper's per-game projections go by the calendar week, whatever the league's platform.
+    calendar_week = sleeper_week_of(opening, today)
+    snapshots = snapshots_as_of(session, calendar_week, now)
     pool = players.with_external_id(session, league.platform.value)
     candidates = nba.projected_players(session, [s for s in snapshots.values() if s])
     fa_ids = [pid for pid in candidates if pid in pool and pid not in rostered]
@@ -269,7 +277,8 @@ def load_weekly(
     adds_left, adds_allowed = _add_budget(session, league, rules, week_start, week_end)
     return WeeklySheet(
         league=league, rules=rules, settings_version=version, week=week,
-        week_start=week_start, week_end=week_end, from_day=from_day, as_of=now,
+        week_start=week_start, week_end=week_end, calendar_week=calendar_week, from_day=from_day,
+        as_of=now,
         mine=team(league.my_team_external_id),
         opponent=team(opp_id) if opp_id else None,
         free_agents=free_agents,
@@ -397,7 +406,7 @@ def matchup_add_limit(limits: AcquisitionLimits, game_days: int) -> int | None:
 
 
 def period_started_before(reported_by_period: dict[int, float], first_period: int) -> bool:
-    """ESPN's matchup has points from before this calendar week: it spans several weeks."""
+    """ESPN's matchup has points from before the first day we think it has."""
     return any(period < first_period for period in reported_by_period)
 
 
@@ -421,32 +430,16 @@ def _lockable(
     return by_day[(player_id, latest)]
 
 
-def matchup_game_days(days: Iterable[date], week_start: date, week_end: date) -> list[date]:
-    """The days with an NBA game in the ESPN matchup that holds this calendar week. `days` must
-    cover the weeks on both sides. A break with no game on a Sunday or the Monday after it (only
-    the All-Star break) joins two weeks into one matchup: ESPN's 2026-27 season has 21 matchups
-    in 22 calendar weeks."""
-    played = set(days)
-    one, week = timedelta(days=1), timedelta(days=7)
-    if not played & {week_start - one, week_start}:
-        week_start -= week
-    if not played & {week_end, week_end + one}:
-        week_end += week
-    return sorted(d for d in played if week_start <= d <= week_end)
-
-
 def _add_budget(
     session: Session, league: League, rules: LeagueRules, week_start: date, week_end: date
 ) -> tuple[int | None, int | None]:
     """(adds left, adds allowed) this matchup; (None, None) when the league has no limit."""
-    week = timedelta(days=7)
-    games = nba.games_between(session, league.season, week_start - week, week_end + week)
-    game_days = matchup_game_days((day for _, _, day, _, _ in games), week_start, week_end)
+    games = nba.games_between(session, league.season, week_start, week_end)
+    game_days = {day for _, _, day, _, _ in games}
     allowed = matchup_add_limit(rules.acquisition_limits, len(game_days))
     if allowed is None:
         return None, None
-    start = min([week_start, *game_days])  # earlier only when the matchup began the week before
-    since = datetime.combine(start, time(0), NBA_TIMEZONE)
+    since = datetime.combine(week_start, time(0), NBA_TIMEZONE)
     used = league_data.adds_since(session, league.id, league.my_team_external_id or "", since)
     return max(allowed - used, 0), allowed
 

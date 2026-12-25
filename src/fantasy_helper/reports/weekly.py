@@ -3,7 +3,7 @@
 several days, players or numbers gives each its own line in `items` (bullets on the phone)."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -27,11 +27,15 @@ def weekly_report(
     generated_at: datetime,
     lock_in: bool = False,
     held: Sequence[Hold] = (),
+    week_end: date | None = None,
 ) -> ReportDocument:
+    """`week_end` is the matchup's last day. It isn't on the sheet, whose hash is pinned."""
     by_type = {rec.call_type: rec for _, rec in calls}
     moves = [rec for _, rec in calls if rec.call_type is CallType.STREAM]
     cards = [held_card(held)] if held else []
-    cards += [c for c in (_matchup(sheet, by_type.get(CallType.MATCHUP_ODDS), lock_in),) if c]
+    matchup = _matchup(sheet, by_type.get(CallType.MATCHUP_ODDS), lock_in, week_end)
+    if matchup is not None:
+        cards.append(matchup)
     mismatch = _mismatch(sheet)
     if mismatch is not None:
         cards.append(mismatch)
@@ -54,24 +58,38 @@ def weekly_report(
     )
 
 
-def _span(sheet: FactSheet) -> str:
-    return f"{sheet.from_day:%a %b} {sheet.from_day.day} to Sunday"
+WEEK = timedelta(days=7)
 
 
-def _matchup(sheet: FactSheet, rec: Recommendation | None, lock_in: bool) -> Card | None:
+def _span(sheet: FactSheet, week_end: date | None) -> str:
+    """What's left of the matchup. ESPN's All-Star one can end a Sunday later: say which."""
+    end = "Sunday"
+    if week_end is not None and week_end - sheet.from_day >= WEEK:
+        end = f"{week_end:%a %b} {week_end.day}"
+    return f"{sheet.from_day:%a %b} {sheet.from_day.day} to {end}"
+
+
+def _day(sheet: FactSheet, day: date) -> str:
+    """ "Thu", or "Thu 25" once it's a week or more away (ESPN's All-Star matchup is two weeks)."""
+    return f"{day:%a} {day.day}" if day - sheet.from_day >= WEEK else f"{day:%a}"
+
+
+def _matchup(
+    sheet: FactSheet, rec: Recommendation | None, lock_in: bool, week_end: date | None
+) -> Card | None:
     m = sheet.matchup
     if m is None:
         return None
     mine = f"you {m.my_points:.0f} (± {m.my_sd:.0f})"
     theirs = f"{m.opponent} {m.their_points:.0f} (± {m.their_sd:.0f})"
     if m.my_banked is not None and m.their_banked is not None:
-        body = f"{_span(sheet)} still to play."
+        body = f"{_span(sheet, week_end)} still to play."
         items = [
             f"So far: you {m.my_banked:.0f}, {m.opponent} {m.their_banked:.0f}",
             f"Projected final: {mine}, {theirs}",
         ]
     else:
-        body = f"Projected for {_span(sheet)}."
+        body = f"Projected for {_span(sheet, week_end)}."
         items = [f"Projected: {mine}, {theirs}"]
     if lock_in and m.their_untold and m.their_starters:
         items.append(
@@ -153,7 +171,7 @@ def _games(sheet: FactSheet, lock_in: bool) -> Card:
         if not sheet.days:
             body += " No games left this week."
         items = [
-            f"{d.day:%a}: {d.started} of {d.slots} slots"
+            f"{_day(sheet, d.day)}: {d.started} of {d.slots} slots"
             + (f", {d.games - d.started} on the bench" if d.games > d.started else "")
             for d in sheet.days
         ]
@@ -185,7 +203,7 @@ def _lineup(sheet: FactSheet) -> Card | None:
     left: dict[tuple[str, LeftOut, bool], list[str]] = {}
     for d in sheet.days:
         for e in d.left_out:
-            left.setdefault((e.name, e.reason, e.in_lineup), []).append(f"{d.day:%a}")
+            left.setdefault((e.name, e.reason, e.in_lineup), []).append(_day(sheet, d.day))
     items = []
     for (name, reason, in_lineup), days in sorted(
         left.items(), key=lambda kv: (not kv[0][2], kv[0])
