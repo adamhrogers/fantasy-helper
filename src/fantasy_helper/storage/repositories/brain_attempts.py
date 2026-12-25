@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from fantasy_helper.domain.brain_attempts import (
     AttemptMatch,
     AttemptPurpose,
+    AttemptResult,
     BrainAttemptRecord,
 )
 from fantasy_helper.domain.drafts import ReportDraft
@@ -37,7 +38,8 @@ def save(session: Session, attempt: BrainAttemptRecord) -> None:
             cache_write_5m_tokens=attempt.cache_write_5m_tokens,
             cache_write_1h_tokens=attempt.cache_write_1h_tokens,
             cost_usd=attempt.cost_usd, cost_is_estimate=attempt.cost_is_estimate,
-            draft=data["draft"],
+            draft=data["draft"], rules_version=attempt.rules_version,
+            rejections=data["rejections"],
         )
     )  # fmt: skip
     session.flush()
@@ -123,7 +125,8 @@ def to_domain(row: BrainAttemptRow) -> BrainAttemptRecord:
             "cache_write_5m_tokens": row.cache_write_5m_tokens,
             "cache_write_1h_tokens": row.cache_write_1h_tokens,
             "cost_usd": row.cost_usd, "cost_is_estimate": row.cost_is_estimate,
-            "draft": row.draft,
+            "draft": row.draft, "rules_version": row.rules_version,
+            "rejections": row.rejections,
         }
     )  # fmt: skip
 
@@ -139,6 +142,30 @@ def recent(session: Session, league_ids: Sequence[UUID], *, limit: int) -> list[
         .limit(limit)
     )
     return [to_domain(r) for r in rows]
+
+
+def report_results(
+    session: Session, league_ids: Sequence[UUID], report_kind: SheetKind
+) -> list[AttemptResult]:
+    """How every scheduled report's attempts ended, oldest first (ADR 0054). Previews are left
+    out, and the drafts aren't loaded."""
+    if not league_ids:
+        return []
+    a = BrainAttemptRow
+    rows = session.execute(
+        select(
+            a.created_at, a.app_run_id, a.league_id, a.report_date, a.setup, a.model, a.effort,
+            a.prompt_version, a.rules_version, a.outcome, a.rejections,
+            a.draft.is_not(None).label("accepted"),
+        )
+        .where(
+            a.league_id.in_(list(league_ids)),
+            a.purpose == AttemptPurpose.REPORT.value,
+            a.report_kind == report_kind.value,
+        )
+        .order_by(a.created_at, a.attempt_number, a.id)
+    )  # fmt: skip
+    return [AttemptResult.model_validate(dict(row)) for row in rows.mappings()]
 
 
 def totals_by_purpose(

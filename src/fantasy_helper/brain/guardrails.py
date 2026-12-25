@@ -26,6 +26,11 @@ from fantasy_helper.brain.briefing import ME, Briefing, Fact, FactKind, number
 from fantasy_helper.domain.drafts import Confidence, ReportDraft
 from fantasy_helper.domain.facts import FactLockChoice, MoveChoiceError
 
+RULES_VERSION = "guardrails-1"
+"""Saved with every attempt (ADR 0054), so rewrite rates from before and after a rule change are
+never mixed. Give it the next number whenever a change here could pass or reject a different
+draft; a test fails until someone has decided."""
+
 
 class ProblemKind(StrEnum):
     SHAPE = "shape"

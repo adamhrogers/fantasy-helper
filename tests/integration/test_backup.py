@@ -243,7 +243,8 @@ def test_a_database_at_another_revision_is_refused(
 
 
 @pytest.mark.parametrize(
-    ("revision", "no_table"), [("0009", {"brain_attempts"}), ("0010", set[str]())]
+    ("revision", "no_table"),
+    [("0009", {"brain_attempts"}), ("0010", set[str]()), ("0011", set[str]())],
 )
 def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
     source: tuple[str, Engine],
@@ -253,7 +254,8 @@ def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
     no_table: set[str],
 ) -> None:
     """Backups taken at revision 0009 have no `brain_attempts` file (migration 0010 added the
-    table), and ones before 0011 have no `reports.screen`. A database restored at that revision
+    table), ones before 0011 have no `reports.screen`, and ones before 0012
+    have no rejections in `brain_attempts`. A database restored at that revision
     doesn't have them either: an older backup must still work."""
     src_url, src = source
     dst_url, dst = target
@@ -272,7 +274,8 @@ def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
     with dst.connect() as connection:
         assert connection.execute(text("select count(*) from brain_attempts")).scalar_one() == 0
         assert connection.execute(text("select count(*) from reports")).scalar_one() > 0
-        assert connection.execute(text("select count(screen) from reports")).scalar_one() == 0
+        screens = connection.execute(text("select count(screen) from reports")).scalar_one()
+        assert (screens == 0) == (revision < "0011")
 
 
 def test_the_commands_back_up_verify_and_restore_what_the_job_will(

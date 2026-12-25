@@ -74,6 +74,7 @@ class WriterAttempt:
     request: BrainRequest  # its setup and prompt version
     attempt: Attempt
     draft: ReportDraft | None  # only an accepted draft: answered OK and passed the guardrails
+    rejections: dict[str, int] | None = None  # problems by kind; None: there was nothing to check
 
 
 WriterAttemptHook = Callable[[WriterAttempt], None]
@@ -140,10 +141,12 @@ class _Run:
         def seen(attempt: Attempt, answer: object) -> None:
             self.numbered += 1
             draft: ReportDraft | None = None
+            rejections: dict[str, int] | None = None
             if attempt.outcome is Outcome.OK and isinstance(answer, ReportDraft):
                 verdict = self.verdict(answer)
                 draft = answer if verdict.ok else None
-            report(WriterAttempt(self.numbered, request, attempt, draft))
+                rejections = counts(verdict.problems)
+            report(WriterAttempt(self.numbered, request, attempt, draft, rejections))
 
         return seen
 

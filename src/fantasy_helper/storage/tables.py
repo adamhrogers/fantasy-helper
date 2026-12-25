@@ -640,3 +640,7 @@ class BrainAttemptRow(Base):
     draft: Mapped[dict[str, Any] | None] = mapped_column(
         JSONB(none_as_null=True)  # SQL NULL, never JSON null: only an accepted draft
     )
+    # ADR 0054. NULL on attempts saved before migration 0012.
+    rules_version: Mapped[str | None] = mapped_column(Text)  # the guardrails in force
+    # Problems by kind, {} when it passed. NULL: no answer was checked.
+    rejections: Mapped[dict[str, int] | None] = mapped_column(JSONB(none_as_null=True))

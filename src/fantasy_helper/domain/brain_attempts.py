@@ -61,12 +61,38 @@ class BrainAttemptRecord(DomainModel):
     cost_usd: Decimal = Field(ge=0)
     cost_is_estimate: bool
     draft: ReportDraft | None = None  # only an accepted draft
+    # Both None on attempts saved before migration 0012 (ADR 0054).
+    rules_version: str | None = Field(default=None, min_length=1)  # the guardrails in force
+    # Guardrail problems by kind, never their text: {} passed, None means nothing was checked.
+    rejections: dict[str, int] | None = None
 
     @model_validator(mode="after")
     def _draft_only_when_accepted(self) -> Self:
         if self.draft is not None and self.outcome != ACCEPTED_OUTCOME:
             raise ValueError("only an accepted attempt keeps its draft")
+        if self.rejections is not None and self.outcome != ACCEPTED_OUTCOME:
+            raise ValueError("only an answer that was checked has rejections")
+        if self.draft is not None and self.rejections:
+            raise ValueError("a rejected draft is never kept")
         return self
+
+
+class AttemptResult(DomainModel):
+    """How one attempt ended, without its draft or cost: what the rewrite rates count
+    (ADR 0054)."""
+
+    created_at: UtcDatetime
+    app_run_id: UUID
+    league_id: UUID
+    report_date: date
+    setup: str
+    model: str
+    effort: str
+    prompt_version: str
+    rules_version: str | None
+    outcome: str
+    accepted: bool  # its draft passed the guardrails and was kept
+    rejections: dict[str, int] | None
 
 
 class AttemptMatch(DomainModel):

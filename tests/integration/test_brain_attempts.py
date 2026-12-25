@@ -518,6 +518,30 @@ def test_fh_brain_costs_lists_each_attempt_and_the_totals_and_saves_nothing(
         assert session.scalar(select(func.count()).select_from(BrainAttemptRow)) == before
 
 
+def test_fh_report_rewrites_counts_reports_and_not_previews(
+    scratch: Engine, sheet: DailyFactSheet, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    run, at = uuid4(), NOW + timedelta(days=60)  # the newest version in the shared database
+    new = {"created_at": at, "setup": "writer-rates", "rules_version": "rules-9"}
+    save(
+        scratch,
+        attempt(sheet, app_run_id=run, rejections={"lock": 2}, **new),
+        attempt(sheet, app_run_id=run, attempt_number=2, prompt_version="p1-rewrite",
+                rejections={}, draft=draft("m1"), **new),
+        attempt(sheet, purpose=AttemptPurpose.PREVIEW, rejections={"name": 1}, **new),
+    )  # fmt: skip
+    monkeypatch.setenv("DATABASE_URL", scratch.url.render_as_string(hide_password=False))
+    monkeypatch.setenv("FH_DATA_DIR", str(tmp_path))
+    result = CliRunner().invoke(app, ["report", "rewrites", "--weeks", "60"])
+    assert result.exit_code == 0, result.output
+    assert "Now: the last 1 reports" in result.output
+    assert "  rewritten 1 of 1 (100%), alert at 11" in result.output
+    assert "  fell back 0 of 1 (0%), alert at 3" in result.output
+    assert "checked by rules-9" in result.output
+    assert "  lock: 1" in result.output.splitlines()  # one report, however many times
+    assert "name:" not in result.output
+
+
 def sheet_owner(session: Session) -> UUID:
     owner = users.get_owner(session)
     assert owner is not None
