@@ -26,7 +26,7 @@ from fantasy_helper.brain.briefing import ME, Briefing, Fact, FactKind, number
 from fantasy_helper.domain.drafts import Confidence, ReportDraft
 from fantasy_helper.domain.facts import FactLockChoice, MoveChoiceError
 
-RULES_VERSION = "guardrails-1"
+RULES_VERSION = "guardrails-2"
 """Saved with every attempt (ADR 0055), so rewrite rates from before and after a rule change are
 never mixed. Give it the next number whenever a change here could pass or reject a different
 draft; a test fails until someone has decided."""
@@ -347,23 +347,50 @@ def _sentence_spans(text: str) -> Iterator[str]:
     yield text[start:]
 
 
+SCORED = "a score"  # the subject after a score: nobody's key, so it owns no fact
+
+
+def _set_apart(text: str, start: int, end: int) -> bool:
+    """Whether text[start:end] has punctuation, or an end of the text, right on both sides."""
+    before, after = text[:start].rstrip(), text[end:].lstrip()
+    return (not before or before[-1] in ".!?;:,(\u2013\u2014") and (
+        not after or after[0] in ".!?;:,)\u2013\u2014"
+    )
+
+
 def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) -> Iterator[Problem]:
     """A fact follows its own subject in the same sentence. One exception: in card m1's own item,
     "This move gains {m1.gain}" names nobody, so the number can only be read as that card's. Once
-    the sentence names someone else, before the number or after it, the rule holds there too."""
+    the sentence names someone else, before the number or after it, the rule holds there too. "You"
+    may lead a move's facts too ("{me} gain {m1.gain}"): the move is the reader's own. A lock's
+    facts are its player's, so there "you" may only follow.
+
+    A score names both sides itself, so in a sentence that names anyone it only has to be cut off
+    by punctuation: "{p1} scored {recap.last_night}" would read as the player's."""
     b = ctx.briefing
     for sentence in _sentences(text):
         named = {key for key, _pos in sentence if key in b.subjects} - {ME}
         subject: str | None = None
-        for key, _pos in sentence:
+        named_any = any(key in b.subjects for key, _pos in sentence)
+        for key, pos in sentence:
             if key in b.subjects:
                 subject = key
                 continue
             fact: Fact | None = b.facts.get(key)
+            if fact is not None and fact.kind is FactKind.SCORE:
+                if named_any and not _set_apart(text, pos, pos + len(key) + 2):
+                    yield Problem(
+                        ProblemKind.BINDING,
+                        f"{label}: {{{key}}} already says whose points they are; give it a "
+                        'sentence of its own, such as "Last night: ..."',
+                    )
+                subject = SCORED  # it named both sides, so a later fact needs its subject again
+                continue
             if fact is None or not fact.owners or subject in fact.owners:
                 continue
             own_card = card is not None and key.split(".")[0] == card
-            if own_card and subject is None and named <= fact.owners:
+            leads = subject is None or (subject == ME and fact.move is not None)
+            if own_card and leads and named <= fact.owners:
                 continue
             owners = " or ".join("{" + o + "}" for o in sorted(fact.owners))
             yield Problem(

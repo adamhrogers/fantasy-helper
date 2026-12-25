@@ -187,7 +187,7 @@ def test_every_prompt_the_graph_sends_is_a_baseline_manifest_prompt() -> None:
     assert result.rewrites == 1
     assert result.setup == "baseline"
     sent = [r.rendered for r in model.requests]
-    assert result.prompts == tuple(r.label for r in sent) == ("writer-draft-2", "writer-rewrite-2")
+    assert result.prompts == tuple(r.label for r in sent) == ("writer-draft-3", "writer-rewrite-3")
     for rendered in sent:
         assert (rendered.setup, rendered.role) == ("baseline", "writer")
         prompt = catalog().prompts[rendered.name]
@@ -205,5 +205,5 @@ def test_fh_brain_setup_lists_each_setup_role_model_and_prompt() -> None:
     assert "setup baseline:" in result.output
     assert "role writer: model claude-sonnet-5-6, effort medium" in result.output
     draft = catalog().prompts["writer-draft"]
-    assert f"draft: writer-draft-2  sha256 {draft.sha256[:12]}" in result.output
+    assert f"draft: writer-draft-3  sha256 {draft.sha256[:12]}" in result.output
     assert "ask: check-1" in result.output

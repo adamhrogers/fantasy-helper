@@ -7,7 +7,8 @@ The writer never types a number or a name. It types placeholders, and code fills
 
 Each fact belongs to its subjects (`owners`). A fact about a player must follow that player's own
 placeholder in the same sentence, so a right number can't end up next to the wrong player
-(`guardrails` checks it). Sheet-wide facts have no owners.
+(`guardrails` checks it). Sheet-wide facts have no owners, and neither do the recap's scores, which
+say whose points they are in their own text.
 
 A `Briefing` is built from one saved sheet, weekly or daily. It lists the subjects, the facts with
 their display values, the moves the writer may keep, the engine's lock calls and the names it
@@ -28,6 +29,7 @@ from fantasy_helper.domain.facts import (
     DailyFactSheet,
     FactLockChoice,
     FactMove,
+    FactRecapMatchup,
     FactSheet,
     FactUpcomingGame,
     MoveChoiceError,
@@ -43,6 +45,7 @@ class FactKind(StrEnum):
     VALUE = "value"  # filled from the sheet as it is
     STEP_GAIN = "step_gain"  # a move's gain at its place in the chosen order
     TOTAL_GAIN = "total_gain"  # the kept moves' gains added up
+    SCORE = "score"  # both sides of a matchup, each with its name: "you 200.0, Rivals 310.0"
 
 
 @dataclass(frozen=True)
@@ -226,7 +229,7 @@ class _Builder:
     ) -> None:
         """Adds a fact once; a fact already there (the same player twice) keeps its first value.
         A missing value (None) adds nothing, unless the fact is a gain."""
-        if key in self.facts or (value is None and kind is FactKind.VALUE):
+        if key in self.facts or (value is None and kind in (FactKind.VALUE, FactKind.SCORE)):
             return
         text = value if isinstance(value, str) or value is None else number(value)
         self.facts[key] = Fact(key, text, frozenset(owners), move, kind)
@@ -296,6 +299,27 @@ def _move_cards(b: _Builder, moves: Sequence[tuple[str, Any]]) -> tuple[MoveCard
     return tuple(cards)
 
 
+def _scores(b: _Builder, mu: FactRecapMatchup) -> None:
+    """The matchup's scores, each one fact that says whose points are whose, so no sentence can
+    hand one side's points to the other. A lock-in league's follow its recap card: last night is
+    game scores before locks, and the week is the platform's own score, never our count (which is
+    only a check on it, ADR 0037)."""
+
+    def score(mine: float | None, theirs: float | None, note: str = "") -> str | None:
+        if mine is None or theirs is None:
+            return None
+        return f"you {number(mine)}, {mu.opponent} {number(theirs)}{note}"
+
+    night, week = (mu.me.day_points, mu.them.day_points), (mu.me.week_points, mu.them.week_points)
+    night_note = week_note = ""
+    if mu.mode == "lock_in":
+        week = (mu.me.platform_week_points, mu.them.platform_week_points)
+        night_note, week_note = " before locks", f" by {mu.platform or 'the platform'}'s own score"
+    week_key = "recap.week_final" if mu.final else "recap.week_so_far"
+    b.fact("recap.last_night", score(*night, night_note), kind=FactKind.SCORE)
+    b.fact(week_key, score(*week, week_note), kind=FactKind.SCORE)
+
+
 def _daily(b: _Builder, sheet: DailyFactSheet) -> tuple[MoveCard, ...]:
     b.fact("week", sheet.week)
     if sheet.adds is not None:
@@ -305,11 +329,9 @@ def _daily(b: _Builder, sheet: DailyFactSheet) -> tuple[MoveCard, ...]:
         b.fact("recap.games", recap.games)
         b.fact("recap.good_line", recap.good_line)
         if (mu := recap.matchup) is not None:
-            me, them = b.me(), b.team(mu.opponent)
-            b.fact("recap.my_day_points", mu.me.day_points, me)
-            b.fact("recap.my_week_points", mu.me.week_points, me)
-            b.fact("recap.their_day_points", mu.them.day_points, them)
-            b.fact("recap.their_week_points", mu.them.week_points, them)
+            b.me()
+            b.team(mu.opponent)
+            _scores(b, mu)
         groups = (
             recap.my_starters,
             recap.my_bench,

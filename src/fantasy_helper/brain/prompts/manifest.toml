@@ -26,6 +26,11 @@ version = 2
 sha256 = "9a5592b76f114a395dc854d4285cd7788242134997380d6d54ecb98c914d2e9a"
 why = "Stable instructions first, the sheet last: the report kind and the valid ids moved from the instructions to a line just before the briefing, so the instructions are the same for every sheet. Placeholders are now 'listed in the briefing', not 'below'. No rule changed."
 
+[[writer-draft]]
+version = 3
+sha256 = "1484d4f052a66fa1410e87164180e70f8913f093adb0bfcb51353aa7608b43ac"
+why = "Fewer needless rewrites: it now says what the check allows in a card's own item, and that the recap's scores carry their own names."
+
 [[writer-rewrite]]
 version = 1
 sha256 = "73ade66aba5dbadf0892fc70904ddf868f770b31e9e851dcdc4355ceebeb39b6"
@@ -35,3 +40,8 @@ why = "A3's rewrite prompt (tagged guarded-rewrite-1 then): the draft prompt, th
 version = 2
 sha256 = "13d7c89487a4be49b96b354490baaebaa9ea7582d558d7c3789f55815f3a4b15"
 why = "Follows writer-draft 2: the same reordered text, then the problems, so the two share their opening."
+
+[[writer-rewrite]]
+version = 3
+sha256 = "3517fab3cb27004001f7f6eb69481409a40439396e51fb6d09232762718cfc24"
+why = "Follows writer-draft 3: the same text, then the problems."

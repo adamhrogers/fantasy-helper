@@ -21,7 +21,10 @@ from fantasy_helper.brain.bad_drafts import (
     SHEETS,
     run_examples,
 )
+from fantasy_helper.brain.briefing import brief
+from fantasy_helper.brain.draft import made_up_sheet
 from fantasy_helper.brain.guardrails import ProblemKind, Verdict, check, counts
+from fantasy_helper.domain.facts import FactRecapMatchup, FactRecapSide
 from fantasy_helper.domain.recommendations import Action
 
 K = ProblemKind
@@ -131,6 +134,8 @@ def test_a_card_states_its_own_facts_without_repeating_its_subject() -> None:
         ("This move gains {m1.gain}.", True),
         ("Worth {m1.gain}: add {p2} for {p3}.", True),
         ("This gains {m1.gain} for {me}.", True),
+        ("Add {p2} for {p3}: {me} gain {m1.gain}.", True),
+        ("{p4} helps, but {me} gain {m1.gain}.", False),
         ("{m1.gain} is what {p4} brings.", False),
         ("Worth {m1.gain}: add {p2}, not {p4}.", False),
     ],
@@ -139,6 +144,94 @@ def test_a_cards_own_fact_stands_only_where_no_one_else_is_named(text: str, ok: 
     items = [_item("m1", text), GOOD_DAILY["items"][1]]
     verdict = check({**GOOD_DAILY, "items": items}, SHEETS["daily"]())
     assert kinds(verdict) == (frozenset() if ok else {K.BINDING})
+
+
+def _recap(
+    text: str, *, final: bool = False, day: float | None = 200.0, mode: str = "points"
+) -> Verdict:
+    sheet = made_up_sheet()
+    assert sheet.recap is not None
+    matchup = FactRecapMatchup(
+        mode=mode,
+        platform="ESPN",
+        week=1,
+        final=final,
+        opponent="Rival Squad",
+        me=FactRecapSide(
+            name="My Squad", day_points=day, week_points=500.0, platform_week_points=520.0
+        ),
+        them=FactRecapSide(
+            name="Rival Squad", day_points=310.0, week_points=700.0, platform_week_points=510.0
+        ),
+        day_points_are="total",
+    )
+    recap = sheet.recap.model_copy(update={"matchup": matchup})
+    answer = {**GOOD_DAILY, "items": [GOOD_DAILY["items"][0], _item("recap", text)]}
+    return check(answer, brief(sheet.model_copy(update={"recap": recap})))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Last night: {recap.last_night}.",
+        "{p1} led {me} against {t1}: {recap.last_night}.",
+        "{recap.last_night}, with {p1} on top.",
+        "The score was {recap.last_night}.",
+        "{me} fell short ({recap.last_night}), though {p1} scored {p1.last_night}.",
+    ],
+)
+def test_a_recap_score_says_whose_points_they_are_in_any_sentence(text: str) -> None:
+    verdict = _recap(text)
+    assert verdict.checked is not None
+    assert "you 200.0, Rival Squad 310.0" in verdict.checked.items[1].text.lower().replace(
+        "rival squad", "Rival Squad"
+    )
+
+
+def test_a_recap_score_says_if_the_week_is_over_and_needs_both_sides() -> None:
+    week = _recap("The week so far: {recap.week_so_far}.").checked
+    assert week is not None
+    assert week.items[1].text == "The week so far: you 500.0, Rival Squad 700.0."
+    assert _recap("Final: {recap.week_final}.", final=True).ok
+    assert kinds(_recap("Final: {recap.week_final}.")) == {K.PLACEHOLDER}
+    assert kinds(_recap("Last night: {recap.last_night}.", day=None)) == {K.PLACEHOLDER}
+
+
+def test_a_lock_in_leagues_scores_say_what_they_are() -> None:
+    night = _recap("Last night: {recap.last_night}.", mode="lock_in").checked
+    assert night is not None
+    assert night.items[1].text == "Last night: you 200.0, Rival Squad 310.0 before locks."
+    week = _recap("Final: {recap.week_final}.", mode="lock_in", final=True).checked
+    assert week is not None  # the platform's score, not our count from the taps (500 to 700)
+    assert week.items[1].text == "Final: you 520.0, Rival Squad 510.0 by ESPN's own score."
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{p1} scored {recap.last_night}.",
+        "{me} scored {recap.last_night}.",
+        "{t1} scored {recap.last_night}.",
+        "{p1}, a star, scored {recap.last_night}.",
+        "{recap.last_night} is what {p1} scored.",
+        "{p1} led the way: {recap.last_night}, with {p1.last_night} of them.",
+    ],
+)
+def test_a_score_never_reads_as_one_subjects_own(text: str) -> None:
+    assert kinds(_recap(text)) == {K.BINDING}
+
+
+def test_a_locks_facts_are_never_the_readers() -> None:
+    second = GOOD_LOCK["items"][1]
+    for text in ("{me} have {l1.games_left} games left.", "{me} get {l1.expected_value}."):
+        verdict = check({**GOOD_LOCK, "items": [_item("l1", text), second]}, SHEETS["lock"]())
+        assert kinds(verdict) == {K.BINDING}
+
+
+@pytest.mark.parametrize("side", ["my", "their"])
+def test_one_sides_points_cant_be_written_on_their_own(side: str) -> None:
+    text = f"{{recap.{side}_day_points}} points is what {{me}} scored last night."
+    assert kinds(_recap(text)) == {K.PLACEHOLDER}
 
 
 def test_locks_always_stand_as_the_engine_made_them() -> None:
