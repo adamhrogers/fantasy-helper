@@ -3,6 +3,8 @@
     "deny": [
       "Read(.env)",
       "Read(.env.local)",
+      "Read(//**/.env)",
+      "Read(//**/.env.local)",
 
       "Bash(uv run fh brain check *)",
       "Bash(fh brain check *)",
