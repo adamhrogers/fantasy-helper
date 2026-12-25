@@ -43,7 +43,7 @@ def fake_gcloud(bin_dir: Path) -> None:
 @pytest.mark.parametrize(
     ("changed", "docs_only"),
     [
-        (["CLAUDE.md", "docs/session-handoff.md"], "true"),  # PR 87
+        (["CLAUDE.md", "docs/archive/session-handoff.md"], "true"),
         (["docs/decisions/0001-x.md", ".claude/skills/verify/SKILL.md", "REVIEW.md"], "true"),
         (["PRODUCT.md", "DESIGN.md", "SECURITY.md"], "true"),
         (["docs/roadmap.md", "src/fantasy_helper/cli/main.py"], "false"),

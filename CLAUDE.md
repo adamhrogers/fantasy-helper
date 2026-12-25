@@ -1,6 +1,6 @@
 # Fantasy Helper: working guide
 
-**Starting a new session? Read [docs/session-handoff.md](docs/session-handoff.md) first, and only that.** It is short on purpose: where things stand, how we work with Adam, what's next, and an index of where everything else lives. Read other docs only when the task needs them (see "Keep sessions cheap" below).
+**Starting a new session?** Read only what the task needs, from "Where to look" below. Where the project stands is at the top of [docs/roadmap.md](docs/roadmap.md), under "Where things stand"; read just that section, then check it against `git log origin/main --oneline -10` and the open PRs.
 
 A fantasy basketball assistant: a daily report and weekly plan with specific moves, tuned to each league's scoring, built on the user's own takes, and graded on every call it makes. Read [PRODUCT.md](PRODUCT.md) before planning a feature or changing what a report says, [DESIGN.md](DESIGN.md) before changing `web/` or a report's words, and [SECURITY.md](SECURITY.md) before touching sign-in, the API, secrets, permissions, logs or league data. Before changing anything structural, read the relevant part of `docs/architecture.md` (system design) and `docs/roadmap.md` (milestones and current status), and the one ADR in `docs/decisions/` that covers it (search for the topic; don't read them all).
 
@@ -63,11 +63,35 @@ Don't stop to ask before then, unless the request is unclear, or the next step i
 
 Every turn re-sends everything already in the conversation, so what a session loads at the start is paid for on every message. Adam's usage limit was running out early (2026-11-23).
 
-- **Read by need, not by habit.** Start from `docs/session-handoff.md` (its last section is an index by task). Open `docs/m3-plan.md` for M3 work, `docs/reference/*` only when you're about to touch what they describe, and one ADR, never the folder.
+- **Read by need, not by habit.** Start from "Where to look" below. Open `docs/reference/*` only when you're about to touch what they describe, and one ADR, never the folder.
 - **Big files in pieces.** `grep -n '^#' <file>` for the headings, then Read with `offset` and `limit`. Search before reading a whole file.
 - **Keep command output short.** Pipe `uv run pytest`, `mypy` and `ruff` through `tail -30` (or use `-q`) unless you're debugging a failure, then read the part that failed. Same for `git log` (`-10`) and `gh` or `gcloud` listings (`--limit`).
 - **One task per session.** Start a new session when the task changes, and give it a short brief (the files and the finish line), not this conversation.
-- **Keep the always-read files small.** `CLAUDE.md` and `docs/session-handoff.md` load in every session: dated findings go in `docs/archive/`, facts about the code in `docs/reference/`, decisions in ADRs, and lasting principles in `PRODUCT.md`, `DESIGN.md` or `SECURITY.md`.
+- **Keep this file small.** It loads in every session. Facts about the code go in `docs/reference/`, decisions in ADRs, lasting principles in `PRODUCT.md`, `DESIGN.md` or `SECURITY.md`, a milestone's state in `docs/roadmap.md`, and step-by-step status in that milestone's plan. There is no session handoff to update: what a session did is in its PR.
+
+## Where to look
+
+| If you are… | Read |
+|---|---|
+| Changing code, the cloud setup or the database, and need the map | `docs/reference/as-built.md` |
+| Working on lock-in calls, lineups or slots | `docs/reference/lock-in-rules.md` |
+| Touching `adapters/`, ingest or raw snapshots | `docs/reference/data-sources.md` |
+| Running tests, a local database, fixtures or migrations, working on Adam's Mac, or stuck on something odd | `docs/reference/engineering-notes.md` |
+| Working on M4 | `docs/m4-plan.md` |
+| Planning milestones, the chat buddy or report directions | `docs/roadmap.md` |
+| Asking how something is designed, or why | `docs/architecture.md` by section, or the one ADR |
+| Rolling out or operating something | `docs/runbooks/` (Claude's part of the report: `ai-reports.md`) |
+| Looking for an old finding, plan or status | `docs/archive/` (search it, don't read it whole) |
+| Explaining the project without jargon | `docs/plain-english-guide.md` |
+
+## Working with Adam
+
+- **Plans first for anything big or outward-facing.** Adam approves the plan, and separately every background job that gets installed. Commits, pushes and PRs need no approval. A go-ahead covers every step to a finished PR and nothing past it.
+- **One branch and PR per deliverable.** Parallel sessions are fine once a plan is approved; check the open PRs and `git worktree list` for overlap first.
+- **Write plainly and briefly.** Give steps one by one for anything done by hand, with commands in their own `bash` blocks. Answer "what is X?" directly.
+- **Say what was verified and what wasn't,** and call a false alarm a false alarm.
+- **Code review findings go on the PR** as inline comments. Fix them all, reply to each with the fixing commit, and resolve the threads.
+- **Never tell Adam to `git checkout` a branch that a worktree holds;** it fails. Run `git worktree list` first, and give `git fetch && git checkout --detach origin/<branch>`, or steps with no checkout at all.
 
 ## Rules that are never broken
 

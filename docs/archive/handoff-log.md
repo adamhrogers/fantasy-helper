@@ -1,8 +1,8 @@
 # Handoff log: dated findings and history (a record, not the current state)
 
-**Moved out of `session-handoff.md` on 2026-11-23** so a new session doesn't read it by default. Everything below is as it was written: each status was true on the date given, and several have since changed (push and the report-readability work are merged, for example). For the current state read [session-handoff.md](../session-handoff.md) and the status table in [m3-plan.md](../m3-plan.md). Search this file by date or topic (`grep -n "keyword" docs/archive/handoff-log.md`) instead of reading it whole.
+**Moved out of `session-handoff.md` on 2026-11-23** so a new session doesn't read it by default. Everything below is as it was written: each status was true on the date given, and several have since changed (push and the report-readability work are merged, for example). For the current state read [roadmap.md](../roadmap.md#where-things-stand). Search this file by date or topic (`grep -n "keyword" docs/archive/handoff-log.md`) instead of reading it whole.
 
-Section numbers such as "§6" in this file mean the old single-file handoff: §2 and §4 are now [reference/as-built.md](../reference/as-built.md), §3 is [session-handoff.md](../session-handoff.md), §5 is [reference/data-sources.md](../reference/data-sources.md), §6 is [reference/engineering-notes.md](../reference/engineering-notes.md), and §7 and §8 are below.
+Section numbers such as "§6" in this file mean the old single-file handoff: §2 and §4 are now [reference/as-built.md](../reference/as-built.md), §3 is [session-handoff.md](session-handoff.md), frozen on 2026-12-24, §5 is [reference/data-sources.md](../reference/data-sources.md), §6 is [reference/engineering-notes.md](../reference/engineering-notes.md), and §7 and §8 are below.
 
 ## Milestone detail (as of 2026-11-15, edited since)
 
