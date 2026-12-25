@@ -139,10 +139,14 @@ def serve_fixtures(request: httpx.Request) -> httpx.Response:
         if dataset == "settings":
             return _named(RECORDED / folder / "settings.json", ESPN_NAMES[league.group(1)])
         return httpx.Response(200, content=(RECORDED / folder / f"{dataset}.json").read_bytes())
-    if url.startswith(espn_public.NEWS):  # one player's recorded feed; the others have none
+    if url.startswith(
+        espn_public.NEWS
+    ):  # one player's recorded feed; the others have only an old note
         if params["playerId"] == NEWS_PLAYER:
             return httpx.Response(200, content=(RECORDED / NEWS_FIXTURE).read_bytes())
-        return httpx.Response(200, json={"resultsCount": 0, "feed": []})
+        old = {"id": 1, "type": "Rotowire", "playerId": params["playerId"], "headline": "Old.",
+               "published": "2020-01-01T00:00:00Z"}  # fmt: skip
+        return httpx.Response(200, json={"feed": [old]})
     path = request.url.path
     for pattern, fixture in (
         (rf"/league/{SLEEPER_LEAGUE}$", "league"), (r"/users$", "users"), (r"/rosters$", "rosters"),

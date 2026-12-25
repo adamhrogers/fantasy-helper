@@ -60,7 +60,13 @@ from fantasy_helper.pipeline.ingest import (
 )
 from fantasy_helper.pipeline.league_screen import ScreenParts, build_screen
 from fantasy_helper.pipeline.lock_calls import dedupe_key, lock_or_pass_call
-from fantasy_helper.pipeline.news import NewsResult, load_news, news_problems, news_summary
+from fantasy_helper.pipeline.news import (
+    NewsBudget,
+    NewsResult,
+    load_news,
+    news_problems,
+    news_summary,
+)
 from fantasy_helper.pipeline.preflight import held_problems, preflight
 from fantasy_helper.pipeline.reconcile import LeagueCheck, reconcile
 from fantasy_helper.pipeline.retry import classify_exception, outcome
@@ -164,6 +170,7 @@ def run_daily(
     key: bytes,
     clock: Clock | None = None,
     events: RunEvents | None = None,
+    news_budget: NewsBudget | None = None,
 ) -> DailyResult:
     clock = clock or SystemClock()
     ingest = run_ingest(
@@ -180,7 +187,10 @@ def run_daily(
     if events is not None:
         events.step("Box scores checked", check_summary(result.checks))
     user_leagues = leagues.list_for_user(session, user.id)
-    result.news = load_news(session, client, store=store, user_leagues=user_leagues, now=now)
+    result.news = load_news(
+        session, client, store=store, user_leagues=user_leagues, now=now, budget=news_budget
+    )
+    now = clock.now()  # the news can take minutes, and a call is stamped, and checked, with this
     if events is not None:
         events.step("Player news saved", news_summary(result.news))
     failed_in_ingest = {lg.league.id: lg.failure for lg in ingest.leagues if lg.failure}

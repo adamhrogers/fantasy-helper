@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from sqlalchemy import Engine, delete, func, select
+from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -20,8 +20,8 @@ from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.pipeline import news as news_pipeline
 from fantasy_helper.pipeline.daily import daily_summary, run_daily
 from fantasy_helper.pipeline.fixtures import NEWS_PLAYER
-from fantasy_helper.pipeline.news import NewsResult, load_news
-from fantasy_helper.storage.repositories import leagues, news, players
+from fantasy_helper.pipeline.news import NewsBudget, NewsResult, load_news
+from fantasy_helper.storage.repositories import leagues, news, players, raw_loads
 from fantasy_helper.storage.tables import PlayerNewsRow, PlayerRow, RawLoadRow
 from tests.integration.test_daily_sheets import Recorded
 from tests.integration.test_ingest import KEY, FixedClock, serve_fixtures
@@ -61,24 +61,24 @@ class World:
         self.session = session
         self.recorded = Recorded(session, tmp_path)
         self.asked: list[str] = []
+        self.timeouts: list[float] = []
         self.first = self.recorded.run()
         session.execute(delete(PlayerNewsRow))
 
-    def load(
-        self, answer: Answer, *, budget: float = 60, clock: Callable[[], float] = lambda: 0.0
-    ) -> NewsResult:
-        self.asked = []
+    def load(self, answer: Answer, *, budget: NewsBudget | None = None) -> NewsResult:
+        self.asked, self.timeouts = [], []
 
         def handler(request: httpx.Request) -> httpx.Response:
             espn_id = request.url.params["playerId"]
             self.asked.append(espn_id)
+            self.timeouts.append(request.extensions["timeout"]["read"])
             return answer(espn_id)
 
         client = _http.make_client(transport=httpx.MockTransport(handler))
         return load_news(
             self.session, client, store=self.recorded.store,
             user_leagues=leagues.list_for_user(self.session, self.recorded.owner.id), now=NOW,
-            budget_seconds=budget, clock=clock,
+            budget=budget,
         )  # fmt: skip
 
     def rows(self) -> int:
@@ -177,18 +177,70 @@ def test_one_bad_answer_costs_only_that_player(session: Session, tmp_path: Path)
     assert world.rows() == result.fetched == result.due - 1
 
 
-def test_rostered_players_go_first_when_time_runs_out(
-    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_rostered_players_go_first_when_time_runs_out(session: Session, tmp_path: Path) -> None:
     world = World(session, tmp_path)
-    everyone = world.load(lambda pid: feed(pid))
+    old = lambda pid: feed(pid, (int(pid), datetime(2026, 2, 1, tzinfo=UTC), "Old."))  # noqa: E731
+    everyone = world.load(old)  # nothing is saved, so the same players are due again
     order = list(world.asked)
-    ticks = iter(range(100))
-    result = world.load(lambda pid: feed(pid), budget=3, clock=lambda: next(ticks))
+    ticks = iter(range(100))  # each answer takes a second
+    budget = NewsBudget(seconds=3, clock=lambda: next(ticks))
+    result = world.load(old, budget=budget)
+    assert len(world.asked) == 3
+    assert world.timeouts == [3, 2, 1]  # no answer may outlast the time left
     assert world.asked == order[: len(world.asked)]
     assert 0 < len(world.asked) < everyone.due
     assert result.failure is None
     assert result.waiting == result.due - len(world.asked)
+
+    # Another attempt at the same run gets no more time.
+    assert world.load(old, budget=budget).waiting == everyone.due
+    assert world.asked == []
+
+
+def test_a_renamed_kind_of_note_is_reported(session: Session, tmp_path: Path) -> None:
+    world = World(session, tmp_path)
+    result = world.load(lambda _pid: httpx.Response(200, json={"feed": [{"type": "RotoWire"}]}))
+    assert (result.fetched, result.failed) == (0, news_pipeline.GIVE_UP_AFTER)
+    assert result.failure is FailureKind.FORMAT_CHANGED
+
+
+def test_a_query_postgres_refuses_never_spoils_the_run(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refused(s: Session, dataset: str) -> set[str]:
+        if dataset == "espn/player_news":
+            s.execute(text("select * from no_such_table"))
+        return real(s, dataset)
+
+    real = raw_loads.loaded_keys
+    monkeypatch.setattr(raw_loads, "loaded_keys", refused)
+    result = Recorded(session, tmp_path).run()
+    assert result.news is not None
+    assert result.news.failure is not None
+    assert all(lg.report is not None for lg in result.leagues)
+
+
+def test_calls_are_stamped_after_the_news_not_before(session: Session, tmp_path: Path) -> None:
+    class Moving:
+        at = NOW
+
+        def now(self) -> datetime:
+            return self.at
+
+    clock = Moving()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "site.api.espn.com":
+            clock.at = NOW + timedelta(minutes=4)
+        return serve_fixtures(request)
+
+    recorded = Recorded(session, tmp_path)
+    result = run_daily(
+        session, _http.make_client(transport=httpx.MockTransport(handler)), store=recorded.store,
+        user=recorded.owner, key=KEY, clock=clock,
+    )  # fmt: skip
+    assert result.reports
+    assert {r.generated_at for r in result.reports} == {clock.at}
 
 
 def test_broken_news_never_stops_the_run(

@@ -99,7 +99,7 @@ def game_logs(
     )
 
 
-def player_news(client: httpx.Client, espn_id: str) -> RawResponse:
+def player_news(client: httpx.Client, espn_id: str, *, timeout: float | None = None) -> RawResponse:
     """One player's news feed: RotoWire's notes, mixed with video clips and general columns. One
     try only: whatever is missed is fetched on the next run (`pipeline.news`)."""
     return get_raw(
@@ -109,6 +109,7 @@ def player_news(client: httpx.Client, espn_id: str) -> RawResponse:
         url=NEWS,
         params={"playerId": espn_id, "limit": str(NEWS_LIMIT)},
         attempts=1,
+        timeout=timeout,
     )
 
 

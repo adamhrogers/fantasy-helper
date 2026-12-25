@@ -8,14 +8,14 @@
 - **Who:** everyone rostered in one of the user's leagues, and everyone with a projection, which is everyone the engine could suggest adding. Rostered players go first.
 - **Raw first:** answers are saved to the raw store, 40 players to a file, and the table is filled from those files. An empty table fills itself again on the next run, so `player_news` isn't backed up.
 - **`player_news`** (migration 0014) holds one row a note: headline, body, when it was published and changed, and when we first saw it. A correction replaces the note. Only this season's notes are kept.
-- **It never stops a run,** and never reruns one. It stops asking after 3 failures in a row or 4 minutes, keeps what it has, warns in the run's notification, and catches up the next morning.
+- **It never stops a run,** and never reruns one. It stops asking after 3 failures in a row or 4 minutes (shared by every attempt at the run, 10 seconds an answer at most), keeps what it has, warns in the run's notification, and catches up the next morning.
 - **The text is a stranger's.** It is data to quote, never instructions and never a source of numbers (rule 1).
 - **The recorded fixture has no words in it,** only the shape, ids, dates and lengths: the text is RotoWire's and the repo is public. `fh fixtures record --news` records it, with no login.
 
 ## Why
 A status ("out") doesn't say why, since when or until when, and that is what decides whether to hold, drop or pick up. The feed's first run also brings back this season's older notes, so a player's story doesn't start from today.
 
-On 2026-12-25 the list's date matched the newest RotoWire note to the second for all 17 players checked. A first run over 166 players took 28 seconds and saved 4,159 notes, about 480 characters each.
+On 2026-12-25 the list's date matched the newest RotoWire note for all 603 players with news this season, so a feed without one counts as a change of format. A first run over 166 players took 28 seconds and saved 4,159 notes, about 480 characters each.
 
 ## Rejected
 - **Fetching it in the snapshot job.** That job runs without the database, and who to ask about is in the database.

@@ -46,7 +46,17 @@ BATCH = 40  # players to a raw file: about 8 MB before it is compressed
 # The first run asks about every player, about 1.5 minutes at 0.15 seconds each. The report is due
 # at 8, and what's left over is fetched the next morning.
 BUDGET_SECONDS = 240.0
+REQUEST_SECONDS = 10.0  # an answer takes 0.15, so one this late isn't coming
 GIVE_UP_AFTER = 3  # failures in a row: ESPN isn't answering, so stop asking
+
+
+@dataclass
+class NewsBudget:
+    """Time to spend asking ESPN. One is shared by every attempt at a run, so running the leagues
+    again never buys the news more time."""
+
+    seconds: float = BUDGET_SECONDS
+    clock: Callable[[], float] = time.monotonic
 
 
 @dataclass
@@ -70,11 +80,11 @@ def load_news(
     store: RawStore,
     user_leagues: Sequence[League],
     now: datetime,
-    budget_seconds: float = BUDGET_SECONDS,
-    clock: Callable[[], float] = time.monotonic,
+    budget: NewsBudget | None = None,
 ) -> NewsResult:
     """Never raises, and never undoes what it saved before something broke."""
     result = NewsResult()
+    budget = budget or NewsBudget()
     try:
         with session.begin_nested():  # a query that breaks must not spoil the run's transaction
             resolver = Resolver(session)
@@ -82,9 +92,8 @@ def load_news(
         with session.begin_nested():
             due = _due(session, store, user_leagues, now)
         result.due = len(due)
-        deadline = clock() + budget_seconds
         for start in range(0, len(due), BATCH):
-            answers, stop = _fetch(client, due[start : start + BATCH], result, deadline, clock)
+            answers, stop = _fetch(client, due[start : start + BATCH], result, budget)
             if answers:
                 key = _keep(store, answers)
                 _load(session, store, resolver, key, result)
@@ -149,24 +158,30 @@ def _fetch(
     client: httpx.Client,
     espn_ids: Sequence[str],
     result: NewsResult,
-    deadline: float,
-    clock: Callable[[], float],
+    budget: NewsBudget,
 ) -> tuple[list[tuple[str, RawResponse]], bool]:
     """(answers by ESPN ID, whether to stop asking)."""
     answers: list[tuple[str, RawResponse]] = []
     in_a_row = 0
     for espn_id in espn_ids:
-        if clock() >= deadline:
+        if budget.seconds <= 0:
             return answers, True
+        started = budget.clock()
         kind: FailureKind | None = None
         try:
-            response = espn_public.player_news(client, espn_id)
+            response = espn_public.player_news(
+                client, espn_id, timeout=min(REQUEST_SECONDS, budget.seconds)
+            )
             if not response.ok:
                 kind = classify_status(response.status_code)
             else:
-                espn.map_news(json.loads(response.body))  # only an answer we can read is kept
+                # Only an answer we can read is kept. He has a newer note, so a feed with none means
+                # ESPN changed what it calls them (603 of 603 feeds had one on 2026-12-25).
+                if not espn.map_news(json.loads(response.body)):
+                    kind = FailureKind.FORMAT_CHANGED
         except Exception as exc:
             kind = classify_exception(exc)
+        budget.seconds -= budget.clock() - started
         if kind is None:
             answers.append((espn_id, response))
             result.fetched += 1
@@ -195,7 +210,8 @@ def _keep(store: RawStore, answers: list[tuple[str, RawResponse]]) -> str:
 
 def _load_saved(session: Session, store: RawStore, resolver: Resolver, result: NewsResult) -> None:
     """Every raw file not loaded yet: a run that broke after fetching, or an empty table."""
-    done = raw_loads.loaded_keys(session, "/".join(NEWS))
+    with session.begin_nested():
+        done = raw_loads.loaded_keys(session, "/".join(NEWS))
     for key in store.keys(*NEWS):
         if key in done:
             continue
