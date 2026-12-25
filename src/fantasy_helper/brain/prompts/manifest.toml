@@ -28,7 +28,7 @@ why = "Stable instructions first, the sheet last: the report kind and the valid 
 
 [[writer-draft]]
 version = 3
-sha256 = "28406049939fc47652ce7b4a792837f8ca667b1645625f1b26e2617a8a02648f"
+sha256 = "6909faacb6f98ecb644ffc091d31d60f71cf3372ef5ba3f667711d58167e8c98"
 why = "Fewer needless rewrites: it now says what the check allows in a card's own item, and that the recap's scores carry their own names."
 
 [[writer-rewrite]]
@@ -43,5 +43,5 @@ why = "Follows writer-draft 2: the same reordered text, then the problems, so th
 
 [[writer-rewrite]]
 version = 3
-sha256 = "c132b636463efde4f2b2309162e1dafa78966b0809393ad14388a364fe4cc2c5"
+sha256 = "1528cd4284f3985568a6a02e22a3ccc573735d91a4051e732d781094be713f8a"
 why = "Follows writer-draft 3: the same text, then the problems."

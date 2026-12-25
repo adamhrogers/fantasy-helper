@@ -36,7 +36,7 @@ def test_a_change_to_the_guardrails_is_a_decision_about_their_version() -> None:
     source = Path(guardrails.__file__).read_bytes()
     assert (guardrails.RULES_VERSION, hashlib.sha256(source).hexdigest()) == (
         "guardrails-2",
-        "0d88c10425faa85989340e4ddd080daeb0d25169a6e114d633f1a2849220f704",
+        "cf1101058640de25cb45924d3c3d1d004a76bf4911f9e3647abacb8d0ca2fa85",
     )
 
 

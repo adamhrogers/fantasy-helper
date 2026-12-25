@@ -347,24 +347,42 @@ def _sentence_spans(text: str) -> Iterator[str]:
     yield text[start:]
 
 
+# A score is set apart from a subject by a colon, comma, bracket or dash.
+_SET_APART = re.compile(r"[:,(\u2013\u2014]")
+
+
 def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) -> Iterator[Problem]:
     """A fact follows its own subject in the same sentence. One exception: in card m1's own item,
     "This move gains {m1.gain}" names nobody, so the number can only be read as that card's. Once
     the sentence names someone else, before the number or after it, the rule holds there too. "You"
-    is never someone else: a card's numbers are the reader's own move or call."""
+    may lead a move's facts too ("{me} gain {m1.gain}"): the move is the reader's own. A lock's
+    facts are its player's, so there "you" may only follow.
+
+    A score names both sides itself, so it only has to stand apart from a subject before it:
+    "{p1} scored {recap.last_night}" would read as the player's."""
     b = ctx.briefing
     for sentence in _sentences(text):
         named = {key for key, _pos in sentence if key in b.subjects} - {ME}
         subject: str | None = None
-        for key, _pos in sentence:
+        subject_end = 0
+        for key, pos in sentence:
             if key in b.subjects:
-                subject = key
+                subject, subject_end = key, pos + len(key) + 2
                 continue
             fact: Fact | None = b.facts.get(key)
+            if fact is not None and fact.kind is FactKind.SCORE:
+                if subject is not None and not _SET_APART.search(text[subject_end:pos]):
+                    yield Problem(
+                        ProblemKind.BINDING,
+                        f"{label}: {{{key}}} already says whose points they are; put a colon "
+                        f"before it, not {{{subject}}} as its subject",
+                    )
+                continue
             if fact is None or not fact.owners or subject in fact.owners:
                 continue
             own_card = card is not None and key.split(".")[0] == card
-            if own_card and subject in (None, ME) and named <= fact.owners:
+            leads = subject is None or (subject == ME and fact.move is not None)
+            if own_card and leads and named <= fact.owners:
                 continue
             owners = " or ".join("{" + o + "}" for o in sorted(fact.owners))
             yield Problem(
