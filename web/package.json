@@ -48,5 +48,10 @@
     "workbox-window": "7.4.1",
     "wrangler": "4.173.1"
   },
-  "packageManager": "npm@11.19.1"
+  "packageManager": "npm@11.19.1",
+  "overrides": {
+    "workbox-build": {
+      "glob": "^14.0.9"
+    }
+  }
 }
