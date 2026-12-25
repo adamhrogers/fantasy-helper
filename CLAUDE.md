@@ -106,7 +106,7 @@ Every turn re-sends everything already in the conversation, so what a session lo
 9. **One box score per player and game, for every league** (ADR 0022). Leagues differ only in their rules, read from each league's own settings. Never assume scoring from a platform, and never score from platform-reported points (those are only checks).
 10. **Never run `fh brain check`, or any other paid call** (`fh brain draft`, `fh brain preview`, `fh run daily --ai`, `fh fixtures record --draft`). Only Adam runs those.
 11. **Never read `.env` files or print a secret.**
-12. **Never run `scripts/fh-prod.sh` or read prod secrets.** Give Adam the command to run.
+12. **Never run `scripts/fh-prod.sh` or read prod secrets.** Give Adam the command to run. The one exception is `scripts/fh-sql.sh`, the read-only login, and only when Adam says yes ([SECURITY.md](SECURITY.md)).
 13. **Never merge a PR.** Adam merges.
 
 ## Architecture contracts (enforced by `lint-imports`)
