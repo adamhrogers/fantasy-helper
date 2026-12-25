@@ -5,12 +5,12 @@ The points and categories numbers are the hand-worked ones in `test_daily_recap`
 import dataclasses
 import json
 from collections.abc import Iterator
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters import _http
@@ -32,6 +32,7 @@ from fantasy_helper.domain.stats import Stat
 from fantasy_helper.facts.daily import load_daily
 from fantasy_helper.facts.weekly import TeamWeek
 from fantasy_helper.pipeline import daily as daily_pipeline
+from fantasy_helper.pipeline import weekly as weekly_pipeline
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary
 from fantasy_helper.pipeline.ingest import IngestReport
 from fantasy_helper.pipeline.league_screen import ScreenParts, _categories, build_screen
@@ -39,7 +40,7 @@ from fantasy_helper.pipeline.weekly import week_forecast
 from fantasy_helper.storage.repositories import nba
 from fantasy_helper.storage.repositories import recommendations as recs
 from fantasy_helper.storage.repositories import reports as saved_reports
-from fantasy_helper.storage.tables import RecommendationRow, ReportRow
+from fantasy_helper.storage.tables import NbaGameRow, RecommendationRow, ReportRow
 from tests.integration.test_daily_recap import (
     CATEGORY_RULES,
     MON,
@@ -271,6 +272,51 @@ def test_no_chance_is_logged_once_the_weeks_last_game_has_tipped(session: Sessio
     assert odds_rows(session) == 0
     assert out.odds is None
     assert out.odds_failure is None
+    matchup = screen_of(out).matchup
+    assert matchup is not None
+    assert matchup.win_probability is None  # nobody will grade it, so it isn't shown
+
+
+def test_a_rerun_after_the_last_tip_keeps_the_logged_chance(session: Session) -> None:
+    world = streaming_world(session)
+    session.execute(delete(NbaGameRow).where(NbaGameRow.scoring_period == 5))  # Friday
+    first = screen_of(run_league(session, world.league, NOW))
+    assert first.odds_call_id is not None
+    again = screen_of(run_league(session, world.league, datetime(2026, 11, 6, 2, 0, tzinfo=UTC)))
+    assert (again.matchup, again.totals) == (first.matchup, first.totals)
+    assert again.odds_call_id == first.odds_call_id
+    assert odds_rows(session) == 1
+
+
+def test_a_chance_that_cant_be_logged_isnt_shown(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(weekly_pipeline, "log_call", broken)
+    screen = screen_of(run_league(session, streaming_world(session).league, NOW))
+    assert screen.matchup is not None
+    assert screen.matchup.win_probability is None
+    assert screen.odds_call_id is None
+    assert screen.totals is not None  # the graph doesn't depend on the call
+    assert screen.warnings == ("The chance to win couldn't be worked out today.",)
+
+
+def test_a_player_whose_value_isnt_known_has_none(session: Session) -> None:
+    world = streaming_world(session)
+    ws = weekly_sheet(session, world.league, NOW)
+    hurt = dataclasses.replace(
+        ws.mine.players[0], season_per_game=None,
+        week=dataclasses.replace(ws.mine.players[0].week, games=()),
+    )  # fmt: skip
+    mine = dataclasses.replace(ws.mine, players=(hurt, *ws.mine.players[1:]))
+    built = build_screen(ScreenParts(weekly=dataclasses.replace(ws, mine=mine)))
+    assert built is not None
+    values = {p.player_id: p.over_replacement for p in built.roster}
+    assert values.pop(hurt.player_id) is None
+    assert values
+    assert None not in values.values()
 
 
 def test_the_order_players_load_in_never_changes_the_forecast(session: Session) -> None:

@@ -67,7 +67,7 @@ from fantasy_helper.facts.weekly import (
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, IngestReport, phone_summary, run_ingest
-from fantasy_helper.pipeline.odds_calls import logged_forecast, odds_call
+from fantasy_helper.pipeline.odds_calls import logged_forecast, odds_call, odds_key
 from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import (
@@ -79,7 +79,7 @@ from fantasy_helper.pipeline.stream_setup import (
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.weekly import weekly_report
 from fantasy_helper.storage.raw_store import RawStore
-from fantasy_helper.storage.repositories import leagues, nba, read_models
+from fantasy_helper.storage.repositories import leagues, nba, read_models, recommendations
 from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import PlayerGameStatRow
 
@@ -362,14 +362,19 @@ def log_odds(
 ) -> LoggedOdds | None:
     """Log the chance to win under the key both runs use, or find the one already logged, and
     give back the forecast to show: the logged one, so the number shown is the number graded
-    (ADR 0054). None: no chance to log, or every game left this week has tipped."""
+    (ADR 0054). Once the next game has tipped nothing new is logged, but a call logged before it
+    is still found. None: there is no logged call."""
+    key, created = odds_key(ws), False
     if ws.first_tip_utc is None or ws.first_tip_utc <= now:
-        return None
-    odds = odds_call(ws, forecast.matchup, forecast.totals, user=user, now=now)
-    if odds is None:
-        return None
-    key, rec = odds
-    call, created = log_call(session, rec, key, now=now)
+        row = recommendations.by_key(session, ws.league.id, key)
+        if row is None:
+            return None
+        call = recommendations.to_domain(row)
+    else:
+        odds = odds_call(ws, forecast.matchup, forecast.totals, user=user, now=now)
+        if odds is None:
+            return None
+        call, created = log_call(session, odds[1], key, now=now)
     matchup, totals = logged_forecast(call, forecast.totals)
     return LoggedOdds(key, call, created, replace(forecast, matchup=matchup, totals=totals))
 

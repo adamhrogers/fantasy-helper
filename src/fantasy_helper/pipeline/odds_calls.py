@@ -22,6 +22,10 @@ from fantasy_helper.facts.weekly import WeeklySheet
 from fantasy_helper.pipeline.stream_calls import call_base
 
 
+def odds_key(ws: WeeklySheet) -> str:
+    return f"matchup_odds:{ws.week}:{ws.from_day.isoformat()}"
+
+
 def odds_call(
     ws: WeeklySheet,
     matchup: FactMatchup | None,
@@ -36,7 +40,7 @@ def odds_call(
         return None
     m, p_win = matchup, matchup.win_probability
     return (
-        f"matchup_odds:{ws.week}:{ws.from_day.isoformat()}",
+        odds_key(ws),
         Recommendation.model_validate(
             call_base(ws, user, now)
             | {

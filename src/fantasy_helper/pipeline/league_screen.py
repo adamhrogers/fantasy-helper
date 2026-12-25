@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from uuid import UUID
 
-from fantasy_helper.domain.facts import FactAdds
+from fantasy_helper.domain.facts import FactAdds, FactMatchup
 from fantasy_helper.domain.league import NON_STARTING_SLOTS, LeagueRules, LineupMode
 from fantasy_helper.domain.recommendations import Action, Recommendation
 from fantasy_helper.domain.screens import (
@@ -93,7 +93,7 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         week_start=week.week_start,
         week_end=week.week_end,
         opponent=opponent,
-        matchup=None if forecast is None else forecast.matchup,
+        matchup=_matchup(parts),
         odds_call_id=None if parts.odds is None else parts.odds.id,
         totals=None if forecast is None else forecast.totals,
         games_left=None if ws is None or forecast is None else _games_left(ws, forecast),
@@ -105,6 +105,15 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         categories=None if parts.recap is None else _categories(parts.recap),
         warnings=_warnings(parts),
     )
+
+
+def _matchup(parts: ScreenParts) -> FactMatchup | None:
+    """The projected totals, with the chance to win only when it was logged: a chance on the
+    screen is always one that gets graded (ADR 0054)."""
+    m = None if parts.forecast is None else parts.forecast.matchup
+    if m is None or parts.odds is not None:
+        return m
+    return m.model_copy(update={"win_probability": None})
 
 
 def _mode(rules: LeagueRules) -> ScreenMode:
@@ -176,6 +185,11 @@ def _roster(ws: WeeklySheet, forecast: WeekForecast | None) -> tuple[RosterPlaye
     # Lock-in weeks are decided a game at a time, so a season value over a free agent says little.
     over = {} if lock_in else my_values(ws)[0]
 
+    def known(p: WeekPlayer) -> bool:
+        # Too few games for a season average and nothing expected this week (hurt, say): his value
+        # isn't known, and counting him as worth 0 would rank a star below any free agent.
+        return p.season_per_game is not None or p.expected > 0
+
     def days(p: WeekPlayer) -> tuple[RosterDay, ...]:
         started = set(() if forecast is None else forecast.mine.started.get(p.player_id, ()))
         found = {day: DayStatus.NO_PROJECTION for day in p.no_projection_days}
@@ -194,7 +208,9 @@ def _roster(ws: WeeklySheet, forecast: WeekForecast | None) -> tuple[RosterPlaye
             nba_team=p.nba_team,
             slot=p.slot,
             days=days(p),
-            over_replacement=round(over[p.player_id], 1) if p.player_id in over else None,
+            over_replacement=(
+                round(over[p.player_id], 1) if p.player_id in over and known(p) else None
+            ),
         )
         for p in sorted(ws.mine.players, key=lambda p: (p.slot in BENCHED, -p.expected, p.name))
     )
