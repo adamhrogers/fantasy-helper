@@ -23,7 +23,7 @@ const isNumber = (value: unknown): value is number => typeof value === 'number' 
 const orNull = (value: unknown): number | null => (isNumber(value) ? value : null);
 
 /** Reads the API's series. Anything that isn't a chart this app can draw (an API newer than the
- *  app, a malformed report) gives null, and the card simply shows its text without a chart. */
+ *  app, a malformed report) gives null, and the screen shows the projected totals without a graph. */
 export function readChart(raw: unknown): ChartData | null {
   const chart = raw as Partial<RunningTotals> | null | undefined;
   if (!chart || chart.measure !== 'points' || !Array.isArray(chart.teams) || chart.teams.length !== 2) return null;
@@ -79,16 +79,6 @@ export function formatPoints(value: number): string {
 /** "Mon" for an ISO date, read as the calendar date it is (no time zone moves it). */
 export function weekday(day: string, style: 'short' | 'long' = 'short'): string {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { weekday: style, timeZone: 'UTC' });
-}
-
-/** "Mon Nov 2". */
-export function dayLabel(day: string): string {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    timeZone: 'UTC',
-  });
 }
 
 // ------------------------------------------------------------------------------------ geometry

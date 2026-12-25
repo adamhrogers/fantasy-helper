@@ -36,7 +36,6 @@ from fantasy_helper.config.settings import app_address
 from fantasy_helper.domain.push import (
     PushDevice,
     PushMessage,
-    PushPath,
     endpoint_host,
     is_push_service,
 )
@@ -240,20 +239,16 @@ def _count(n: int, noun: str) -> str:
 
 
 def report_ready(kind: ReportKind, for_date: date, *, reports: int, cards: int) -> PushMessage:
-    """ "Today's report is ready" (or the week's overview), with counts and where a tap goes.
-    The tag names the kind and the date, so a second push for the same report replaces the first
-    on the screen instead of stacking."""
-    title: str
-    path: PushPath
-    if kind is ReportKind.DAILY:
-        title, path = "Today's report is ready", "/today"
-    elif kind is ReportKind.WEEKLY:
-        title, path = "This week's overview is ready", "/week"
-    else:
+    """ "Today's report is ready", with counts and where a tap goes. The tag names the kind and the
+    date, so a second push for the same report replaces the first on the screen instead of
+    stacking. Only the daily report is announced (ADR 0056)."""
+    if kind is not ReportKind.DAILY:
         raise ValueError(f"no push is sent for a {kind.value} report")
-    body = f"{_count(cards, 'card')} in {_count(reports, 'league')}."
     return PushMessage(
-        title=title, body=body, path=path, tag=f"{kind.value}-{for_date.isoformat()}"
+        title="Today's report is ready",
+        body=f"{_count(cards, 'card')} in {_count(reports, 'league')}.",
+        path="/today",
+        tag=f"{kind.value}-{for_date.isoformat()}",
     )
 
 

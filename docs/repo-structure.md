@@ -114,7 +114,7 @@ fantasy-helper/
 │   │   ├── weekly.py                 # (M2)
 │   │   ├── daily.py           (M2)   # engine-only until M4 adds the brain
 │   │   ├── grade.py           (M6)   # grade + evaluate (trajectory points)
-│   │   ├── notify.py                 # "your report is ready": after commit, once per user, kind and date; never fails a run; the Monday-only constant (ADR 0030)
+│   │   ├── notify.py                 # "your report is ready": after commit, once per user and date; the daily report only; never fails a run (ADRs 0030, 0056)
 │   │   ├── preflight.py              # data checks that stop the run (fail closed)
 │   │   └── runlog.py                 # one record per run
 │   │
@@ -136,16 +136,17 @@ fantasy-helper/
 │   ├── headers.template              # the _headers file's template; the build fills in the API's and Supabase's exact addresses (headers.ts)
 │   ├── public/                       # icons · favicon; scripts/make_icons.py draws them
 │   └── src/
-│       ├── main.tsx · App.tsx        # shell, tabs (/today, /week), freshness banner, sign-out, update bar
-│       ├── config.ts · route.ts      # the three build variables, checked · the two paths
+│       ├── main.tsx · App.tsx        # sign-in, then the league screens; the update bar
+│       ├── config.ts                 # the three build variables, checked
 │       ├── api/                      # client.ts (token in a header, never cached) · schema.d.ts (generated) · types.ts
 │       ├── auth/                     # Supabase sign-in: password, and the emailed code behind VITE_SIGN_IN_WITH_CODE
 │       ├── lib/                      # freshness.ts (today in the user's zone) · install.ts (iOS install help)
-│       ├── components/               # CardView (an unknown kind is a plain card) · ReportsView · SignIn · banners
+│       ├── components/               # CardView (an unknown kind is a plain card) · ReportCards (a report as cards, when it has no screen) · SignIn · banners
+│       ├── look/                     # Home (menu, theme, warnings) · each league type's screen · More
 │       ├── sw.ts                     # the service worker: app shell, and a notification for every push (nothing signed-in cached)
-│       ├── notification.ts           # what a push shows, and the two paths a tap may open (shared by the worker and the page)
+│       ├── notification.ts           # what a push shows, and the one path a tap opens (shared by the worker and the page)
 │       ├── push.ts · usePush.ts      # turning notifications on and off for this phone; the permission request comes first in the tap
-│       ├── useNotificationOpens.ts   # a tap while the app is open: switch tab and refresh
+│       ├── useNotificationOpens.ts   # a tap while the app is open: refresh
 │       └── features/ · charts/       # (later) watchlist · scorecard · onboarding · chat · timeline graphs (M6)
 │
 ├── tests/

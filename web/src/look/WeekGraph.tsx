@@ -17,7 +17,7 @@ import { WinBar } from './WinBar';
 
 // The matchup at the top of a points league: both teams' points over the week, solid for the points
 // so far and dotted for the projection, with the chosen day's numbers above and the chance to win
-// below. Blue is the user and red the opponent everywhere in the new look.
+// below. Blue is the user and red the opponent everywhere in the app.
 
 const GRAPH: View = { width: 358, height: 190, left: 6, right: 46, top: 14, bottom: 8 };
 const HIT_MARGIN = 6;

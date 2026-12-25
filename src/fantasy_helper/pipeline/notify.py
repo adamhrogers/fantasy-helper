@@ -1,6 +1,6 @@
 """Telling the phone a report is ready (ADR 0030).
 
-The report jobs call this after a report is committed, never inside the run's transaction: a push
+The daily job calls this after its reports are committed, never inside the run's transaction: a push
 announces a report that exists, not one that could still roll back. It sends once per user, kind
 and date (`reports.notified_at`), tells nobody on a rerun, deletes a device the push service says
 is gone, and **never raises**: whatever goes wrong comes back as a problem for the run's warning,
@@ -19,7 +19,6 @@ from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
 
@@ -38,11 +37,6 @@ from fantasy_helper.storage.repositories import push_subscriptions, users
 from fantasy_helper.storage.repositories import reports as saved_reports
 
 log = get_logger(__name__)
-
-# The weekly overview is rebuilt every morning (ADR 0026), and two notifications a minute apart
-# every day would be noise: it notifies on this weekday, Monday, and updates quietly on the others.
-# 0 is Monday (`date.weekday()`). Adam's to change (ADR 0030): one number.
-WEEKLY_NOTIFY_WEEKDAY = 0
 
 # The clock's limits on sending. The HTTP timeout (delivery/push.py, 5 seconds) is per read, so a
 # server that trickles its answer could outlast it; these can't be outlasted. A device past its
@@ -203,10 +197,6 @@ def _notify(
         devices = push_subscriptions.devices_for_user(session, user_id)
     if user is None or announced.reports == 0:
         return NotifyOutcome(skipped="no report was saved")
-    if kind is ReportKind.WEEKLY:
-        today = now.astimezone(ZoneInfo(user.timezone)).date()
-        if today.weekday() != WEEKLY_NOTIFY_WEEKDAY:
-            return NotifyOutcome(skipped="the weekly overview notifies on its one weekday only")
     if announced.already_sent:
         return NotifyOutcome(skipped="already sent for these reports")
     if not devices:

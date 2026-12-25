@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-16
 
+**Update, 2026-12-25 (ADR 0056):** the app draws these numbers on one screen per league. The cards show only when a report has no screen, and under More.
+
 ## Decision
 Every league, whatever its format, gets a daily report with "what happened last night" cards. They are built by code from stored facts, with no model, and a lock-in league keeps its lock-or-pass cards in front of them.
 

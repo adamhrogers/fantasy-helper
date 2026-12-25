@@ -1,15 +1,4 @@
-import { useState } from 'react';
-import type { Api } from '../api/client';
-import { currentDevice, type DeviceInfo } from '../lib/install';
-import { browserPlatform, type PushPlatform } from '../push';
-import { usePush } from '../usePush';
-
-export interface NotificationsProps {
-  api: Api;
-  /** For tests: the browser and the phone. */
-  platform?: PushPlatform;
-  device?: DeviceInfo;
-}
+import type { PushControl } from '../usePush';
 
 const HINTS = {
   install:
@@ -21,11 +10,8 @@ const HINTS = {
 
 /** "Enable notifications" / "Turn off" for this phone. Where notifications can't work it says why
  *  instead of showing a button that can't do anything (iOS only allows them from the Home Screen). */
-export function Notifications({ api, platform, device }: NotificationsProps) {
-  const [browser] = useState(() => platform ?? browserPlatform());
-  const [phone] = useState(() => device ?? currentDevice());
-  const { state, busy, problem, enable, disable } = usePush(api, browser, phone);
-
+export function Notifications({ control }: { control: PushControl }) {
+  const { state, busy, problem, enable, disable } = control;
   if (state === 'checking') return null;
   return (
     <section className="notify" aria-label="Notifications">
@@ -35,7 +21,7 @@ export function Notifications({ api, platform, device }: NotificationsProps) {
         <>
           <p className="muted">
             {state === 'on'
-              ? 'Notifications are on. You’ll get a message when each report is ready.'
+              ? 'Notifications are on. You’ll get a message when each morning’s report is ready.'
               : 'Get a message when each morning’s report is ready.'}
           </p>
           {state === 'on' ? (

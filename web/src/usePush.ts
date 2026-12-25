@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Api } from './api/client';
-import type { DeviceInfo } from './lib/install';
-import { checkState, turnOff, turnOn, type PushPlatform, type PushState, type Result } from './push';
+import { currentDevice, type DeviceInfo } from './lib/install';
+import { browserPlatform, checkState, turnOff, turnOn, type PushPlatform, type PushState, type Result } from './push';
+
+/** For tests: the browser and the phone. */
+export interface PushSetup {
+  platform?: PushPlatform;
+  device?: DeviceInfo;
+}
 
 export interface PushControl {
   state: PushState;
@@ -12,9 +18,12 @@ export interface PushControl {
   disable: () => void;
 }
 
-/** This phone's notification state and the two taps that change it. `platform` and `device` must
- *  stay the same objects between renders. */
-export function usePush(api: Api, platform: PushPlatform, device: DeviceInfo): PushControl {
+/** This phone's notification state and the two taps that change it. Checking the state also saves
+ *  the phone's current address with the server, which is what mends a subscription the browser
+ *  replaced. So call this where it runs each time the app opens, not only when a menu does. */
+export function usePush(api: Api, setup: PushSetup = {}): PushControl {
+  const [platform] = useState(() => setup.platform ?? browserPlatform());
+  const [device] = useState(() => setup.device ?? currentDevice());
   const [state, setState] = useState<PushState>('checking');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);

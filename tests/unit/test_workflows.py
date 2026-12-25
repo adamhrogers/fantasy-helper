@@ -278,24 +278,22 @@ def test_the_api_has_its_own_account_and_only_its_own_secrets() -> None:
     assert "fh-api-database-url" not in " ".join(_bash_array(SETUP, "DATABASE_SECRETS"))
 
 
-def test_only_the_report_jobs_can_read_the_private_push_key_and_the_api_only_the_public_one() -> (
-    None
-):
+def test_only_the_daily_job_gets_the_private_push_key_and_the_api_only_the_public_one() -> None:
     """The key that signs every push can notify every user, so the internet-facing API never holds
     it, and neither do the snapshot jobs, which fetch from the public internet (ADR 0030). The
-    report jobs read it, and the app's address, which is the VAPID subject."""
+    daily job gets it, and the app's address, which is the VAPID subject; the weekly one announces
+    nothing (ADR 0056)."""
     text = DEPLOY.read_text()
     push = text.split("PUSH_SECRETS: >-\n", 1)[1].split("\n", 1)[0]
     assert re.findall(r"(\w+)=(fh-[\w-]+):latest", push) == [
         ("FH_VAPID_PRIVATE_KEY", "fh-vapid-private-key"),
         ("FH_APP_ORIGINS", "fh-app-origins"),
     ]
-    # Only the daily and weekly runs get it: they send the push, after their reports commit.
-    assert 'REPORT_SECRETS="$SNAPSHOT_SECRETS,$DATABASE_SECRETS,$PUSH_SECRETS"' in text
+    assert 'REPORT_SECRETS="$SNAPSHOT_SECRETS,$DATABASE_SECRETS"' in text
     deployed = _deploy_calls()
     for job, (account, secrets, *_rest) in deployed.items():
-        has_key = "$REPORT_SECRETS" in secrets
-        assert has_key == (job in ("daily", "weekly")), job
+        assert ("$PUSH_SECRETS" in secrets) == (job == "daily"), job
+        assert ("$REPORT_SECRETS" in secrets) == (job in ("daily", "weekly")), job
         if job in ("daily", "weekly"):
             assert account == "REPORTS_SA", job
     snapshot_secrets = text.split("SNAPSHOT_SECRETS: >-\n", 1)[1].split("\n", 1)[0]
@@ -303,6 +301,7 @@ def test_only_the_report_jobs_can_read_the_private_push_key_and_the_api_only_the
     for group in (snapshot_secrets, database_secrets):
         assert "VAPID" not in group
         assert "APP_ORIGINS" not in group
+    assert text.count("$PUSH_SECRETS") == 1
     assert "DATABASE_URL=fh-database-url:latest migrate" in text  # the migration gets neither
     # In the setup script: the private key is a push secret read by fh-reports alone.
     setup = SETUP.read_text()
