@@ -224,7 +224,31 @@ def test_rostered_players_go_first_when_time_runs_out(session: Session, tmp_path
 def test_a_renamed_kind_of_note_is_reported(session: Session, tmp_path: Path) -> None:
     world = World(session, tmp_path)
     result = world.load(lambda _pid: httpx.Response(200, json={"feed": [{"type": "RotoWire"}]}))
-    assert (result.fetched, result.failed) == (0, news_pipeline.GIVE_UP_AFTER)
+    assert (result.fetched, result.failed) == (0, news_pipeline.NOBODY_WORKED)
+    assert result.failure is FailureKind.FORMAT_CHANGED
+
+
+def test_players_who_always_fail_never_hold_up_the_rest(session: Session, tmp_path: Path) -> None:
+    world = World(session, tmp_path)
+    dates = world.dates()
+
+    def answer(pid: str) -> httpx.Response:
+        if len(world.asked) <= 5:
+            return httpx.Response(404)
+        return feed(pid, (int(pid), dates[pid], "Out tonight."))
+
+    result = world.load(answer)
+    assert (result.failed, result.waiting) == (5, 0)
+    assert result.fetched == world.rows() == result.due - 5 > 0
+
+
+def test_a_player_list_without_news_dates_is_reported(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world = World(session, tmp_path)
+    monkeypatch.setattr(mapper, "map_news_dates", lambda _data: {})
+    result = world.load(lambda _pid: httpx.Response(500))
+    assert world.asked == []
     assert result.failure is FailureKind.FORMAT_CHANGED
 
 
@@ -305,10 +329,10 @@ def test_a_correction_replaces_the_note_and_an_older_copy_never_does(session: Se
     session.add(player)
     session.flush()
 
-    def save(headline: str, modified: datetime) -> int:
+    def save(headline: str, modified: datetime, published: datetime = NOW) -> int:
         record = NewsRecord(
             player=PlayerKey(source=IdSource.ESPN, external_id="1"), external_id="9",
-            headline=headline, body="a\x00b", published_at=NOW, modified_at=modified,
+            headline=headline, body="a\x00b", published_at=published, modified_at=modified,
         )  # fmt: skip
         return news.save(
             session, provider="rotowire", season=2027, seen_at=NOW, rows=[(record, player.id)]
@@ -320,3 +344,7 @@ def test_a_correction_replaces_the_note_and_an_older_copy_never_does(session: Se
     assert save("Questionable.", NOW) == 0
     row = session.scalars(select(PlayerNewsRow)).one()
     assert (row.headline, row.body) == ("Out.", "ab")
+
+    later = NOW + timedelta(hours=2)  # reissued under the same ID
+    assert save("Out.", later, later) == 1
+    assert news.latest_published(session, "rotowire") == {player.id: later}

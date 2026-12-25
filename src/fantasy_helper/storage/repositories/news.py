@@ -12,6 +12,9 @@ from fantasy_helper.domain.records import NewsRecord
 from fantasy_helper.storage.tables import PlayerNewsRow
 
 CHUNK = 500
+# What a correction replaces. The date too: a reissued note would look older than ESPN says, and
+# its player would be asked about every morning.
+CORRECTED = ("headline", "body", "published_at", "modified_at")
 
 
 def save(
@@ -40,7 +43,7 @@ def save(
         result = session.execute(
             stmt.on_conflict_do_update(
                 index_elements=["provider", "external_id"],
-                set_={c: stmt.excluded[c] for c in ("headline", "body", "modified_at")},
+                set_={c: stmt.excluded[c] for c in CORRECTED},
                 where=PlayerNewsRow.modified_at < stmt.excluded.modified_at,
             ).returning(PlayerNewsRow.external_id)
         )

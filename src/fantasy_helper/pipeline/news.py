@@ -42,6 +42,13 @@ BATCH = 40  # players to a raw file: about 8 MB before it is compressed
 BUDGET_SECONDS = 240.0
 REQUEST_SECONDS = 10.0  # an answer takes 0.15, so one this late isn't coming
 GIVE_UP_AFTER = 3  # failures in a row: ESPN isn't answering, so stop asking
+# These can be about one player only. They don't count towards the three, or the same few players
+# would keep everyone behind them waiting every morning. When nobody at all has worked, though, it
+# isn't about them.
+ONE_PLAYER = frozenset(
+    {FailureKind.NOT_FOUND, FailureKind.FORMAT_CHANGED, FailureKind.BAD_RESPONSE}
+)
+NOBODY_WORKED = 20
 
 
 @dataclass
@@ -118,6 +125,8 @@ def _due(
     if not snapshots:
         return []
     newest = espn.map_news_dates(json.loads(store.get(snapshots[-1])))
+    if not newest:  # quiet players keep last season's date, so this is never just a slow day
+        raise espn.EspnMappingError("a player list with no news dates")
     rostered = {
         pid
         for league in user_leagues
@@ -171,8 +180,10 @@ def _fetch(
             continue
         result.failed += 1
         result.failure = kind
-        in_a_row += 1
-        if in_a_row >= GIVE_UP_AFTER:
+        if kind not in ONE_PLAYER:
+            in_a_row += 1
+        nobody = not result.fetched and result.failed >= NOBODY_WORKED
+        if in_a_row >= GIVE_UP_AFTER or nobody:
             return answers, True
     return answers, False
 

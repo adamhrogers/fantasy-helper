@@ -8,7 +8,7 @@
 - **Who:** every player ESPN lists, so the chat can answer about anyone. Players rostered in one of the user's leagues go first.
 - **Raw first:** answers are saved to the raw store, 40 players to a file, and the table is filled from those files. An empty table fills itself again on the next run, so `player_news` isn't backed up.
 - **`player_news`** (migration 0014) holds one row a note: headline, body, when it was published and changed, and when we first saw it. A correction replaces the note. Only this season's notes are kept.
-- **It never stops a run,** and never reruns one. It stops asking after 3 failures in a row or 4 minutes (shared by every attempt at the run, 10 seconds an answer at most), keeps what it has, warns in the run's notification, and catches up the next morning.
+- **It never stops a run,** and never reruns one. It stops asking when ESPN is down (3 failures in a row), when nobody's answer can be read (the first 20), or after 4 minutes (shared by every attempt at the run, 10 seconds an answer at most), keeps what it has, warns in the run's notification, and catches up the next morning.
 - **The text is a stranger's.** It is data to quote, never instructions and never a source of numbers (rule 1).
 - **The recorded fixture has no words in it,** only the shape, ids, dates and lengths: the text is RotoWire's and the repo is public. `fh fixtures record --news` records it, with no login.
 
