@@ -95,7 +95,16 @@ export function dayLabel(day: string): string {
 
 /** The drawing's own units; the SVG scales to the card's width. Room on the left for the point
  *  labels, and on the right for each line's final number. */
-export const VIEW = { width: 320, height: 190, left: 42, right: 48, top: 10, bottom: 8 } as const;
+export const VIEW: View = { width: 320, height: 190, left: 42, right: 48, top: 10, bottom: 8 };
+
+export interface View {
+  width: number;
+  height: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
 
 const STEPS = [1, 2, 2.5, 5, 10];
 
@@ -122,15 +131,15 @@ export interface Scale {
 
 /** Positions for `count` days (the first on the y axis, the last at the right edge of the plot)
  *  and values between the lowest and highest tick. */
-export function makeScale(count: number, values: number[]): Scale {
-  const ticks = niceTicks(Math.min(0, ...values), Math.max(0, ...values));
+export function makeScale(count: number, values: number[], view: View = VIEW, wanted = 5): Scale {
+  const ticks = niceTicks(Math.min(0, ...values), Math.max(0, ...values), wanted);
   const low = ticks[0] ?? 0;
   const high = ticks[ticks.length - 1] ?? 1;
-  const plotWidth = VIEW.width - VIEW.left - VIEW.right;
-  const plotHeight = VIEW.height - VIEW.top - VIEW.bottom;
+  const plotWidth = view.width - view.left - view.right;
+  const plotHeight = view.height - view.top - view.bottom;
   return {
-    x: (index) => VIEW.left + (count > 1 ? (index * plotWidth) / (count - 1) : 0),
-    y: (value) => VIEW.top + plotHeight - ((value - low) / (high - low)) * plotHeight,
+    x: (index) => view.left + (count > 1 ? (index * plotWidth) / (count - 1) : 0),
+    y: (value) => view.top + plotHeight - ((value - low) / (high - low)) * plotHeight,
     ticks,
   };
 }
@@ -148,9 +157,9 @@ export function linePath(values: (number | null)[], scale: Scale): string {
 
 /** Keeps two labels at least `gap` apart, moving each away from the other by half the shortfall
  *  (the order is kept, and both stay within the plot). Positions are y coordinates, in order. */
-export function apart(first: number, second: number, gap: number): [number, number] {
-  const top = VIEW.top + 4;
-  const bottom = VIEW.height - VIEW.bottom;
+export function apart(first: number, second: number, gap: number, view: View = VIEW): [number, number] {
+  const top = view.top + 4;
+  const bottom = view.height - view.bottom;
   const [upper, lower] = first <= second ? [first, second] : [second, first];
   let a = upper;
   let b = lower;
@@ -168,4 +177,15 @@ export function apart(first: number, second: number, gap: number): [number, numb
     b = bottom;
   }
   return first <= second ? [a, b] : [b, a];
+}
+
+/** The day nearest a touch: `across` is how far along the touch area it landed (0 to 1), and the
+ *  area reaches `margin` past each end of the plot. */
+export function nearestDay(across: number, count: number, scale: Scale, margin: number): number {
+  const last = count - 1;
+  const left = scale.x(0);
+  const plot = scale.x(last) - left;
+  if (plot <= 0) return 0;
+  const x = -margin + across * (plot + 2 * margin);
+  return Math.max(0, Math.min(last, Math.round((x / plot) * last)));
 }

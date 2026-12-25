@@ -110,7 +110,11 @@ ADDED_AT: dict[str, str] = {"brain_attempts": "0010"}
 
 # The same for a column a later migration added to a backed-up table that already existed. (An
 # older one, `reports.notified_at`, came before the first backup.)
-COLUMNS_ADDED_AT: dict[tuple[str, str], str] = {("reports", "screen"): "0011"}
+COLUMNS_ADDED_AT: dict[tuple[str, str], str] = {
+    ("reports", "screen"): "0011",
+    ("brain_attempts", "rules_version"): "0012",
+    ("brain_attempts", "rejections"): "0012",
+}
 
 # Every other table, and how it comes back (all of it from the raw store, by `fh ingest`, or the
 # next weekly run). A table that is neither here nor above fails the classification test.

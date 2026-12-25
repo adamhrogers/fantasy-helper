@@ -108,8 +108,9 @@ Open `http://localhost:5183` in whichever browser tool you have:
 1. Sign in as `demo@example.com` with any made-up password.
 2. **Today:** two lock cards and a recap. Press "I locked this", reload, and check it's still locked. Press "Undo".
 3. **This Week:** the matchup chart and cards.
-4. Whatever you changed, at phone width (375) too.
-5. Check the console for errors, then sign out.
+4. **Try the new look** (the link at the top of Today): the league menu holds two made-up points leagues, a busy one and a quiet one (`demo_points.py`), and the lock-in league, which shows its cards. Open a move, the yellow line, each tab under More, and the light mode.
+5. Whatever you changed, at phone width (375) too.
+6. Check the console for errors, then sign out.
 
 No browser tool? Say the app wasn't clicked through. Don't call it verified.
 

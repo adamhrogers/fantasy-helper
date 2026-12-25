@@ -7,6 +7,7 @@ import {
   lastBanked,
   linePath,
   makeScale,
+  nearestDay,
   readChart,
   valueOn,
   VIEW,
@@ -80,9 +81,7 @@ export function PointsChart({ chart }: { chart: RunningTotals }) {
     if (event.pointerType !== 'mouse' && event.buttons === 0 && event.type === 'pointermove') return;
     const box = event.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return;
-    const across = (event.clientX - box.left) / box.width; // 0 to 1 over the hit area
-    const x = plotLeft - HIT_MARGIN + across * (plotRight - plotLeft + 2 * HIT_MARGIN);
-    setPicked(Math.max(0, Math.min(last, Math.round(((x - plotLeft) / (plotRight - plotLeft)) * last))));
+    setPicked(nearestDay((event.clientX - box.left) / box.width, days.length, scale, HIT_MARGIN));
   };
   const step = (event: KeyboardEvent<HTMLDivElement>) => {
     const move = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;

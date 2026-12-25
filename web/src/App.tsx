@@ -9,7 +9,8 @@ import { ReportsView } from './components/ReportsView';
 import { SignIn } from './components/SignIn';
 import { UpdateBar } from './components/UpdateBar';
 import { formatTime } from './lib/freshness';
-import { TAB_PATHS, tabFromPath, useTab, type Tab } from './route';
+import { NewLook } from './look/NewLook';
+import { TAB_PATHS, VIEW_PATHS, useView, viewFromPath, type Tab } from './route';
 import { useNotificationOpens } from './useNotificationOpens';
 import { useAuthStatus } from './useAuthStatus';
 import { useDashboard, type Resource } from './useDashboard';
@@ -52,7 +53,7 @@ interface SignedInProps {
 
 function SignedIn({ api, onExpired, onSignOut, push }: SignedInProps) {
   const dashboard = useDashboard(api);
-  const [tab, goTo] = useTab();
+  const [view, goTo] = useView();
   const now = useNow();
   const [installDismissed, setInstallDismissed] = useState(false);
   const { me, daily, weekly, refresh } = dashboard;
@@ -62,12 +63,14 @@ function SignedIn({ api, onExpired, onSignOut, push }: SignedInProps) {
   );
 
   // Tapping a notification while the app is open: go to its tab, and show the report it announced.
+  // The new look shows the same daily report, so someone trying it stays there.
   const openFromNotification = useCallback(
     (path: string) => {
-      goTo(tabFromPath(path));
+      const target = viewFromPath(path);
+      if (!(view === 'new' && target === 'today')) goTo(target);
       refresh();
     },
-    [goTo, refresh],
+    [view, goTo, refresh],
   );
   useNotificationOpens(openFromNotification);
 
@@ -89,6 +92,24 @@ function SignedIn({ api, onExpired, onSignOut, push }: SignedInProps) {
     );
   }
 
+  if (view === 'new') {
+    return (
+      <NewLook
+        api={api}
+        me={me.data}
+        daily={daily}
+        now={now}
+        lockActions={lockActions}
+        refreshing={dashboard.refreshing}
+        onRefresh={refresh}
+        onSignOut={onSignOut}
+        onLeave={() => goTo('today')}
+        push={push}
+      />
+    );
+  }
+
+  const tab: Tab = view;
   const reports: Resource<ReportsOut> = tab === 'today' ? daily : weekly;
   const timeZone = me.data.timezone;
 
@@ -108,6 +129,16 @@ function SignedIn({ api, onExpired, onSignOut, push }: SignedInProps) {
         </button>
       </header>
       <main className="content">
+        <a
+          className="try-new"
+          href={VIEW_PATHS.new}
+          onClick={(event) => {
+            event.preventDefault();
+            goTo('new');
+          }}
+        >
+          Try the new look
+        </a>
         {!installDismissed && <InstallHelp onDismiss={() => setInstallDismissed(true)} />}
         {reports.data && reports.error && (
           <p className="banner banner-stale" role="status">

@@ -200,6 +200,13 @@ input {
   padding: 1rem 1rem calc(var(--tabs-height) + env(safe-area-inset-bottom) + 1.5rem);
 }
 
+.try-new {
+  justify-self: start;
+  padding: 0.6rem 0;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .league {
   display: grid;
   gap: 0.6rem;
