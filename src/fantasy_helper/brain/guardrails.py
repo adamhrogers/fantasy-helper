@@ -26,7 +26,7 @@ from fantasy_helper.brain.briefing import ME, RECAP_CANDIDATE, Briefing, Fact, F
 from fantasy_helper.domain.drafts import Confidence, ReportDraft
 from fantasy_helper.domain.facts import FactLockChoice, MoveChoiceError
 
-RULES_VERSION = "guardrails-1"
+RULES_VERSION = "guardrails-2"
 """Saved with every attempt (ADR 0055), so rewrite rates from before and after a rule change are
 never mixed. Give it the next number whenever a change here could pass or reject a different
 draft; a test fails until someone has decided."""
