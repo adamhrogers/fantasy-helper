@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from '../api/client';
-import type { GameDay, League, Me, ReportDocument, ReportsOut } from '../api/types';
+import type { GameDay, LocksOut, Me, ReportDocument, ReportsOut } from '../api/types';
 import type { LockActions } from '../components/LockControl';
 import { LoadProblem } from '../components/Notices';
 import { Notifications, type NotificationsProps } from '../components/Notifications';
@@ -8,12 +8,15 @@ import { leagueType, ReportCards } from '../components/ReportsView';
 import { UpdateBar } from '../components/UpdateBar';
 import { formatPoints, weekday } from '../lib/chart';
 import { formatDay, formatTime, freshness, todayIn, type Freshness } from '../lib/freshness';
+import { locksToDecide, lockWeek } from '../lib/locks';
 import type { EspnIds } from '../lib/players';
-import { movesToDo, pointsScreen } from '../lib/screen';
+import { movesToDo, record, screenOf, tenths } from '../lib/screen';
 import type { Resource } from '../useDashboard';
+import { Categories } from './Categories';
 import { LEAGUE_KEY, remember, remembered, useTheme } from './device';
 import { GamesLeft } from './GamesLeft';
 import { Icon } from './icons';
+import { LockIn } from './LockIn';
 import { MoreSheet } from './MoreSheet';
 import { Moves } from './Moves';
 import { WeekGraph } from './WeekGraph';
@@ -37,8 +40,7 @@ interface Entry {
   id: string;
   name: string;
   type: string;
-  format: League['format'];
-  report: ReportDocument | null;
+    report: ReportDocument | null;
 }
 
 /** The user's leagues, each with its report, and any report whose league isn't in the list, so
@@ -49,12 +51,11 @@ function entriesOf(me: Me, reports: ReportsOut | null): Entry[] {
     id: league.id,
     name: league.name,
     type: leagueType(league),
-    format: league.format,
     report: found.get(league.id) ?? null,
   }));
   const known = new Set(entries.map((entry) => entry.id));
   for (const [id, report] of found) {
-    if (!known.has(id)) entries.push({ id, name: 'League', type: '', format: undefined, report });
+    if (!known.has(id)) entries.push({ id, name: 'League', type: '', report });
   }
   return entries;
 }
@@ -103,10 +104,39 @@ function warningsOf(daily: Resource<ReportsOut>, state: Freshness, report: Repor
   }
   if (daily.data && state.state === 'empty') lines.push('No report has been built yet.');
   if (state.state === 'stale') lines.push(`This report is from ${formatDay(state.forDate)}. Today’s hasn’t been built yet.`);
-  return [...lines, ...(pointsScreen(report)?.warnings ?? [])];
+  return [...lines, ...(screenOf(report)?.warnings ?? [])];
 }
 
-function Menu({ entries, current, stale, onPick, onClose, children }: { entries: Entry[]; current: string | undefined; stale: boolean; onPick: (id: string) => void; onClose: () => void; children: React.ReactNode }) {
+interface Glance {
+  score: string | null;
+  todo: { count: number; what: string } | null; // none: this league gives nothing to act on
+}
+
+/** What the menu says about a league: the score so far, and how much there is to do. */
+function glance(entry: Entry, locks: LocksOut | null, now: Date): Glance {
+  const screen = screenOf(entry.report);
+  if (!screen) return { score: null, todo: null };
+  const moves = movesToDo(screen);
+  const move = { count: moves, what: moves === 1 ? 'move to look at' : 'moves to look at' };
+  const week = lockWeek(entry.id, screen, locks, now);
+  if (week) {
+    const count = locksToDecide(week);
+    return {
+      score: week.theirs && `${tenths(week.mine.points)} to ${tenths(week.theirs.points)}`,
+      todo: { count, what: count === 1 ? 'lock to decide' : 'locks to decide' },
+    };
+  }
+  if (screen.mode === 'categories') {
+    const counts = screen.categories && record(screen.categories);
+    // The engine has no moves for categories yet, so none is no news, not "nothing to do".
+    return { score: counts ? `${counts.winning}-${counts.losing}-${counts.tied}` : null, todo: moves > 0 ? move : null };
+  }
+  const { my_banked: mine, their_banked: theirs } = screen.matchup ?? {};
+  const banked = typeof mine === 'number' && typeof theirs === 'number';
+  return { score: banked ? `${formatPoints(mine)} to ${formatPoints(theirs)}` : null, todo: move };
+}
+
+function Menu({ entries, current, stale, locks, now, onPick, onClose, children }: { entries: Entry[]; current: string | undefined; stale: boolean; locks: LocksOut | null; now: Date; onPick: (id: string) => void; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -120,10 +150,9 @@ function Menu({ entries, current, stale, onPick, onClose, children }: { entries:
       <div className="lk-menu" role="region" aria-label="Leagues and settings">
         <ul>
           {entries.map((entry) => {
-            const screen = pointsScreen(entry.report);
-            const matchup = screen?.matchup;
-            const todo = screen ? movesToDo(screen) : null;
-            const banked = matchup && typeof matchup.my_banked === 'number' && typeof matchup.their_banked === 'number';
+            const { score, todo } = glance(entry, locks, now);
+            // Nothing to do can also mean it couldn't be worked out, or that the report is old.
+            const unsure = stale || (screenOf(entry.report)?.warnings.length ?? 0) > 0;
             return (
               <li key={entry.id}>
                 <button type="button" className="lk-plain lk-league" aria-current={entry.id === current ? 'true' : undefined} onClick={() => onPick(entry.id)}>
@@ -131,19 +160,14 @@ function Menu({ entries, current, stale, onPick, onClose, children }: { entries:
                     <b>{entry.name}</b>
                     <span className="lk-muted">{entry.type}</span>
                   </span>
-                  {banked && (
-                    <span className="lk-league-score">
-                      {formatPoints(matchup.my_banked ?? 0)} to {formatPoints(matchup.their_banked ?? 0)}
+                  {score && <span className="lk-league-score">{score}</span>}
+                  {todo && todo.count > 0 && (
+                    <span className="lk-todo" role="img" aria-label={`${todo.count} ${todo.what}`}>
+                      {todo.count}
                     </span>
                   )}
-                  {todo !== null && todo > 0 && (
-                    <span className="lk-todo" role="img" aria-label={`${todo} ${todo === 1 ? 'move' : 'moves'} to look at`}>
-                      {todo}
-                    </span>
-                  )}
-                  {todo === 0 &&
-                    // No moves can also mean they couldn't be worked out, or that the report is old.
-                    (stale || (screen?.warnings.length ?? 0) > 0 ? (
+                  {todo?.count === 0 &&
+                    (unsure ? (
                       <span className="lk-care" role="img" aria-label="Something to check">
                         <Icon name="warning" weight={2.2} />
                       </span>
@@ -165,14 +189,14 @@ function Menu({ entries, current, stale, onPick, onClose, children }: { entries:
 
 // ------------------------------------------------------------------------------------ the screen
 
-/** Today's cards, for a league the new screens can't draw yet. */
+/** The report's cards, when it has no screen this version can draw. */
 function CardsMeanwhile({ entry, espnIds, lockActions }: { entry: Entry & { report: ReportDocument }; espnIds: EspnIds; lockActions: LockActions }) {
   return (
     <div className="lk-cards">
       <p className="lk-quiet">
-        {(entry.format ?? 'points') === 'points'
-          ? 'The new screen fills in with the next morning report. Until then, here are today’s cards.'
-          : 'This league’s new screen is still being built. Until then, here are today’s cards.'}
+        {entry.report.screen
+          ? 'The new screen couldn’t be built today, so here are today’s cards.'
+          : 'The new screen fills in with the next morning report. Until then, here are today’s cards.'}
       </p>
       <ReportCards report={entry.report} cards={entry.report.cards} espnIds={espnIds} lockActions={lockActions} />
     </div>
@@ -203,10 +227,11 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
   const entries = entriesOf(me, reports);
   const entry = entries.find((e) => e.id === chosen) ?? entries[0];
   const report = entry?.report ?? null;
-  const screen = pointsScreen(report);
+  const screen = screenOf(report);
   // A refresh can bring a report with nothing for the sheet to show. Close it then, or the page
   // behind it would stay out of reach.
   if (more && !screen) setMore(false);
+  const week = entry && screen ? lockWeek(entry.id, screen, lockActions.locks, now) : null;
   const state = freshness(reports?.for_date ?? null, today);
   const espnIds: EspnIds = reports?.espn_ids ?? {};
   const opponent = screen?.opponent ?? 'Opponent';
@@ -242,7 +267,7 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={21} weight={2} />
           </button>
           {menu && (
-            <Menu entries={entries} current={entry?.id} stale={state.state !== 'current'} onPick={pick} onClose={closeMenu}>
+            <Menu entries={entries} current={entry?.id} stale={state.state !== 'current'} locks={lockActions.locks} now={now} onPick={pick} onClose={closeMenu}>
               <div className="lk-settings">
                 <button type="button" className="lk-plain lk-setting" onClick={onRefresh} disabled={refreshing}>
                   <Icon name="refresh" weight={2.2} /> {refreshing ? 'Refreshing…' : 'Refresh'}
@@ -278,9 +303,15 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
           ) : (
             // A league's own state (the day picked, the moves opened) starts fresh with each report.
             <div key={report.id} className="lk-screen">
-              <WeekGraph screen={screen} />
-              <Moves screen={screen} espnIds={espnIds} />
-              {screen.games_left && <GamesLeft games={screen.games_left} opponent={opponent} />}
+              {week ? (
+                <LockIn screen={screen} week={week} leagueId={entry.id} actions={lockActions} espnIds={espnIds} timeZone={me.timezone} />
+              ) : screen.mode === 'categories' ? (
+                <Categories screen={screen} />
+              ) : (
+                <WeekGraph screen={screen} />
+              )}
+              {(screen.mode === 'points' || screen.moves.length > 0) && <Moves screen={screen} espnIds={espnIds} />}
+              {screen.mode === 'points' && screen.games_left && <GamesLeft games={screen.games_left} opponent={opponent} />}
             </div>
           )}
         </main>
@@ -292,7 +323,7 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
           </div>
         )}
       </div>
-      {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} espnIds={espnIds} onClose={closeMore} />}
+      {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}
     </div>
   );
 }

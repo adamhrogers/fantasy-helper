@@ -1,6 +1,6 @@
 // The numbers behind the new look's screens. Every one was computed by the server and saved with
 // the morning's report (ADR 0054); this file only reads, words and places them, with no drawing.
-import type { Card, LastNight, LeagueScreen, PlayerNight, ReportDocument, RosterPlayer } from '../api/types';
+import type { Card, CategoryBar, CategoryBoard, LastNight, LeagueScreen, PlayerNight, ReportDocument, RosterPlayer } from '../api/types';
 import { formatPoints, weekday } from './chart';
 
 // ------------------------------------------------------------------------------------ numbers
@@ -50,6 +50,11 @@ export function shortName(name: string): string {
   return words.length > 1 ? `${Array.from(words[0] ?? '')[0] ?? ''}. ${lastName(name)}` : name.trim();
 }
 
+/** "Rivals’" and "The Squad’s". */
+export function possessive(name: string): string {
+  return /s$/i.test(name) ? `${name}’` : `${name}’s`;
+}
+
 /** Ends it with a period, unless it already has one ("Smith Jr."). */
 export function sentence(text: string): string {
   return /[.!?…]$/.test(text) ? text : `${text}.`;
@@ -65,11 +70,20 @@ export function dayList(days: string[]): string {
 
 // ------------------------------------------------------------------------------------ the league
 
-/** The league's screen, when it is one this version can draw as the new look: a points league's,
- *  for now. Anything else (a screen not built yet, another format) shows the cards instead. */
-export function pointsScreen(report: ReportDocument | null): LeagueScreen | null {
+/** The league's screen, when there is one this version can draw. A report saved before screens
+ *  existed, a lock-in league whose locks couldn't be loaded, and a kind of screen added later show
+ *  the report's cards instead. */
+export function screenOf(report: ReportDocument | null): LeagueScreen | null {
   const screen = report?.screen;
-  return screen?.mode === 'points' ? screen : null;
+  switch (screen?.mode) {
+    case 'points':
+    case 'categories':
+      return screen;
+    case 'lock_in':
+      return screen.locks ? screen : null;
+    default:
+      return null;
+  }
 }
 
 /** How many moves are worth a look: Claude's picks, or on a day without Claude the engine's. A move
@@ -89,17 +103,27 @@ const NIGHT_CARDS = new Set([
   'daily-no-games',
 ]);
 
-/** The report's cards the points screen has no place for, so they are shown as cards under More
+/** Cards a lock-in screen draws as its score, buttons and lists. The side by side table is left out
+ *  on purpose: the approved design drops it. */
+const LOCK_CARDS = new Set(['lock-in-recap', 'lock-in-none', 'head-to-head']);
+
+/** The report's cards the screen has no place for, so they are shown as cards under More
  *  and nothing goes missing quietly: a kind added later, or a card about a part of the screen that
  *  couldn't be built. */
 export function otherCards(report: ReportDocument, screen: LeagueScreen): Card[] {
   const moves = new Set(screen.moves.map((move) => move.recommendation_id));
+  const calls = new Set(screen.locks?.mine.map((starter) => starter.advice?.recommendation_id));
   const shown = (card: Card): boolean => {
     if (card.id === 'ai-summary') return Boolean(screen.summary);
     if (card.id === 'ai-recap') return Boolean(screen.recap);
     if (card.id === 'engine-plan') return screen.moves.some((move) => move.source === 'engine');
     if (card.kind === 'move') return Boolean(card.recommendation_id && moves.has(card.recommendation_id));
     if (card.id === 'daily-mismatch') return screen.warnings.length > 0; // under the yellow line
+    if (card.kind === 'lock_or_pass') return Boolean(card.recommendation_id && calls.has(card.recommendation_id));
+    if (card.id === 'opponent-locks') return Boolean(screen.locks?.theirs.length);
+    if (LOCK_CARDS.has(card.id)) return Boolean(screen.locks);
+    // In a categories league the matchup card is about the bars, not the night.
+    if (card.id === 'daily-matchup' && screen.mode === 'categories') return Boolean(screen.categories);
     return NIGHT_CARDS.has(card.id) && Boolean(screen.night);
   };
   return report.cards.filter((card) => !shown(card));
@@ -160,22 +184,24 @@ export function againstUsual(player: PlayerNight): string {
   return `${place}Expected ${tenths(expected)}, and most of his games land from ${tenths(low)} to ${tenths(high)}.`;
 }
 
-/** The scale for the roster's bars: from 0 (or the lowest number) to a little past the highest. */
-export function nightScale(players: PlayerNight[]): (value: number) => number {
+/** The scale for the roster's bars: from 0 (or the lowest number) to a little past the highest, and
+ *  never narrower than `least`, so a quiet night doesn't look like a big one. */
+export function nightScale(players: PlayerNight[], least = 10): (value: number) => number {
   const numbers = players.flatMap((p) => [p.value, p.low, p.high]).filter((n): n is number => typeof n === 'number');
   const low = Math.min(0, ...numbers);
-  const high = Math.max(low + 10, ...numbers);
+  const high = Math.max(low + least, ...numbers);
   return (value) => 2 + ((value - low) / (high - low)) * 96; // percent, with room for the dot at each end
 }
 
 // ------------------------------------------------------------------------------------ roster
 
-/** What to know about one of my players for the rest of the week, one short line each. */
-export function weekNotes(player: RosterPlayer): string[] {
+/** What to know about one of my players for the rest of the week, one short line each. In a lock-in
+ *  league a game is missed by sitting on the bench, not for want of a slot. */
+export function weekNotes(player: RosterPlayer, mode: LeagueScreen['mode'] = 'points'): string[] {
   const on = (status: string) => player.days.filter((day) => day.status === status).map((day) => day.day);
   const notes = [
     ['starts', 'Plays'],
-    ['bench', 'No open slot'],
+    ['bench', mode === 'lock_in' ? 'On your bench' : 'No open slot'],
     ['out', 'Out'],
     ['no_projection', 'No projection'],
   ].flatMap(([status = '', words]) => (on(status).length > 0 ? [`${words} ${dayList(on(status))}`] : []));
@@ -192,4 +218,29 @@ export function leagueNights(night: LastNight): { title: string; players: Player
     { title: 'Pickups that hit', players: night.pickups },
     { title: 'Surprises', players: [...night.better, ...night.worse, ...night.sat_out] },
   ].filter((strip) => strip.players.length > 0);
+}
+
+// ------------------------------------------------------------------------------------ categories
+
+/** "412" for a count, ".481" for a rate. */
+export function categoryValue(value: number, ratio: boolean): string {
+  if (ratio) return minus(value.toFixed(3)).replace(/^(−?)0\./, '$1.');
+  return Number.isInteger(value) ? minus(value.toLocaleString('en-US')) : tenths(value);
+}
+
+/** How many categories stand each way. */
+export function record(board: CategoryBoard): Record<CategoryBar['standing'], number> {
+  const count = (standing: CategoryBar['standing']) => board.bars.filter((bar) => bar.standing === standing).length;
+  return { winning: count('winning'), losing: count('losing'), tied: count('tied') };
+}
+
+/** "24 ahead, a clear lead": the gap in words, and what the bar's shade says. */
+export function categoryGap(bar: CategoryBar): string {
+  if (bar.standing === 'tied') return 'Tied.';
+  const gap = categoryValue(Math.abs(bar.mine - bar.theirs), bar.ratio);
+  const ahead = bar.standing === 'winning';
+  const how = !bar.higher_is_better ? `${gap} ${bar.mine < bar.theirs ? 'fewer' : 'more'}, and fewer is better` : `${gap} ${ahead ? 'ahead' : 'behind'}`;
+  const size = Math.abs(bar.lean);
+  const feel = size >= 0.7 ? (ahead ? ' A clear lead.' : ' A big gap.') : size < 0.3 ? ' Still close.' : '';
+  return `${how}.${feel}`;
 }

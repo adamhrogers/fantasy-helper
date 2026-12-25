@@ -147,6 +147,13 @@
 .lk-week-mine,
 .lk-week-stuck,
 .lk-week-theirs,
+.lk-lock-score b,
+.lk-lock-mine,
+.lk-lock-bars,
+.lk-chip,
+.lk-record dd,
+.lk-cat-mine,
+.lk-cat-theirs,
 .lk-graph text {
   font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
   font-variant-numeric: tabular-nums;
@@ -274,6 +281,10 @@
   height: var(--size);
 }
 
+.lk-face-xs {
+  --size: 34px;
+}
+
 .lk-face-sm {
   --size: 42px;
 }
@@ -318,6 +329,7 @@
 }
 
 .lk-badge-add,
+.lk-badge-lock,
 .lk-badge-above {
   background: var(--up);
 }
@@ -968,6 +980,477 @@
   text-align: right;
 }
 
+/* ---------------------------------------------------------------- lock-in leagues */
+
+/* A section straight on the page: here the cards are the players. */
+.lk-flat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 16px;
+}
+
+.lk-flat h2 {
+  font-size: 26px;
+}
+
+.lk-lock-score {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.lk-lock-score .lk-side-me {
+  flex: none;
+}
+
+/* There is room for all of the opponent's name here, on two lines if it needs them. */
+.lk-lock-score .lk-side-them .lk-side-name {
+  line-height: 1.2;
+  text-align: right;
+  white-space: normal;
+}
+
+.lk-lock-score .lk-side-them b {
+  font-size: 32px;
+  line-height: 1.1;
+}
+
+.lk-lock-mine {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.lk-lock-mine b {
+  font-size: 76px;
+}
+
+.lk-ahead,
+.lk-behind-by {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--up);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.lk-behind-by {
+  color: var(--down);
+}
+
+.lk-lockbars {
+  display: grid;
+  gap: 8px;
+}
+
+.lk-lockbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 58px;
+  gap: 12px;
+  align-items: center;
+}
+
+.lk-lockbar-games {
+  display: flex;
+  height: 22px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--card);
+}
+
+.lk-lockbar-games span {
+  box-sizing: border-box;
+  border-right: 2px solid var(--bg);
+  background: var(--side);
+}
+
+.lk-lockbar-count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.lk-hourglass {
+  display: block;
+  flex: none;
+  fill: currentColor;
+  fill-rule: evenodd;
+}
+
+.lk-locks {
+  display: grid;
+  gap: 12px;
+}
+
+.lk-lock {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--card);
+}
+
+.lk-lock .lk-note,
+.lk-lock .lk-problem {
+  margin: 12px;
+}
+
+.lk-lock-row {
+  display: flex;
+  align-items: stretch;
+  min-height: 116px;
+}
+
+.lk-lock-main {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+.lk-lock-photo {
+  position: relative;
+  flex: none;
+  width: 112px;
+}
+
+.lk-lock-photo .photo-face {
+  border-radius: 0;
+  background: var(--raise);
+  color: var(--mute);
+  font-size: 26px;
+}
+
+.lk-lock-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  color: var(--on);
+}
+
+.lk-lock-badge-lock {
+  background: var(--up);
+}
+
+.lk-lock-badge-wait {
+  background: var(--amber);
+}
+
+.lk-lock-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 6px 10px 14px;
+}
+
+.lk-lock-name {
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+/* The game he played beside what waiting is worth: the suggested one is in color. */
+.lk-lock-bars {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 40px;
+  gap: 6px;
+  align-items: center;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.lk-lock-bars b,
+.lk-lock-waiting {
+  text-align: right;
+}
+
+.lk-lock-waiting {
+  color: var(--mute);
+}
+
+.lk-lock-bar span {
+  display: block;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--neutral);
+}
+
+.lk-lock-bars-lock .lk-lock-bar-lock span {
+  background: var(--up);
+}
+
+.lk-lock-bars-wait .lk-lock-bar-wait span {
+  background: var(--amber);
+}
+
+.lk-lock-button {
+  display: grid;
+  flex: none;
+  align-self: center;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin: 0 10px;
+  border: 2px solid var(--mute);
+  border-radius: 50%;
+}
+
+.lk-lock-button-yes {
+  border-color: var(--up);
+  background: var(--up);
+  color: var(--on);
+}
+
+.lk-problem {
+  color: var(--down);
+  font-size: 15px;
+}
+
+.lk-locked {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px 4px;
+}
+
+.lk-locked .lk-tile {
+  width: 100%;
+}
+
+.lk-locked .lk-tile .lk-cut {
+  max-width: 100%;
+}
+
+.lk-locked .lk-badge {
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.lk-undo {
+  padding: 8px 4px;
+  margin: -8px -4px;
+  color: var(--me);
+  font-weight: 600;
+}
+
+.lk-their-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+}
+
+.lk-their-title {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.lk-stack {
+  display: flex;
+  flex: none;
+  padding-left: 8px;
+}
+
+.lk-stack .lk-face {
+  margin-left: -8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.lk-theirs {
+  display: grid;
+  gap: 6px;
+}
+
+.lk-their-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-height: 50px;
+}
+
+.lk-their-name {
+  flex: 1 1 6rem;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.lk-their-games {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.lk-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--raise);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.lk-chip span {
+  color: var(--mute);
+  font-weight: 600;
+}
+
+.lk-chip-on {
+  background: var(--them);
+  color: var(--bg);
+}
+
+/* ---------------------------------------------------------------- categories leagues */
+
+.lk-record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.lk-record dl {
+  display: flex;
+  flex: none;
+  gap: 18px;
+  margin: 0;
+}
+
+.lk-record dl > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 2px;
+}
+
+.lk-record dt {
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.lk-record dd {
+  margin: 0;
+  color: var(--mute);
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 0.95;
+}
+
+.lk-record-winning dd {
+  color: var(--up);
+}
+
+.lk-record-losing dd {
+  color: var(--down);
+}
+
+.lk-record-sides {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.lk-record-sides .lk-side-name {
+  display: block;
+  font-size: 14px;
+}
+
+.lk-cats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lk-cat {
+  display: grid;
+  grid-template-columns: 44px 50px minmax(0, 1fr) 50px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+}
+
+.lk-cat-name {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+}
+
+.lk-cat-mine,
+.lk-cat-theirs {
+  font-size: 20px;
+}
+
+.lk-cat-mine {
+  text-align: right;
+}
+
+.lk-cat-theirs {
+  color: var(--mute);
+}
+
+.lk-cat-winning .lk-cat-mine,
+.lk-cat-losing .lk-cat-theirs {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.lk-cat-track {
+  position: relative;
+  display: block;
+  height: 22px;
+  border-radius: 4px;
+  background: var(--raise);
+}
+
+/* The middle, where a tie sits. */
+.lk-cat-track::after {
+  position: absolute;
+  inset: -3px auto -3px calc(50% - 1px);
+  width: 2px;
+  background: var(--ink);
+  content: '';
+}
+
+.lk-cat-track span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 4px;
+  border-radius: 3px;
+}
+
+.lk-cat-winning .lk-cat-track span {
+  right: 50%;
+  background: var(--up);
+}
+
+.lk-cat-losing .lk-cat-track span {
+  left: 50%;
+  background: var(--down);
+}
+
+.lk-cats .lk-note {
+  margin-bottom: 6px;
+}
+
 /* The narrowest phones: smaller photos, so names keep their room. */
 @media (max-width: 359px) {
   .lk-move {
@@ -988,6 +1471,24 @@
 
   .lk-totals {
     gap: 10px;
+  }
+
+  .lk-lock-photo {
+    width: 84px;
+  }
+
+  .lk-lock-button {
+    width: 48px;
+    height: 48px;
+    margin: 0 8px;
+  }
+
+  .lk-lock-mine b {
+    font-size: 58px;
+  }
+
+  .lk-locked {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -1065,6 +1566,11 @@
   padding: 18px 16px calc(24px + env(safe-area-inset-bottom));
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* The sheet is the card already. */
+.lk-sheet-body > .lk-card {
+  padding: 0;
 }
 
 .lk-final {

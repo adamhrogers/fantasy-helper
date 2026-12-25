@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { card, LEAGUE_A, move, night, pointsScreen, report, rostered } from '../test-fixtures';
+import { bar, card, categoryScreen, LEAGUE_A, LEAGUE_B, lockScreen, move, night, pointsScreen, report, rostered } from '../test-fixtures';
 import {
   againstUsual,
+  categoryGap,
+  categoryValue,
   dayList,
   lastName,
   movesToDo,
   nightScale,
   otherCards,
   percent,
-  pointsScreen as readScreen,
+  possessive,
+  record,
+  screenOf,
   sentence,
   shortName,
   signed,
@@ -48,14 +52,23 @@ describe('names and days', () => {
   });
 });
 
+describe('whose', () => {
+  it('adds an s only when the name doesn’t end with one', () => {
+    expect([possessive('Rivals'), possessive('The Squad')]).toEqual(['Rivals’', 'The Squad’s']);
+  });
+});
+
 describe('which screen a league gets', () => {
-  it('draws a points league’s screen, and nothing else yet', () => {
-    const screen = pointsScreen();
-    expect(readScreen(report(LEAGUE_A, { screen }))).toBe(screen);
-    expect(readScreen(report(LEAGUE_A, { screen: { ...screen, mode: 'lock_in' } }))).toBeNull();
-    expect(readScreen(report(LEAGUE_A, { screen: null }))).toBeNull();
-    expect(readScreen(report(LEAGUE_A))).toBeNull();
-    expect(readScreen(null)).toBeNull();
+  it.each([['points', pointsScreen()], ['lock-in', lockScreen()], ['categories', categoryScreen()]])('draws a %s league’s screen', (_, screen) => {
+    expect(screenOf(report(LEAGUE_A, { screen }))).toBe(screen);
+  });
+
+  it('leaves the cards when there is no screen it can draw', () => {
+    expect(screenOf(report(LEAGUE_A, { screen: null }))).toBeNull();
+    expect(screenOf(report(LEAGUE_A))).toBeNull();
+    expect(screenOf(null)).toBeNull();
+    expect(screenOf(report(LEAGUE_B, { screen: lockScreen({ locks: null }) }))).toBeNull(); // its lock cards still say what happened
+    expect(screenOf(report(LEAGUE_A, { screen: { ...pointsScreen(), mode: 'roto' as 'points' } }))).toBeNull();
   });
 
   it('counts Claude’s picks as things to do, or the engine’s moves on a day without Claude', () => {
@@ -90,6 +103,57 @@ describe('cards the screen has no place for', () => {
   it('keeps a move the screen doesn’t list', () => {
     const other = card({ id: 'ai-move-1', recommendation_id: 'not-on-the-screen' });
     expect(otherCards(report(LEAGUE_A, { cards: [other] }), screen)).toEqual([other]);
+  });
+});
+
+describe('cards in the other kinds of league', () => {
+  const calls = lockScreen().locks!.mine.flatMap((starter) => starter.advice?.recommendation_id ?? []);
+  const lockCards = [
+    ...calls.map((call) => card({ id: `lock-${call}`, kind: 'lock_or_pass', recommendation_id: call })),
+    card({ id: 'lock-in-recap', kind: 'recap' }),
+    card({ id: 'head-to-head', kind: 'head_to_head' }),
+    card({ id: 'opponent-locks', kind: 'opponent_locks' }),
+  ];
+
+  it('knows a lock-in screen shows its calls and both teams’ locks', () => {
+    expect(calls).toHaveLength(2);
+    expect(otherCards(report(LEAGUE_B, { cards: lockCards }), lockScreen())).toEqual([]);
+  });
+
+  it('keeps a call the screen doesn’t have, and the opponent’s card when he isn’t on it', () => {
+    const extra = card({ id: 'lock-x', kind: 'lock_or_pass', recommendation_id: 'not-on-the-screen' });
+    const alone = lockScreen({ locks: { mine: lockScreen().locks!.mine, theirs: [] } });
+    expect(otherCards(report(LEAGUE_B, { cards: [...lockCards, extra] }), alone).map((c) => c.id)).toEqual(['opponent-locks', 'lock-x']);
+  });
+
+  it('keeps the matchup card of a categories league whose bars are missing: it says why', () => {
+    const matchup = card({ id: 'daily-matchup', kind: 'matchup' });
+    expect(otherCards(report(LEAGUE_A, { cards: [matchup] }), categoryScreen())).toEqual([]);
+    expect(otherCards(report(LEAGUE_A, { cards: [matchup] }), categoryScreen({ categories: null }))).toEqual([matchup]);
+  });
+});
+
+describe('categories', () => {
+  it('writes a count as a whole number and a rate the way a box score does', () => {
+    expect([1412, 24, 3.5].map((n) => categoryValue(n, false))).toEqual(['1,412', '24', '3.5']);
+    expect([0.4812, 1, 0].map((n) => categoryValue(n, true))).toEqual(['.481', '1.000', '.000']);
+  });
+
+  it('counts how many stand each way', () => {
+    expect(record(categoryScreen().categories!)).toEqual({ winning: 3, losing: 1, tied: 1 });
+  });
+
+  it('says the gap in words, and how clear it is', () => {
+    expect(categoryGap(bar('PTS', 412, 388, 0.35))).toBe('24 ahead.');
+    expect(categoryGap(bar('AST', 96, 118, -0.85))).toBe('22 behind. A big gap.');
+    expect(categoryGap(bar('3PM', 52, 51, 0.1))).toBe('1 ahead. Still close.');
+    expect(categoryGap(bar('FG%', 0.481, 0.462, 0.75, { ratio: true }))).toBe('.019 ahead. A clear lead.');
+    expect(categoryGap(bar('STL', 24, 24, 0))).toBe('Tied.');
+  });
+
+  it('knows when fewer is better', () => {
+    expect(categoryGap(bar('TO', 47, 55, 0.5, { higher_is_better: false }))).toBe('8 fewer, and fewer is better.');
+    expect(categoryGap(bar('TO', 55, 47, -0.5, { higher_is_better: false }))).toBe('8 more, and fewer is better.');
   });
 });
 

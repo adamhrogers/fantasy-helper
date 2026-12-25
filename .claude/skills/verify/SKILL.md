@@ -108,7 +108,7 @@ Open `http://localhost:5183` in whichever browser tool you have:
 1. Sign in as `demo@example.com` with any made-up password.
 2. **Today:** two lock cards and a recap. Press "I locked this", reload, and check it's still locked. Press "Undo".
 3. **This Week:** the matchup chart and cards.
-4. **Try the new look** (the link at the top of Today): the league menu holds two made-up points leagues, a busy one and a quiet one (`demo_points.py`), and the lock-in league, which shows its cards. Open a move, the yellow line, each tab under More, and the light mode.
+4. **Try the new look** (the link at the top of Today): the league menu holds two made-up points leagues, a busy one and a quiet one (`demo_points.py`), and a lock-in and a categories league (`demo_formats.py`). "Demo League" is a lock-in screen built by the real code on November numbers, so its calls are past their deadline and show no suggestion. Open a move, the yellow line, a lock card and a category, tap a lock and undo it, tap one for the opponent, and look at each tab under More and the light mode.
 5. Whatever you changed, at phone width (375) too.
 6. Check the console for errors, then sign out.
 

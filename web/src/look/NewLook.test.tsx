@@ -367,12 +367,12 @@ describe('a refresh while More is open', () => {
 });
 
 describe('when there is no new screen to draw', () => {
-  it('shows today’s cards, lock buttons included, for a league whose screen isn’t built yet', async () => {
+  it('shows today’s cards, lock buttons included, for a league whose screen couldn’t be built', async () => {
     const lock = card({ id: 'lock-1', kind: 'lock_or_pass', title: 'Lock A Player: 52.0', data: { player_id: night(1, 'A').player_id, game_id: night(2, 'B').player_id } });
     window.localStorage.setItem('fh-look-league', LEAGUE_B.id);
     const api = fakeApi({ reports: vi.fn(async () => ok(reports(DAY, [thursday(LEAGUE_A), thursday(LEAGUE_B, { cards: [lock], screen: pointsScreen({ mode: 'lock_in' }) })]))) });
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    expect(await screen.findByText(/This league’s new screen is still being built/)).toBeInTheDocument();
+    expect(await screen.findByText(/The new screen couldn’t be built today/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'I locked this' }));
     expect(api.lock).toHaveBeenCalledWith(expect.objectContaining({ league_id: LEAGUE_B.id }));
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
