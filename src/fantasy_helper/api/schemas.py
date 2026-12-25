@@ -11,6 +11,7 @@ from fantasy_helper.domain._base import UtcDatetime
 from fantasy_helper.domain.league import LeagueFormat
 from fantasy_helper.domain.push import is_push_service
 from fantasy_helper.domain.reports import GameDay, ReportDocument
+from fantasy_helper.domain.takes import Conviction, Direction, Horizon, TakeText
 
 
 class Strict(BaseModel):
@@ -99,3 +100,34 @@ class LocksOut(Strict):
     """The user's recent locks, so a card can show that it was answered."""
 
     locks: list[LockOut]
+
+
+class TakeIn(Strict):
+    """An opinion about a player (ADR 0013). `supersedes_id` names the earlier take it replaces."""
+
+    player_id: UUID
+    direction: Direction
+    horizon_days: Horizon
+    conviction: Conviction
+    text: TakeText
+    supersedes_id: UUID | None = None
+
+
+class TakeOut(Strict):
+    id: UUID
+    player_id: UUID
+    player_name: str
+    direction: Direction
+    horizon_days: Horizon
+    conviction: int
+    text: str
+    created_at: UtcDatetime
+    window_end: UtcDatetime  # when the horizon is up and the take can be graded
+    supersedes_id: UUID | None
+    superseded_by_id: UUID | None  # None while this is what the user thinks now
+
+
+class TakesOut(Strict):
+    """All the user's takes, newest first, the replaced ones included."""
+
+    takes: list[TakeOut]

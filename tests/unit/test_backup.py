@@ -51,7 +51,8 @@ def test_a_table_added_by_a_later_migration_is_left_out_of_older_backups_only() 
         assert name in backed_up_at(revision)
         assert name not in {t.name for t in backed_up_tables(before)}
     assert backed_up_at(None) == BACKED_UP
-    assert backed_up_at("0009") == BACKED_UP - {"brain_attempts"}
+    assert backed_up_at("0009") == BACKED_UP - {"brain_attempts", "takes"}
+    assert backed_up_at("0012") == BACKED_UP - {"takes"}
 
 
 def test_a_column_added_by_a_later_migration_is_left_out_of_older_backups_only() -> None:
@@ -79,6 +80,10 @@ def test_the_tables_come_parents_first() -> None:
     order = [t.name for t in backed_up_tables()]
     for table in backed_up_tables():
         for foreign in table.foreign_keys:
+            if foreign.column.table is table:  # rows load in id order, so it must wait for commit
+                assert foreign.constraint is not None
+                assert foreign.constraint.initially == "DEFERRED", table.name
+                continue
             assert order.index(foreign.column.table.name) < order.index(table.name)
 
 

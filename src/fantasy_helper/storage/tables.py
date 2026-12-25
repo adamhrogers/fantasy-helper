@@ -23,6 +23,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Integer,
@@ -583,6 +584,47 @@ class PushSubscriptionRow(Base):
     user_agent: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ------------------------------------------------------------ the user's takes (ADR 0013)
+
+
+class TakeRow(Base):
+    """One of the user's opinions about a player, never edited: a trigger refuses any UPDATE
+    except moving it to another player id (`players.merge`), and any DELETE except the one that
+    comes with deleting the user. Changing one's mind saves a new take that points at the old one.
+
+    The composite foreign key keeps a replacement with the same user and the same player. It is
+    deferred to the commit because a restore loads rows in id order, a replacement possibly
+    before the take it replaces."""
+
+    __tablename__ = "takes"
+    __table_args__ = (
+        UniqueConstraint("id", "user_id", "player_id"),  # what the foreign key below points at
+        UniqueConstraint("supersedes_id"),  # a take is replaced at most once
+        ForeignKeyConstraint(
+            ["supersedes_id", "user_id", "player_id"],
+            ["takes.id", "takes.user_id", "takes.player_id"],
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        Index("ix_takes_user_id_created_at", "user_id", "created_at"),
+        CheckConstraint("direction IN ('beat', 'trail')", name="direction_known"),
+        CheckConstraint("horizon_days IN (7, 14, 30)", name="horizon_known"),
+        CheckConstraint("conviction BETWEEN 1 AND 5", name="conviction_one_to_five"),
+        CheckConstraint("char_length(text) BETWEEN 1 AND 280", name="text_length"),
+        CheckConstraint("supersedes_id <> id", name="not_its_own_replacement"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    player_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("players.id"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    direction: Mapped[str] = mapped_column(Text)
+    horizon_days: Mapped[int] = mapped_column(Integer)
+    conviction: Mapped[int] = mapped_column(Integer)
+    text: Mapped[str] = mapped_column(Text)
+    supersedes_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 
 
 # ------------------------------------------------------ M4: the AI's attempt log (ADR 0047)

@@ -24,7 +24,7 @@ pytestmark = [pytest.mark.db, pytest.mark.xdist_group("fh_readonly")]
 
 SQL = (Path(__file__).parents[2] / "scripts" / "readonly-login.sql").read_text()
 PASSWORD = "test-only-password"  # noqa: S105 (the role is dropped again after each test)
-KEPT_OUT = {"platform_credentials", "push_subscriptions"}
+KEPT_OUT = {"platform_credentials", "push_subscriptions", "takes"}
 WRITES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
 
 

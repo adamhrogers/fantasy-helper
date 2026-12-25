@@ -160,6 +160,15 @@ class TestTakes:
         with pytest.raises(ValidationError):
             make_take(conviction=conviction)
 
+    def test_the_text_is_one_trimmed_line(self) -> None:
+        assert (
+            make_take(text="  up \U0001f468\u200d\U0001f373 ").text
+            == "up \U0001f468\u200d\U0001f373"
+        )
+        for wrong in ("", "   ", "two\nlines", "a\x00b", "a\u2028b", "x" * 281):
+            with pytest.raises(ValidationError):
+                make_take(text=wrong)
+
     def test_direction_sign(self) -> None:
         assert Direction.BEAT.sign == 1
         assert Direction.TRAIL.sign == -1

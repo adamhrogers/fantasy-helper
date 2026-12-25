@@ -128,7 +128,7 @@ All of these live in one Python package, `src/fantasy_helper/`, with strict inte
 
 - **Projections:** immutable `projection_snapshots(id, source, pulled_at, scope)` plus per-player, per-stat rows. Nothing is ever updated in place.
 - **League settings:** `league_settings_versions`. A new version is written whenever the hash of the scoring weights, roster slots, acquisition limits or lock rules changes.
-- **Takes:** immutable. An edit creates a new take with `supersedes_id`, and both get graded.
+- **Takes:** immutable. An edit creates a new take with `supersedes_id`, and both get graded. A trigger enforces it (ADR 0013).
 - **Recommendations:** insert-only. `created_at` must be earlier than the first relevant tip-off (the tip-off guard). Grades live in `grades`, keyed by `recommendation_id`.
 - **Time:** everything is stored in UTC, with tip times per game. Display uses each user's time zone.
 - **Tenancy:** every user-scoped row carries `user_id` **from day one**. That costs nothing now and avoids a migration at the beta.
@@ -187,7 +187,7 @@ There are two kinds of reads, and they're stored differently:
 - After each season (P11, then every April), its tables are exported to Parquet in R2 (`archive/season=YYYY/<table>.parquet`, about 13 MB for a season of projections). They stay queryable with DuckDB for multi-year work: projection accuracy by provider, aging curves, our own call history. The season's bulky rows then leave Postgres. Small, high-value tables (players and the crosswalk, game logs, registry, takes, grades) stay.
 - Every season-scoped table carries a season, directly or through its league.
 
-**Backups (ADR 0031):** a `backup` job at 09:17 Eastern copies every table that can't be rebuilt from raw, and the tables those rows point at (users, leagues, credential ciphertext, settings versions, players and games, recommendations, fact sheets, reports, locks, runs, push subscriptions; takes, grades and feedback join when they exist), one gzipped JSON-lines file per table plus a manifest, to a **separate R2 bucket** with its own token, a 30-day lock and a 35-day lifecycle rule. A test fails on a table that isn't classified as backed up or rebuildable. `scripts/backup-drill.sh` restores the newest into a throwaway Postgres and compares every table with the manifest. Everything else is rebuilt with `fh ingest`.
+**Backups (ADR 0031):** a `backup` job at 09:17 Eastern copies every table that can't be rebuilt from raw, and the tables those rows point at (users, leagues, credential ciphertext, settings versions, players and games, recommendations, fact sheets, reports, locks, takes, runs, push subscriptions; grades and feedback join when they exist), one gzipped JSON-lines file per table plus a manifest, to a **separate R2 bucket** with its own token, a 30-day lock and a 35-day lifecycle rule. A test fails on a table that isn't classified as backed up or rebuildable. `scripts/backup-drill.sh` restores the newest into a throwaway Postgres and compares every table with the manifest. Everything else is rebuilt with `fh ingest`.
 
 ---
 

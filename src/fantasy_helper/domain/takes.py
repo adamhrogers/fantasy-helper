@@ -3,12 +3,13 @@
 Each take has a direction and a horizon so code can grade it without an LLM (decision D7).
 """
 
+import unicodedata
 from datetime import datetime, timedelta
 from enum import IntEnum, StrEnum
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import AfterValidator, Field, StringConstraints
 
 from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id
 
@@ -31,6 +32,21 @@ class Horizon(IntEnum):
 Conviction = Annotated[int, Field(ge=1, le=5)]
 
 
+def _one_line(value: str) -> str:
+    # Control characters (a line break, a NUL that Postgres can't store), lone surrogates, and
+    # Unicode's own line and paragraph separators. Emoji joiners are fine.
+    if any(unicodedata.category(char) in {"Cc", "Cs", "Zl", "Zp"} for char in value):
+        raise ValueError("a take is one line of plain text")
+    return value
+
+
+TakeText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=280),
+    AfterValidator(_one_line),
+]
+
+
 class WatchlistEntry(DomainModel):
     id: UUID = Field(default_factory=new_id)
     user_id: UUID
@@ -49,9 +65,17 @@ class Take(DomainModel):
     direction: Direction
     horizon: Horizon
     conviction: Conviction
-    text: str = Field(min_length=1, max_length=280)
+    text: TakeText
     supersedes_id: UUID | None = None
 
     @property
     def window_end(self) -> datetime:
         return self.created_at + timedelta(days=int(self.horizon))
+
+
+class SavedTake(DomainModel):
+    """A stored take as its owner sees it: who it's about, and the take that replaced it, if any."""
+
+    take: Take
+    player_name: str
+    superseded_by_id: UUID | None = None

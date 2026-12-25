@@ -101,6 +101,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 - **0010:** `brain_attempts` (ADR 0047): one append-only row per model attempt (a trigger refuses UPDATE and DELETE), with an accepted draft as a JSON object; backed up, and `storage/backup.py:ADDED_AT` lets a backup from before 0010 still verify and restore.
 - **0011:** `reports.screen`, nullable JSONB (ADR 0054): what the main screen draws. `storage/backup.py:COLUMNS_ADDED_AT` lets a backup from before it still restore.
 - **0012:** `brain_attempts.rules_version` and `.rejections`, both nullable (ADR 0055): which guardrails judged an attempt, and its problems by kind. Older attempts stay NULL.
+- **0013:** `takes` (ADR 0013): the user's opinions about players. A trigger refuses edits and deletes, except a player merge and the user's own deletion. Backed up; hidden from the read-only login. The API saves and lists them; no screen yet.
 
 ## Raw store layout
 `<source>/<dataset>/<YYYY-MM-DD>/<HHMMSSffffff>Z.json.gz` plus a `.meta.json` sidecar, under `data/raw/` on the laptop and at the top of the R2 bucket `fantasy-helper-raw` (the same keys and bytes in both, ADR 0023). League data lives under the dataset `leagues/<league_id>/<name>`. A morning set that saved and passed in full also writes a small marker under `fh/snapshot_complete/` (ADR 0028). Never overwrite.
