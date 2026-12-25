@@ -33,7 +33,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `storage/` | SQLAlchemy 2.1, Alembic `0001` + `0002`, `crypto.py` (AES-GCM bound to the owner), `raw_store.py` (append-only), repositories: users, leagues, credentials, players, league_data, nba, runs. |
 | `pipeline/` | `snapshot.py`, `onboarding.py` (`fh league add`), `fixtures.py` (`fh fixtures record`), `ingest.py`. |
 | `observability/` | `logs.py` (structlog with secret redaction), `tracing.py` (LangSmith), `alerts.py` (ntfy). |
-| `domain/screens.py`, `pipeline/league_screen.py`, `pipeline/odds_calls.py` | What a league's main screen draws, built by the daily run and saved as `reports.screen`; the matchup-odds call daily and weekly share (ADR 0054). The app doesn't draw it yet. |
+| `domain/screens.py`, `pipeline/league_screen.py`, `pipeline/odds_calls.py` | What a league's main screen draws, built by the daily run and saved as `reports.screen`; the matchup-odds call daily and weekly share (ADR 0054). The new look in the app draws it. |
 | `pipeline/brain_report.py`, `reports/ai.py` (M4, B2) | The daily run's AI step, after the engine's commit, and the cards it writes (ADR 0052). `pipeline/writer_runs.py` is shared with `fh brain preview`. |
 | `cli/` | `fh version | keygen | doctor | snapshot | league add/list | fixtures record | ingest | run daily | run weekly`. |
 | Empty, waiting | `brain`, `delivery`, `api`, `mcp_server` (docstring only). |
@@ -78,6 +78,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `engine/` | `running_totals.py` (pure: the series from banked and projected points per day, starting at 0 the day before the week); `schedule.WeekProjection.points_by_day`. |
 | `facts/`, `pipeline/`, `reports/` | `facts/weekly._banked_by_day`; `pipeline/weekly._running_totals` (no chart for lock-in, categories, a finished day with no stored lineup, or every value zero); `reports/weekly`: the `weekly-mismatch` card, only when a banked total differs from the platform's by more than `DAY_TOLERANCE`; `reports/html.py` draws the chart's numbers for `fh report open`. |
 | `web/` | `src/components/PointsChart.tsx` and `src/lib/chart.ts` (plain SVG, no chart library; `--series-me` blue, `--series-them` red; the day buttons are the x axis). |
+| `web/src/look/` | The redesigned app, at `/new`, opened from "Try the new look"; today's app stays the default until the switch. `NewLook.tsx` (league menu, theme, warnings line), `WeekGraph`, `Moves`, `GamesLeft`, `MoreSheet`. It draws `report.screen` for points leagues; any other league, or a report without a screen, shows its cards. `src/lib/screen.ts` holds the wording and rounding, and `otherCards`, which finds the cards the screen has no place for (More, "Other"). Colors are variables on `:root[data-look]` and every class starts with `lk-`, so today's styles are untouched. The theme and the last league are kept in the phone's local storage. Barlow fonts come from the `@fontsource` packages, since the content security policy allows no outside font. |
 
 ## Database (Supabase Postgres; every table has RLS on with no policies)
 - **0001:** `users`, `leagues`, `platform_credentials` (encrypted), `runs` (run log).

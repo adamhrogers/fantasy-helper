@@ -1,4 +1,4 @@
-import type { GameDay, League, Me, ReportDocument, ReportsOut } from '../api/types';
+import type { Card, GameDay, League, Me, ReportDocument, ReportsOut } from '../api/types';
 import type { EspnIds } from '../lib/players';
 import { formatDay, formatTime, freshness, todayIn } from '../lib/freshness';
 import { CardView } from './CardView';
@@ -47,33 +47,45 @@ function LeagueSection({ league, report, forDate, timeZone, espnIds, lockActions
         <p className="card card-plain">
           No report was built for this league{forDate ? ` for ${formatDay(forDate)}` : ''}.
         </p>
-      ) : report.cards.length === 0 ? (
-        <p className="muted">This report has no cards.</p>
       ) : (
-        report.cards.map((card) => {
-          const target = lockActions && report ? lockTargetOf(card, report.league_id) : null;
-          // Not gated on lockActions: the head-to-head view is read-only, so it also shows on older
-          // reports and in the weekly overview. Unreadable rows leave the card's bullets showing.
-          const rows = headToHeadRowsOf(card);
-          if (rows) {
-            return (
-              <CardView key={card.id} card={card} childrenReplaceItems>
-                <HeadToHead rows={rows} opponent={opponentNameOf(card)} />
-              </CardView>
-            );
-          }
-          return (
-            <CardView key={card.id} card={card} espnIds={espnIds}>
-              {target && lockActions && <LockControl target={target} actions={lockActions} />}
-              {lockActions && card.kind === 'opponent_locks' && (
-                <OpponentLocks card={card} leagueId={report.league_id} actions={lockActions} espnIds={espnIds} />
-              )}
-            </CardView>
-          );
-        })
+        <ReportCards report={report} cards={report.cards} espnIds={espnIds} lockActions={lockActions} />
       )}
     </section>
   );
+}
+
+interface CardsProps {
+  report: ReportDocument;
+  /** Which of the report's cards to draw: all of them, or the ones a screen has no place for. */
+  cards: Card[];
+  espnIds: EspnIds;
+  lockActions?: LockActions;
+}
+
+/** A report's cards, one after another, with the buttons that belong under them. */
+export function ReportCards({ report, cards, espnIds, lockActions }: CardsProps) {
+  if (cards.length === 0) return <p className="muted">This report has no cards.</p>;
+  return cards.map((card) => {
+    const target = lockActions ? lockTargetOf(card, report.league_id) : null;
+    // Not gated on lockActions: the head-to-head view is read-only, so it also shows on older
+    // reports and in the weekly overview. Unreadable rows leave the card's bullets showing.
+    const rows = headToHeadRowsOf(card);
+    if (rows) {
+      return (
+        <CardView key={card.id} card={card} childrenReplaceItems>
+          <HeadToHead rows={rows} opponent={opponentNameOf(card)} />
+        </CardView>
+      );
+    }
+    return (
+      <CardView key={card.id} card={card} espnIds={espnIds}>
+        {target && lockActions && <LockControl target={target} actions={lockActions} />}
+        {lockActions && card.kind === 'opponent_locks' && (
+          <OpponentLocks card={card} leagueId={report.league_id} actions={lockActions} espnIds={espnIds} />
+        )}
+      </CardView>
+    );
+  });
 }
 
 /** When today's games start: one line above every league, since the schedule is the same for all
