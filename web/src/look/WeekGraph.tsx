@@ -154,7 +154,7 @@ function Graph({ data, opponent }: { data: ChartData; opponent: string }) {
 }
 
 /** The matchup card. Without a day by day graph (a league that sets one lineup a week, or a week
- *  with a day missing) it is the two projected totals, and with no opponent one short line. */
+ *  with a day missing) it is the two projected totals, and with neither one short line: no opponent, or no forecast against one. */
 export function WeekGraph({ screen }: { screen: LeagueScreen }) {
   const totals: RunningTotals | null | undefined = screen.totals;
   const data = useMemo(() => readChart(totals), [totals]);
@@ -168,7 +168,7 @@ export function WeekGraph({ screen }: { screen: LeagueScreen }) {
       ) : matchup ? (
         <Numbers mine={matchup.my_points} theirs={matchup.their_points} opponent={opponent} when="Projected" />
       ) : (
-        <p className="lk-quiet">No matchup to show this week.</p>
+        <p className="lk-quiet">{screen.opponent ? 'No forecast to show today.' : 'No matchup to show this week.'}</p>
       )}
       {typeof chance === 'number' && <WinBar chance={chance} />}
     </section>

@@ -34,6 +34,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `pipeline/` | `snapshot.py`, `onboarding.py` (`fh league add`), `fixtures.py` (`fh fixtures record`), `ingest.py`. |
 | `observability/` | `logs.py` (structlog with secret redaction), `tracing.py` (LangSmith), `alerts.py` (ntfy). |
 | `domain/screens.py`, `pipeline/league_screen.py`, `pipeline/odds_calls.py` | What a league's main screen draws, built by the daily run and saved as `reports.screen`; the matchup-odds call daily and weekly share (ADR 0054). The app draws it. |
+| `pipeline/preflight.py`, `domain/holds.py`, `reports/held.py` (M4) | Whether a league's data is good enough to make calls from, in the daily and the weekly run; the reasons and their wording; the card (ADR 0057). |
 | `pipeline/brain_report.py`, `reports/ai.py` (M4, B2) | The daily run's AI step, after the engine's commit, and the cards it writes (ADR 0052). `pipeline/writer_runs.py` is shared with `fh brain preview`. |
 | `cli/` | `fh version | keygen | doctor | snapshot | league add/list | fixtures record | ingest | run daily | run weekly`. |
 | Empty, waiting | `brain`, `delivery`, `api`, `mcp_server` (docstring only). |

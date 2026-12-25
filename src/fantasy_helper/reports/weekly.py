@@ -9,9 +9,11 @@ from uuid import UUID
 from pydantic import JsonValue
 
 from fantasy_helper.domain.facts import FactSheet, LeftOut
+from fantasy_helper.domain.holds import Hold
 from fantasy_helper.domain.recommendations import CallType, Recommendation
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind, bullets
 from fantasy_helper.engine.recap import DAY_TOLERANCE
+from fantasy_helper.reports.held import held_card
 from fantasy_helper.reports.moves import adds_left, move_card
 
 BELOW_REPLACEMENT_SHOWN = 3
@@ -24,10 +26,12 @@ def weekly_report(
     user_id: UUID,
     generated_at: datetime,
     lock_in: bool = False,
+    held: Sequence[Hold] = (),
 ) -> ReportDocument:
     by_type = {rec.call_type: rec for _, rec in calls}
     moves = [rec for _, rec in calls if rec.call_type is CallType.STREAM]
-    cards = [c for c in (_matchup(sheet, by_type.get(CallType.MATCHUP_ODDS), lock_in),) if c]
+    cards = [held_card(held)] if held else []
+    cards += [c for c in (_matchup(sheet, by_type.get(CallType.MATCHUP_ODDS), lock_in),) if c]
     mismatch = _mismatch(sheet)
     if mismatch is not None:
         cards.append(mismatch)

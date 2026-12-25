@@ -15,10 +15,13 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters import _http
+from fantasy_helper.adapters.espn import mapper as espn_mapper
 from fantasy_helper.domain.league import League, LeagueFormat, Platform
 from fantasy_helper.domain.ports import Alert, AlertPriority
 from fantasy_helper.domain.runs import FailureKind, RunKind
 from fantasy_helper.domain.users import EspnCredentials, Role, User
+from fantasy_helper.facts.weekly import BENCHED
+from fantasy_helper.identity.crosswalk import Resolver
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.pipeline.ingest import phone_summary, run_ingest
 from fantasy_helper.storage import crypto
@@ -269,6 +272,31 @@ def test_ingest_loads_everything_and_is_idempotent(
         count(session, ProjectionValueRow.id), count(session, InjuryObservationRow.id),
         count(session, LeagueSettingsVersionRow.id), count(session, NbaGameRow.id),
     ) == rows  # fmt: skip
+
+
+def test_an_unmatched_player_is_counted_by_team_and_by_the_days_he_started(
+    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """What holds a league's calls (ADR 0057). A benched one's points never counted."""
+    folder = next(p.parent for p in RECORDED.glob("*/lineups.json"))
+    entries = espn_mapper.map_lineup(json.loads((folder / "lineups.json").read_text()))
+    starter = next(e for e in entries if e.slot not in BENCHED)
+    benched = next(e for e in entries if e.slot in BENCHED)
+    unknown = {starter.player, benched.player}
+    resolve = Resolver.resolve
+    monkeypatch.setattr(
+        Resolver, "resolve", lambda self, key: None if key in unknown else resolve(self, key)
+    )
+    report = run_ingest(
+        session, _http.make_client(transport=httpx.MockTransport(serve_fixtures)),
+        store=seed_snapshots(tmp_path / "raw"), user=setup_owner(session), key=KEY,
+        clock=FixedClock(),
+    )  # fmt: skip
+    found = [lg for lg in report.leagues if lg.unresolved_starts]
+    assert found
+    for league in found:
+        assert {team for team, _ in league.unresolved_starts} == {starter.team_external_id}
+        assert sum(league.unresolved_by_team.values()) == league.unresolved_players
 
 
 def test_a_projection_pull_with_no_rows_is_read_once(session: Session, tmp_path: Path) -> None:

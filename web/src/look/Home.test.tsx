@@ -208,6 +208,14 @@ describe('the matchup', () => {
   });
 });
 
+describe('a league whose calls are on hold', () => {
+  it('says there is no forecast, not that there is no matchup', async () => {
+    await open({ totals: null, matchup: null, moves: [], warnings: ['Today’s calls are on hold: a reason.'] });
+    expect(screen.getByText('No forecast to show today.')).toBeInTheDocument();
+    expect(screen.queryByText('No matchup to show this week.')).toBeNull();
+  });
+});
+
 describe('moves', () => {
   it('shows each saved move’s gain, with the reasons only after a tap', async () => {
     const { user } = await open();

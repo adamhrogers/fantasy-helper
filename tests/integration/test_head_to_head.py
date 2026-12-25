@@ -20,8 +20,10 @@ from fantasy_helper.pipeline import daily as daily_module
 from fantasy_helper.pipeline import weekly as weekly_module
 from fantasy_helper.pipeline.daily import LeagueDaily, run_daily
 from fantasy_helper.pipeline.ingest import run_ingest
+from fantasy_helper.pipeline.preflight import Preflight
 from fantasy_helper.pipeline.weekly import LeagueWeekly, head_to_head, run_weekly
 from fantasy_helper.reports import daily as reports_daily
+from fantasy_helper.reports.held import HELD_ID
 from fantasy_helper.storage.repositories import leagues
 from fantasy_helper.storage.tables import PlayerGameStatRow, ProjectionValueRow, RecommendationRow
 from tests.integration.test_daily_recap import WED, build_world
@@ -192,6 +194,13 @@ def test_a_failure_drops_only_what_depends_on_it(
     out = run.daily()
     assert out.report is not None
     cards = list(out.report.cards)
+    if broken == "load":
+        # A week that can't be read can't be checked, so its calls are held (ADR 0057).
+        assert registry(session) == []
+        assert cards[0].id == HELD_ID
+        assert out.failure is None
+        assert {i for i in base.cards if i.startswith("daily-")} <= set(ids(cards))  # the recap
+        return
     # What never goes: the lock calls (logged the same), the recap, the opponent-locks card.
     # The chance to win needs the forecast (ADR 0054), so it goes with it, and only with it.
     assert lock_calls(registry(session)) == lock_calls(base.calls)
@@ -267,7 +276,7 @@ def warned(log: Log) -> list[dict[str, Any]]:
     ("broken", "events"),
     [
         ("forecast", ["matchup_forecast_failed"]),
-        ("load", ["matchup_forecast_failed"]),
+        ("load", ["week_load_failed"]),
     ],
 )
 def test_a_daily_failure_warns_with_the_platform_and_the_kind_only(
@@ -287,21 +296,12 @@ def test_a_daily_failure_warns_with_the_platform_and_the_kind_only(
     monkeypatch.setattr(daily_module, target, boom)
     run.daily()
     got = warned(log)
-    sheets = [w for w in got if w["event"] == "daily_sheet_failed"]
-    # The other two leagues have a forecast too, for their main screens (ADR 0054).
-    platforms = [SLEEPER, "espn", "espn"] if broken == "forecast" else [SLEEPER]
-    others = [w for w in got if w not in sheets]
-    assert sorted(others, key=str) == sorted(
+    # Every league's week is loaded and forecast: for its main screen (ADR 0054), and to check it
+    # before any call (ADR 0057).
+    platforms = [SLEEPER, "espn", "espn"]
+    assert sorted(got, key=str) == sorted(
         ({"event": e, "platform": p, "kind": "bug"} for e in events for p in platforms), key=str
     )
-    # A broken weekly load also costs each other league's daily sheet (ADR 0042), never the report.
-    sheet_failed = {
-        "event": "daily_sheet_failed",
-        "platform": "espn",
-        "step": "load",
-        "kind": "bug",
-    }
-    assert sheets == ([sheet_failed] * 2 if broken == "load" else [])
 
 
 # ---- the weekly overview
@@ -360,6 +360,8 @@ def test_before_anyone_has_played_there_is_no_opponent_card(
     when there is no recap either (the recap is switched off here)."""
     if not recap:
         monkeypatch.setattr(reports_daily, "_recap", lambda *_a, **_k: None)
+    # Before the recorded snapshots there are no projections, which would hold the calls (ADR 0057).
+    monkeypatch.setattr(daily_module, "preflight", lambda *_a, **_k: Preflight())
     report = Run(session, tmp_path).daily(WeekStartClock()).report
     assert report is not None
     assert CardKind.OPPONENT_LOCKS not in [c.kind for c in report.cards]
