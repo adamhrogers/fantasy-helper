@@ -112,6 +112,7 @@ class LeagueWeekly:
     banked_gap: float | None = None
     period_mismatch: bool = False  # ESPN's matchup spans several calendar weeks: no forecast
     held: tuple[Hold, ...] = ()  # why no move or forecast was made or logged (ADR 0057)
+    check_failure: FailureKind | None = None  # what stopped the check itself
 
 
 @dataclass
@@ -124,7 +125,8 @@ class WeeklyResult:
         return [lg.report for lg in self.leagues if lg.report is not None]
 
     def retryable_failures(self) -> int:
-        parts = [lg.failure for lg in self.ingest.leagues] + [lg.failure for lg in self.leagues]
+        parts = [lg.failure for lg in self.ingest.leagues]
+        parts += [kind for lg in self.leagues for kind in (lg.failure, lg.check_failure)]
         return sum(1 for f in parts if f is not None and f.retryable)
 
 
@@ -528,7 +530,8 @@ def _league_week(
 ) -> LeagueWeekly:
     ws = load_weekly(session, league, now=now, box_scores=box_scores, all_teams=True)
     # The daily run's own checks, on this run's data: a league it held gets no call here either.
-    held = preflight(session, league, loaded, ws).held
+    checked = preflight(session, league, loaded, ws)
+    held = checked.held
     # The plan and its calls come from a copy sorted by player id, as in the daily run, so both
     # name the same move in an exact tie (ADR 0048). Everything else reads the week as loaded.
     ordered = by_player_id(ws)
@@ -603,6 +606,7 @@ def _league_week(
     return LeagueWeekly(
         league, sheet=fact_sheet, report=report, calls=len(logged), new_calls=new,
         banked_gap=gap, period_mismatch=ws.period_mismatch, held=held,
+        check_failure=checked.failure,
     )  # fmt: skip
 
 
@@ -664,7 +668,7 @@ def weekly_summary(result: WeeklyResult, attempts: int) -> tuple[str, list[str]]
             f"overview failed for {n} {platform} league{'s' if n > 1 else ''}: "
             f"{outcome(kind, attempts)}"
         )
-    problems += held_problems([(lg.league, lg.held) for lg in done])
+    problems += held_problems([(lg.league, lg.held, lg.check_failure) for lg in done], attempts)
     spanning = [lg for lg in done if lg.period_mismatch]
     if spanning:
         problems.append(

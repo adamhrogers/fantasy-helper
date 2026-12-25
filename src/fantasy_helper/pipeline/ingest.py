@@ -42,6 +42,7 @@ from fantasy_helper.domain.records import (
 )
 from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.domain.users import EspnCredentials, User
+from fantasy_helper.facts.weekly import BENCHED
 from fantasy_helper.identity.crosswalk import CrosswalkReport, Resolver, sync_players
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
@@ -87,6 +88,9 @@ class LeagueResult:
     transactions: int = 0
     unresolved_players: int = 0
     unresolved_by_team: Counter[str] = field(default_factory=Counter)  # by the team's platform ID
+    # (team, day) for each unmatched player who started on a day already played (ESPN only: the
+    # days lineups are fetched for).
+    unresolved_starts: set[tuple[str, date]] = field(default_factory=set)
     trades_without_players: int = 0  # ESPN hides other teams' proposals (M1 spike)
     rostered_sleeper: int = 0
     rostered_sleeper_linked: int = 0  # linked to an ESPN player
@@ -527,9 +531,12 @@ def _store_espn(
         )
     _store_roster(session, result, resolver, entries, today)
     for day, lineup in f.data.get("lineups", {}).items():
-        resolved = [
-            (e, pid) for e in espn.map_lineup(lineup) if (pid := resolver.resolve(e.player))
-        ]
+        resolved = []
+        for entry in espn.map_lineup(lineup):
+            if player_id := resolver.resolve(entry.player):
+                resolved.append((entry, player_id))
+            elif entry.slot not in BENCHED:
+                result.unresolved_starts.add((entry.team_external_id, day))
         store_league.replace_roster(session, f.league.id, day, resolved)
     result.matchups = store_league.upsert_matchups(
         session, f.league.id, espn.map_matchups(f.data["matchups"])

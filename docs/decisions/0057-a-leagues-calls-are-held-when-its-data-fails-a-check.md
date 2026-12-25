@@ -4,12 +4,12 @@
 
 ## Decision
 - **Each league's data is checked before anything is logged** (`pipeline/preflight.py`). Its calls are held for the day when:
-  - a player on either team in the matchup isn't matched to a known player;
+  - a player on either team in the matchup isn't matched to a known player, today or in a lineup already played this week;
   - the league scores something the app can't count;
   - no game is loaded for this matchup's week, though the schedule has later ones (without later ones the season is over);
   - too few of a team's expected players have a projection: under three quarters of them, and at least 4 missing;
-  - the check itself breaks.
-- **Held means** no moves, no lock-or-pass calls, no forecast or chance to win, and no saved daily sheet, so Claude is never called. The recap and the opponent's locks still ship.
+  - the check itself breaks, or the week it reads can't be loaded. This one is retried like any other failure.
+- **Held means** no moves, no lock-or-pass calls, no projected score or chance to win, and no saved daily sheet, so Claude is never called. The recap and the opponent's locks still ship.
 - **The reason is shown** as the report's first card, the screen's first warning, and a line in the run's notification that counts leagues and names nobody. The run finishes as "warned", not failed.
 - **Other leagues aren't affected.**
 - **The weekly run makes the same checks on its own load.** It shares its keys with the daily run, so it could otherwise log what the daily run held back.

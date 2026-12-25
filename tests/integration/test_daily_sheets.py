@@ -469,8 +469,6 @@ def test_a_new_matchup_week_keeps_last_nights_week_in_the_recap(session: Session
 @pytest.mark.parametrize(
     ("target", "error", "kind"),
     [
-        ("fantasy_helper.pipeline.daily.load_weekly", httpx.ConnectError("down"),
-         FailureKind.NETWORK),
         ("fantasy_helper.pipeline.daily.build_daily_sheet", ValueError("boom"), FailureKind.BUG),
         ("fantasy_helper.storage.repositories.read_models.save_fact_sheet",
          OperationalError("insert", {}, Exception("gone")), FailureKind.DATABASE),
@@ -490,31 +488,22 @@ def test_a_broken_sheet_is_a_warning_and_never_costs_the_report(
     monkeypatch.setattr(target, broken)
     world = Recorded(session, tmp_path)
     result = world.run()
-    # load_weekly is only used where lineups don't lock in: the lock-in league loads its own.
-    hit = [lg for lg in result.leagues if not (kind is FailureKind.NETWORK and lg.lock_in)]
-    assert hit
     for lg in result.leagues:
         assert lg.failure is None
         assert lg.recap_failure is None
         assert lg.report is not None  # the report and its cards are saved
-        if lg in hit:
-            assert lg.sheet_failure is kind
-            assert lg.sheet is None
-        else:
-            assert lg.sheet_failure is None
-            assert lg.sheet is not None
+        assert lg.sheet_failure is kind
+        assert lg.sheet is None
     (lock,) = [lg for lg in result.leagues if lg.lock_in]
     assert lock.calls > 0
     locks = RecommendationRow.call_type == CallType.LOCK_OR_PASS.value
     assert session.scalar(select(func.count(RecommendationRow.id)).where(locks)) == lock.calls
-    assert daily_rows(session) == len(result.leagues) - len(hit)
-    # A load that fails also costs the lock-in league its matchup forecast.
-    forecasts = [lg for lg in result.leagues if lg.odds_failure is not None]
-    assert forecasts == ([lock] if kind is FailureKind.NETWORK else [])
-    assert result.retryable_failures() == (len(hit) + len(forecasts) if kind.retryable else 0)
+    assert daily_rows(session) == 0
+    assert all(lg.odds_failure is None for lg in result.leagues)
+    assert result.retryable_failures() == (len(result.leagues) if kind.retryable else 0)
 
     lines = sheet_lines(result, attempts=1)  # one per platform and kind
-    assert len(lines) == len({lg.league.platform for lg in hit})
+    assert len(lines) == len({lg.league.platform for lg in result.leagues})
     for line in lines:  # counts and platforms only, never a league's name
         assert re.fullmatch(
             r"the writer's daily facts failed for \d+ (ESPN|Sleeper) leagues? "

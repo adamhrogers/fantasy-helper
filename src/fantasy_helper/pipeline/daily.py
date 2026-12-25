@@ -27,7 +27,7 @@ round.
 
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 import httpx
@@ -126,6 +126,7 @@ class LeagueDaily:
     # Why this league's calls were held today (ADR 0057): no moves, lock calls, forecast or Claude
     # draft, and the recap still ships. A warning, never a failure.
     held: tuple[Hold, ...] = ()
+    check_failure: FailureKind | None = None  # what stopped the check, or the week it reads
     projection_gaps: int = 0  # expected players in the matchup nobody projects
 
 
@@ -143,6 +144,7 @@ class DailyResult:
         parts = (
             [lg.failure for lg in self.ingest.leagues]
             + [lg.failure for lg in self.leagues]
+            + [lg.check_failure for lg in self.leagues]
             + [lg.recap_failure for lg in self.leagues]
             + [lg.sheet_failure for lg in self.leagues]
             + [lg.moves_failure for lg in self.leagues]
@@ -232,8 +234,9 @@ def _league_daily(
     cards: list[Card] = []
     locked: _LockIn | None = None
     week = _load_week(session, league, now, box_scores)
-    checked = preflight(session, league, loaded, week.sheet)
+    checked = preflight(session, league, loaded, week.sheet, week_failure=week.failure)
     out.held, out.projection_gaps = checked.held, checked.gaps
+    out.check_failure = checked.failure
     if out.held:
         cards.append(held_card(out.held))
     if lock_in:
@@ -255,7 +258,9 @@ def _league_daily(
     ahead: WeeklySheet | None = None  # the week ahead, however the league's format loaded it
     if not lock_in:
         ahead = week.sheet
-        if ahead is not None and not out.held:
+        if ahead is not None and out.held:
+            forecast = _held_forecast(out, ahead)
+        elif ahead is not None:
             move_cards, moves = _engine_moves(session, out, ahead, user, now)
             cards += move_cards
             forecast = _forecast(out, ahead)
@@ -345,8 +350,10 @@ def _load_week(
     except MissingFactsError:
         return _Week(missing=True)
     except Exception as exc:
-        # Logged and counted by the sheet (`daily_sheet_failed`, step "load"), so a retry runs.
-        return _Week(failure=classify_exception(exc))
+        # The check holds this league's calls and counts it (`check_failure`), so a retry runs.
+        kind = classify_exception(exc)
+        log.error("week_load_failed", platform=league.platform.value, kind=kind.value)
+        return _Week(failure=kind)
 
 
 def _engine_moves(
@@ -404,6 +411,13 @@ def _forecast(out: LeagueDaily, ws: WeeklySheet) -> WeekForecast | None:
             kind=out.odds_failure.value,
         )
         return None
+
+
+def _held_forecast(out: LeagueDaily, ws: WeeklySheet) -> WeekForecast | None:
+    """The forecast of a league whose calls are held: who fits a slot each day, which the roster
+    and games left are drawn from, and no projected score or chance to win."""
+    forecast = _forecast(out, ws)
+    return None if forecast is None else replace(forecast, matchup=None, totals=None)
 
 
 def _log_odds(
@@ -476,9 +490,6 @@ def _save_sheet(
         if week.missing:
             out.sheet_skipped = True
             log.warning("daily_sheet_skipped", platform=platform, reason="facts_missing")
-            return
-        if week.failure is not None:
-            _sheet_broke(out, week.failure, "load")
             return
         weekly = week.sheet
     # Our own code on facts already loaded: a failure here is a bug, as for the recap cards.
@@ -612,20 +623,18 @@ class _Views:
     sheet: WeeklySheet | None = None  # the week ahead
     forecast: WeekForecast | None = None
     head_to_head: Card | None = None
-    failure: FailureKind | None = None  # the load or the forecast broke
+    failure: FailureKind | None = None  # the forecast broke
 
 
 def _weekly_views(league: League, week: _Week) -> _Views:
     """The week ahead, its forecast (the opponent card's chance to win, ADR 0037, and the main
     screen's) and the head-to-head card, from the week already loaded. The forecast and the card
-    fail independently: a failure in either drops only that one, a load failure drops both, and
-    never the calls, the recap or the opponent card."""
+    fail independently: a failure in either drops only that one, and never the calls, the recap or
+    the opponent card. (A week that failed to load holds the calls, so it never gets here.)"""
     platform = league.platform.value
     weekly = week.sheet
     if weekly is None:
-        kind = week.failure or classify_exception(MissingFactsError())
-        log.warning("matchup_forecast_failed", platform=platform, kind=kind.value)
-        return _Views(failure=kind)
+        return _Views()
     forecast: WeekForecast | None = None
     failure: FailureKind | None = None
     try:
@@ -729,7 +738,9 @@ def daily_summary(result: DailyResult, attempts: int) -> tuple[str, list[str]]:
             f"the engine's moves failed for {n} {platform} league{'s' if n > 1 else ''} (the "
             f"recap is unaffected): {outcome(kind, attempts)}"
         )
-    problems += held_problems([(lg.league, lg.held) for lg in result.leagues])
+    problems += held_problems(
+        [(lg.league, lg.held, lg.check_failure) for lg in result.leagues], attempts
+    )
     for part, failures in (
         ("the matchup forecast or its call failed", [lg.odds_failure for lg in result.leagues]),
         ("the main screen's data failed", [lg.screen_failure for lg in result.leagues]),

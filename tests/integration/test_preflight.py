@@ -3,17 +3,19 @@ and no advice is ever shown without its logged call (ADR 0005)."""
 
 from collections import Counter
 from collections.abc import Callable, Iterator
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from uuid import UUID
 
 import pytest
 from sqlalchemy import Engine, delete, func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.holds import Hold
 from fantasy_helper.domain.league import League
 from fantasy_helper.domain.reports import CardKind, ReportDocument
+from fantasy_helper.domain.screens import DayStatus
 from fantasy_helper.pipeline import daily as daily_pipeline
 from fantasy_helper.pipeline import preflight as preflight_module
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary
@@ -79,6 +81,9 @@ def assert_held(session: Session, daily: LeagueDaily, weekly: LeagueWeekly, why:
     assert screen is not None
     assert why.why in screen.warnings[0]
     assert (screen.moves, screen.odds_call_id, screen.matchup, screen.totals) == ((),) + (None,) * 3
+    # The roster still says who plays when: no forecast at all would read as "no open slot".
+    days = {d.status for p in screen.roster for d in p.days}
+    assert DayStatus.STARTS in days or DayStatus.BENCH not in days
     if screen.locks is not None:
         assert all(s.advice is None for s in screen.locks.mine)
     # Claude writes only from a saved daily sheet.
@@ -148,11 +153,54 @@ def test_a_check_that_breaks_holds_the_calls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     def broken(*_args: object) -> None:
-        raise RuntimeError("boom")
+        raise OperationalError("select 1", {}, Exception("boom"))
 
     monkeypatch.setattr(preflight_module, "_check", broken)
     world = make(session)
-    assert_held(session, *run_both(session, world.league), Hold.CHECK_FAILED)
+    daily, weekly = run_both(session, world.league)
+    assert_held(session, daily, weekly, Hold.CHECK_FAILED)
+    # A brief database error: the run tries again.
+    assert DailyResult(IngestReport(), [daily]).retryable_failures() == 1
+    assert WeeklyResult(IngestReport(), [weekly]).retryable_failures() == 1
+
+
+@pytest.mark.parametrize("make", [streaming_world, lock_in_world])
+@pytest.mark.parametrize("unmatched", [False, True])
+def test_a_week_that_cant_be_loaded_holds_the_calls_and_is_retried(
+    session: Session, make: Make, unmatched: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_args: object, **_kwargs: object) -> None:
+        raise OperationalError("select 1", {}, Exception("boom"))
+
+    monkeypatch.setattr(daily_pipeline, "load_weekly", broken)
+    world = make(session)
+    result = loaded(world, unresolved_by_team=Counter({"1": 1} if unmatched else {}))
+    league, user = world.league, owner_of(session, world.league)
+    daily = daily_pipeline._league_daily(
+        session, league, user, NOW, nba.box_scores(session, league.season),
+        lock_in=is_lock_in(session, league), loaded=result,
+    )  # fmt: skip
+    first = (Hold.PLAYERS_UNMATCHED,) if unmatched else ()
+    assert daily.held == (*first, Hold.CHECK_FAILED)
+    assert logged(session) == 0
+    assert daily.report is not None
+    assert DailyResult(IngestReport(), [daily]).retryable_failures() == 1
+
+
+@pytest.mark.parametrize(
+    ("team", "day", "held"),
+    [
+        ("2", MON, (Hold.PLAYERS_UNMATCHED,)),
+        ("2", MON - timedelta(days=1), ()),  # last week's matchup
+        ("3", MON, ()),  # not in this matchup
+    ],
+)
+def test_an_unmatched_player_who_started_and_was_dropped_holds_the_calls(
+    session: Session, team: str, day: date, held: tuple[Hold, ...]
+) -> None:
+    world = streaming_world(session)
+    daily, weekly = run_both(session, world.league, loaded(world, unresolved_starts={(team, day)}))
+    assert (daily.held, weekly.held) == (held, held)
 
 
 def without_projections(session: Session) -> World:

@@ -17,9 +17,11 @@ from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.holds import Hold
 from fantasy_helper.domain.league import League
+from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.facts.weekly import TeamWeek, WeeklySheet
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, LeagueResult
+from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.storage.repositories import nba
 
 log = get_logger(__name__)
@@ -38,20 +40,30 @@ LATER_GAMES = timedelta(days=30)
 class Preflight:
     held: tuple[Hold, ...] = ()
     gaps: int = 0  # expected players in the matchup with no projection for any game left
+    failure: FailureKind | None = None  # what stopped the check itself, so a retry can run
 
 
 def preflight(
-    session: Session, league: League, loaded: LeagueResult | None, week: WeeklySheet | None
+    session: Session,
+    league: League,
+    loaded: LeagueResult | None,
+    week: WeeklySheet | None,
+    *,
+    week_failure: FailureKind | None = None,
 ) -> Preflight:
-    """Never raises: a check that can't finish holds the calls. `loaded` is what this run's ingest
-    said about the league; `week` is None when the week's facts couldn't be loaded, which leaves
-    out the two checks that read them (the run reports that failure itself)."""
+    """Never raises: a check that can't finish holds the calls and says why in `failure`. `loaded`
+    is what this run's ingest said about the league. `week` is None when the week's facts couldn't
+    be loaded: `week_failure` if that broke, or nothing when the league has no settings, schedule
+    or team of mine yet (no call can be made from that either)."""
     try:
         with session.begin_nested():
             result = _check(session, league, loaded, week)
     except Exception as exc:
-        log.error("preflight_broke", platform=league.platform.value, error=type(exc).__name__)
-        return Preflight(held=(Hold.CHECK_FAILED,))
+        kind = classify_exception(exc)
+        log.error("preflight_broke", platform=league.platform.value, kind=kind.value)
+        return Preflight(held=(Hold.CHECK_FAILED,), failure=week_failure or kind)
+    if week_failure is not None:
+        result = Preflight(held=(*result.held, Hold.CHECK_FAILED), failure=week_failure)
     if result.held:
         log.warning(
             "calls_held", platform=league.platform.value, reasons=[h.value for h in result.held]
@@ -66,7 +78,14 @@ def _check(
     teams = _matchup_teams(week)
     if loaded is not None:
         ids = {t.team_external_id for t in teams} or {league.my_team_external_id or ""}
-        if any(loaded.unresolved_by_team.get(team) for team in ids):
+        if any(loaded.unresolved_by_team.get(team) for team in ids) or (
+            # Dropped since, but his points this week are missing from the score so far.
+            week is not None
+            and any(
+                team in ids and week.week_start <= day <= week.week_end
+                for team, day in loaded.unresolved_starts
+            )
+        ):
             held.append(Hold.PLAYERS_UNMATCHED)
         if loaded.unmapped_scoring:
             held.append(Hold.SCORING_UNKNOWN)
@@ -108,11 +127,20 @@ def projection_gaps(team: TeamWeek) -> tuple[int, int]:
     return len(playing), sum(1 for p in playing if not p.week.games)
 
 
-def held_problems(leagues: Sequence[tuple[League, Sequence[Hold]]]) -> list[str]:
+def held_problems(
+    leagues: Sequence[tuple[League, Sequence[Hold], FailureKind | None]], attempts: int
+) -> list[str]:
     """What the phone hears: counts and kinds only, never names (ADR 0011)."""
-    counts = Counter((PLATFORM_NAMES[lg.platform], tuple(held)) for lg, held in leagues if held)
+    counts = Counter(
+        (
+            PLATFORM_NAMES[league.platform],
+            "; ".join(h.why for h in held)
+            + ("" if failure is None else f" ({outcome(failure, attempts)})"),
+        )
+        for league, held, failure in leagues
+        if held
+    )
     return [
-        f"calls held for {n} {platform} league{'s' if n > 1 else ''}: "
-        f"{'; '.join(h.why for h in held)}"
-        for (platform, held), n in sorted(counts.items())
+        f"calls held for {n} {platform} league{'s' if n > 1 else ''}: {why}"
+        for (platform, why), n in sorted(counts.items())
     ]

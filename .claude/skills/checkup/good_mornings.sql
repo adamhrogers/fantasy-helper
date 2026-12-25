@@ -14,14 +14,16 @@ daily as (
     exists (
       select 1 from jsonb_array_elements(r.cards) c where c ->> 'id' = 'calls-held'
     ) as held,
-    exists (
-      select 1 from fact_sheets s
+    /* By the newest saved facts. None saved means they broke, and Claude's words went with them. */
+    coalesce((
+      select jsonb_array_length(coalesce(s.sheet -> 'moves', '[]')) > 0
+          or jsonb_array_length(coalesce(s.sheet -> 'lock_choices', '[]')) > 0
+          or coalesce(jsonb_typeof(s.sheet -> 'recap') = 'object', false)
+      from fact_sheets s
       where s.league_id = r.league_id and s.kind = 'daily'
         and s.sheet ->> 'for_date' = r.for_date::text
-        and (jsonb_array_length(coalesce(s.sheet -> 'moves', '[]')) > 0
-             or jsonb_array_length(coalesce(s.sheet -> 'lock_choices', '[]')) > 0
-             or jsonb_typeof(s.sheet -> 'recap') = 'object')
-    ) as claude_due
+      order by s.as_of desc, s.created_at desc limit 1
+    ), true) as claude_due
   from reports r, span
   where r.kind = 'daily' and r.for_date between span.first_day - 7 and span.last_day
 ),
@@ -37,6 +39,8 @@ results as (
       when count(r.id) = 0 then 'no report'
       when min(r.notified_at) is null then 'no push'
       when min(r.notified_at) at time zone 'America/New_York' >= days.day + time '08:00' then 'late'
+      /* A report a rerun saved after the push was never announced. */
+      when count(r.notified_at) < count(r.id) then 'a league was late'
       when count(r.id) < (
         select count(distinct e.league_id) from daily e
         where e.for_date between days.day - 7 and days.day - 1

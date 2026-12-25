@@ -7,6 +7,7 @@ import pytest
 
 from fantasy_helper.domain.holds import Hold, held_line
 from fantasy_helper.domain.league import League, Platform
+from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.engine.distributions import GameDistribution
 from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.facts.weekly import TeamWeek, WeekPlayer
@@ -55,14 +56,17 @@ def test_the_phone_hears_counts_and_kinds_but_no_names() -> None:
         )
 
     lines = held_problems([
-        (league(Platform.ESPN), (Hold.PLAYERS_UNMATCHED,)),
-        (league(Platform.ESPN), (Hold.PLAYERS_UNMATCHED,)),
-        (league(Platform.SLEEPER), (Hold.GAMES_MISSING,)),
-        (league(Platform.SLEEPER), ()),
-    ])  # fmt: skip
+        (league(Platform.ESPN), (Hold.PLAYERS_UNMATCHED,), None),
+        (league(Platform.ESPN), (Hold.PLAYERS_UNMATCHED,), None),
+        (league(Platform.SLEEPER), (Hold.GAMES_MISSING,), None),
+        (league(Platform.SLEEPER), (), None),
+        (league(Platform.SLEEPER), (Hold.CHECK_FAILED,), FailureKind.DATABASE),
+    ], 3)  # fmt: skip
     assert lines == [
         "calls held for 2 ESPN leagues: a player in this matchup couldn't be matched to a known "
         "player",
+        "calls held for 1 Sleeper league: the check of this league's data didn't finish "
+        "(the database was unreachable, after 3 attempts)",
         "calls held for 1 Sleeper league: this week's games aren't loaded",
     ]
     assert not any("Secret" in line for line in lines)
@@ -71,4 +75,4 @@ def test_the_phone_hears_counts_and_kinds_but_no_names() -> None:
 @pytest.mark.parametrize("held", [(), (Hold.CHECK_FAILED,)])
 def test_no_line_without_a_hold(held: tuple[Hold, ...]) -> None:
     league = League(user_id=uuid4(), platform=Platform.ESPN, external_id="1", season=2027, name="L")
-    assert len(held_problems([(league, held)])) == len(held)
+    assert len(held_problems([(league, held, None)], 1)) == len(held)
