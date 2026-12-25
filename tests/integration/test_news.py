@@ -22,7 +22,13 @@ from fantasy_helper.pipeline.daily import daily_summary, run_daily
 from fantasy_helper.pipeline.fixtures import NEWS_PLAYER
 from fantasy_helper.pipeline.news import NewsBudget, NewsResult, load_news
 from fantasy_helper.storage.repositories import leagues, news, players, raw_loads
-from fantasy_helper.storage.tables import PlayerNewsRow, PlayerRow, RawLoadRow
+from fantasy_helper.storage.tables import (
+    PlayerNewsRow,
+    PlayerRow,
+    ProjectionValueRow,
+    RawLoadRow,
+    RosterEntryRow,
+)
 from tests.integration.test_daily_sheets import Recorded
 from tests.integration.test_ingest import KEY, FixedClock, serve_fixtures
 
@@ -120,6 +126,24 @@ def test_only_a_player_with_a_newer_note_is_asked_about_again(
     session.execute(delete(PlayerNewsRow).where(PlayerNewsRow.external_id == NEWS_PLAYER))
     assert world.load(note).written == 1
     assert world.asked == [NEWS_PLAYER]
+
+
+def test_everyone_is_asked_about_and_rostered_players_first(
+    session: Session, tmp_path: Path
+) -> None:
+    world = World(session, tmp_path)
+    session.execute(delete(ProjectionValueRow))  # being projected doesn't matter
+    dates = world.dates()
+    known = players.resolve_external(session, IdSource.ESPN.value, list(dates))
+    dropped = {pid for espn_id, pid in known.items() if int(espn_id) % 2}
+    session.execute(delete(RosterEntryRow).where(RosterEntryRow.player_id.in_(dropped)))
+    note = lambda pid: feed(pid, (int(pid), dates[pid], "Out tonight."))  # noqa: E731
+    world.load(note)
+    this_season = {i for i in known if dates[i] > datetime(2026, 8, 1, tzinfo=UTC)}
+    assert set(world.asked) == this_season
+    on_a_team = [known[i] not in dropped for i in world.asked]
+    assert set(on_a_team) == {True, False}
+    assert on_a_team == sorted(on_a_team, reverse=True)
 
 
 def test_the_table_comes_back_from_the_raw_files_without_asking(

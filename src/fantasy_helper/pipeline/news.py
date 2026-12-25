@@ -1,9 +1,9 @@
 """Player news, fetched once a morning and saved (ADR 0058).
 
 ESPN's player list, already in the morning snapshot, says when each player's newest note was
-published. Only a player with a note newer than the ones saved is asked about: a rostered player
-in one of the user's leagues, or anyone the engine could suggest adding. Rostered players go
-first, so when time runs out it is a free agent's news that waits for the next run.
+published. Every player with a note newer than the ones saved is asked about, and nobody else.
+Players rostered in the user's leagues go first, so when time runs out it is a free agent's news
+that waits for the next run.
 
 Answers are saved raw, a batch of players to a file, and the table is filled from those files, so
 it can be rebuilt from them. Nothing here ever stops a run: what fails is counted and tried again
@@ -15,7 +15,6 @@ import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from uuid import UUID
 
 import httpx
 from sqlalchemy.orm import Session
@@ -23,27 +22,22 @@ from sqlalchemy.orm import Session
 from fantasy_helper.adapters._http import RawResponse
 from fantasy_helper.adapters.espn import mapper as espn
 from fantasy_helper.adapters.espn import public as espn_public
-from fantasy_helper.domain.calendar import (
-    NBA_TIMEZONE,
-    matchup_week_of,
-    season_end_year,
-)
+from fantasy_helper.domain.calendar import NBA_TIMEZONE, season_end_year
 from fantasy_helper.domain.league import League
 from fantasy_helper.domain.player import IdSource
 from fantasy_helper.domain.runs import FailureKind
-from fantasy_helper.facts.projections import snapshots_as_of
 from fantasy_helper.identity.crosswalk import Resolver
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.retry import classify_exception, classify_status
 from fantasy_helper.storage.raw_store import RawStore, fetched_at_from_key
-from fantasy_helper.storage.repositories import league_data, nba, news, players, raw_loads
+from fantasy_helper.storage.repositories import league_data, news, players, raw_loads
 
 log = get_logger(__name__)
 
 NEWS = ("espn", "player_news")
 PROVIDER = "rotowire"
 BATCH = 40  # players to a raw file: about 8 MB before it is compressed
-# The first run asks about every player, about 1.5 minutes at 0.15 seconds each. The report is due
+# The first run asks about some 600 players, which took 66 seconds on 2026-12-25. The report is due
 # at 8, and what's left over is fetched the next morning.
 BUDGET_SECONDS = 240.0
 REQUEST_SECONDS = 10.0  # an answer takes 0.15, so one this late isn't coming
@@ -129,29 +123,17 @@ def _due(
         for league in user_leagues
         for _, pid, _ in league_data.latest_rosters(session, league.id)
     }
-    wanted = rostered | _projected(session, now)
     saved = news.latest_published(session, PROVIDER)
     season = season_end_year(now.astimezone(NBA_TIMEZONE).date())
     known = players.resolve_external(session, IdSource.ESPN.value, list(newest))
     due = [
         (pid not in rostered, -at.timestamp(), espn_id)
         for espn_id, at in newest.items()
-        if (pid := known.get(espn_id)) in wanted
-        and pid is not None
+        if (pid := known.get(espn_id)) is not None
         and _season(at) == season
         and (pid not in saved or saved[pid] < at)
     ]
     return [espn_id for _, _, espn_id in sorted(due)]
-
-
-def _projected(session: Session, now: datetime) -> set[UUID]:
-    """Everyone the engine could suggest: it adds only players with a projection."""
-    today = now.astimezone(NBA_TIMEZONE).date()
-    opening = nba.season_start(session, season_end_year(today))
-    if opening is None or today < opening:
-        return set()
-    snapshots = snapshots_as_of(session, matchup_week_of(opening, today), now)
-    return nba.projected_players(session, [s for s in snapshots.values() if s])
 
 
 def _fetch(
