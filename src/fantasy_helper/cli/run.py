@@ -3,6 +3,7 @@
 
 import time
 import webbrowser
+from datetime import date
 from itertools import permutations
 from pathlib import Path
 from typing import Annotated
@@ -34,10 +35,18 @@ from fantasy_helper.cli.brain import make_gateway
 from fantasy_helper.config import Settings, get_settings
 from fantasy_helper.config.settings import role_model
 from fantasy_helper.domain._base import new_id
-from fantasy_helper.domain.facts import DailyFactSheet, FactMoveSet, MoveChoiceError, MoveStatus
+from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.facts import (
+    DailyFactSheet,
+    FactMoveSet,
+    MoveChoiceError,
+    MoveStatus,
+    SheetKind,
+)
 from fantasy_helper.domain.ports import SystemClock
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.runs import RunKind, RunRecord
+from fantasy_helper.evaluation import rewrites
 from fantasy_helper.observability.events import RunEvents, events_from_settings
 from fantasy_helper.observability.healthchecks import heartbeat_from_settings
 from fantasy_helper.pipeline.brain_report import AiStep, add_ai_words
@@ -139,7 +148,13 @@ def daily(
         detail, problems = daily_summary(result, attempts)
         if ai_step is not None:
             detail = f"{detail} {ai_step.detail()}"
-            problems = problems + ai_step.problems()
+            week, alerts = _rewrite_check(
+                url, [lg.league.id for lg in result.leagues], run_id=run_id,
+                today=started.astimezone(NBA_TIMEZONE).date(),
+            )  # fmt: skip
+            detail = f"{detail} {week}".rstrip()
+            # First, so a morning with many warnings can't cut it off the notification.
+            problems = alerts + problems + ai_step.problems()
         failed = [lg for lg in result.leagues if lg.failure] + [
             lg for lg in result.ingest.leagues if lg.failure
         ]
@@ -202,6 +217,23 @@ def _ai_step(
             settings, writer.effort, already_spent=spent, deadline=deadline
         ),
     )
+
+
+def _rewrite_check(
+    url: str, league_ids: list[UUID], *, run_id: UUID, today: date
+) -> tuple[str, list[str]]:
+    """How often Claude's drafts get rejected (ADR 0055): the past week's line on Mondays, and a
+    warning on the morning a rate reaches its limit, repeated on Mondays while it stays there.
+    Never raises."""
+    try:
+        with transaction(url) as session:
+            results = brain_attempts.report_results(session, league_ids, SheetKind.DAILY)
+        done = rewrites.drafted_reports(results)
+        monday = today.weekday() == 0
+        week = rewrites.week_line(done, today) if monday else ""
+        return week, rewrites.alerts(done, run_id, remind=monday)
+    except Exception as exc:  # a broken count must not cost the run its ending
+        return "", [f"Claude's rewrite rate couldn't be checked ({type(exc).__name__})"]
 
 
 class _RolledBack(Exception):  # noqa: N818 (control flow for --dry-run, not an error)

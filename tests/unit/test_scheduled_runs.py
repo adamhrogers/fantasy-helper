@@ -604,6 +604,7 @@ def ai_steps(monkeypatch: pytest.MonkeyPatch, step: AiStep | None = None) -> lis
         return step or AiStep()
 
     monkeypatch.setattr(cli_run, "add_ai_words", fake)
+    monkeypatch.setattr(cli_run, "_rewrite_check", lambda *_a, **_k: ("", []))
     return seen
 
 
@@ -645,6 +646,46 @@ def test_missing_words_warn_but_the_run_still_succeeds_under_the_same_id(
     assert h.logged[0].status is RunStatus.DEGRADED
     assert h.logged[0].id == seen[0]["run_id"]  # so the run's cost is the sum of its attempts
     assert "Claude wrote 2 of 3 reports" in result.output
+
+
+def test_a_rate_at_its_limit_is_the_first_warning_and_the_week_ends_the_detail(
+    h: Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ended: list[tuple[str, list[str]]] = []
+    asked: list[dict[str, Any]] = []
+    monkeypatch.setattr(cli_run, "run_daily", clean_daily(h))
+    seen = ai_steps(monkeypatch, AiStep(due=1, kept_engine=Counter({"why": 1})))
+
+    def check(_url: str, _leagues: object, **kwargs: Any) -> tuple[str, list[str]]:
+        asked.append(kwargs)
+        return "The week.", ["the rate"]
+
+    real = _runs.finish_run
+
+    def finish(*args: Any, **kwargs: Any) -> RunStatus:
+        ended.append((kwargs["detail"], kwargs["problems"]))
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(cli_run, "_rewrite_check", check)
+    monkeypatch.setattr(cli_run, "finish_run", finish)
+    assert runner.invoke(app, ["run", "daily", "--ai"]).exit_code == 0
+    ((detail, problems),) = ended
+    assert detail.endswith("The week.")
+    assert problems[0] == "the rate"
+    assert len(problems) == 2
+    assert asked[0]["run_id"] == seen[0]["run_id"]
+
+
+def test_a_rewrite_check_that_breaks_warns_without_raising(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(_url: str) -> Any:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(cli_run, "transaction", broken)
+    week, problems = cli_run._rewrite_check("url", [], run_id=UUID(int=1), today=today())
+    assert week == ""
+    assert problems == ["Claude's rewrite rate couldn't be checked (RuntimeError)"]
 
 
 @pytest.mark.parametrize(

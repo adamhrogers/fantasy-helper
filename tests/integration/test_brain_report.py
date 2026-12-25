@@ -21,11 +21,13 @@ from sqlalchemy.orm import Session
 
 from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.gateway import ErrorKind, Gateway
+from fantasy_helper.brain.guardrails import RULES_VERSION
 from fantasy_helper.domain.brain_attempts import AttemptPurpose
-from fantasy_helper.domain.facts import DailyFactSheet, MoveChoiceError
+from fantasy_helper.domain.facts import DailyFactSheet, MoveChoiceError, SheetKind
 from fantasy_helper.domain.ports import Clock
 from fantasy_helper.domain.reports import CardKind, ReportDocument, ReportKind
 from fantasy_helper.domain.screens import MoveSource
+from fantasy_helper.evaluation import rewrites
 from fantasy_helper.evaluation.metrics import _stream_lineup
 from fantasy_helper.pipeline.brain_report import TIP_OFF_PASSED, AiStep, add_ai_words
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily
@@ -318,12 +320,36 @@ def test_a_draft_that_never_comes_leaves_the_engines_report(
     assert step.cost == sum(a.cost_usd for a in morning.attempts())
 
 
+def test_each_attempt_is_saved_with_why_it_was_rejected_and_by_which_rules(
+    morning: Morning,
+) -> None:
+    morning.step(morning.draft("m1", summary="They are up 99 points."), morning.draft("m1"))
+    first, second = sorted(morning.attempts(), key=lambda a: a.attempt_number)
+    assert first.rejections == {"digit": 1}
+    assert first.draft is None
+    assert second.rejections == {}  # checked, and nothing wrong
+    assert second.draft is not None
+    assert first.rules_version == second.rules_version == RULES_VERSION
+    with Session(morning.engine) as session:
+        results = brain_attempts.report_results(session, [morning.world.league.id], SheetKind.DAILY)
+    (report,) = rewrites.drafted_reports(results)
+    assert (report.rewritten, report.fell_back) == (True, False)
+    assert set(report.reasons) == {"digit"}
+
+
+def test_an_answer_that_never_came_has_no_rejections(morning: Morning) -> None:
+    morning.step(err(ErrorKind.TIMEOUT))
+    (attempt,) = morning.attempts()
+    assert (attempt.rejections, attempt.rules_version) == (None, RULES_VERSION)
+
+
 def test_a_trace_that_isnt_sent_throws_the_draft_away(morning: Morning) -> None:
     step, _ = morning.step(morning.draft("m1"), tracer=FakeTracer("timed out"))
     morning.assert_engine_report_stands()
     assert "trace_failed" in step.problems()[0]
     (attempt,) = morning.attempts()
     assert (attempt.outcome, attempt.draft) == ("trace_failed", None)
+    assert attempt.rejections is None  # thrown away, so it says nothing about the draft
     assert attempt.cost_usd > 0  # it was still paid for
 
 

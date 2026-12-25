@@ -21,6 +21,7 @@ from fantasy_helper.cli import (
     push,
     raw,
     report,
+    report_rewrites,
     run,
     serve,
 )
@@ -67,6 +68,7 @@ app.add_typer(raw.app, name="raw")
 app.add_typer(backup.app, name="backup")
 app.add_typer(push.app, name="push")
 app.add_typer(report.app, name="report")
+report.app.command("rewrites")(report_rewrites.rewrites)
 app.add_typer(brain.app, name="brain")
 brain.app.command("costs")(brain_costs.costs)
 brain.app.command("tools")(brain_tools.tools)
