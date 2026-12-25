@@ -536,11 +536,10 @@ def test_a_refused_push_is_a_warning_the_run_still_exits_zero_and_the_chain_goes
     assert len(started) == 1  # the weekly overview still starts
 
 
-def test_the_weekly_run_asks_for_a_weekly_push_too(
+def test_the_weekly_run_never_pushes(
     h: Harness, pushes: Pushes, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Whether today is the one weekday it notifies on is decided in the notifier, where it can
-    use the user's own time zone (tests/unit/test_notify.py)."""
+    """The app doesn't show the weekly overview, so nothing announces it (ADR 0056)."""
     snapshot_from(monkeypatch, tmp_path, today())
 
     def weekly(*_a: object, **_k: object) -> WeeklyResult:
@@ -550,9 +549,8 @@ def test_the_weekly_run_asks_for_a_weekly_push_too(
     monkeypatch.setattr(cli_run, "run_weekly", weekly)
     result = runner.invoke(app, ["run", "weekly", "--require-snapshot-today"])
     assert result.exit_code == 0, result.output
-    (call,) = pushes.calls
-    assert call["kind"] is ReportKind.WEEKLY
-    assert pushes.open_when_called == [0]
+    assert h.logged[0].status is RunStatus.SUCCEEDED
+    assert pushes.calls == []
 
 
 def test_the_push_settings_are_read_only_by_the_run_that_has_something_to_send(

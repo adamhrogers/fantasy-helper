@@ -1,9 +1,7 @@
-"""The head-to-head card in the daily run (lock-in v2 stage 2): it shows, and when it or the
-forecast or the weekly load breaks, only what it must be dropped (Postgres)."""
+"""A lock-in league's week in both runs (lock-in v2 stage 2): when the forecast, the weekly load or
+the head-to-head facts break, only what depends on them is dropped (Postgres)."""
 
-import json
-import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +23,6 @@ from fantasy_helper.pipeline.ingest import run_ingest
 from fantasy_helper.pipeline.preflight import Preflight
 from fantasy_helper.pipeline.weekly import LeagueWeekly, head_to_head, run_weekly
 from fantasy_helper.reports import daily as reports_daily
-from fantasy_helper.reports.head_to_head import head_to_head_card
 from fantasy_helper.reports.held import HELD_ID
 from fantasy_helper.storage.repositories import leagues
 from fantasy_helper.storage.tables import PlayerGameStatRow, ProjectionValueRow, RecommendationRow
@@ -131,17 +128,15 @@ def opponent_chance(cards: list[Card]) -> float | None:
     return chance
 
 
-def test_the_card_sits_between_the_recap_and_the_opponent_locks(
-    session: Session, tmp_path: Path
-) -> None:
-    cards = Run(session, tmp_path).cards()
-    kinds = [c.kind for c in cards]
-    assert ids(cards).count("head-to-head") == 1
-    at = ids(cards).index("head-to-head")
-    assert kinds[at + 1] is CardKind.OPPONENT_LOCKS
-    assert kinds[at - 1] in (CardKind.RECAP, CardKind.LOCK_OR_PASS)
-    assert CardKind.OPPONENT_LOCKS not in kinds[:at]
+def test_neither_report_has_the_side_by_side_card(session: Session, tmp_path: Path) -> None:
+    run = Run(session, tmp_path)
+    cards = run.cards()
+    assert CardKind.OPPONENT_LOCKS in [c.kind for c in cards]
     assert opponent_chance(cards) is not None
+    week = run.weekly()
+    assert week.report is not None
+    for card in [*cards, *week.report.cards]:
+        assert card.kind is not CardKind.HEAD_TO_HEAD
 
 
 def lock_calls(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -176,13 +171,12 @@ class Baseline:
         assert registry(run.session) == []  # and the next run starts from an empty registry
 
 
-@pytest.mark.parametrize("broken", ["facts", "card", "forecast", "load"])
+@pytest.mark.parametrize("broken", ["forecast", "load"])
 def test_a_failure_drops_only_what_depends_on_it(
     session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, broken: str
 ) -> None:
     run = Run(session, tmp_path)
     base = Baseline(run)
-    assert "head-to-head" in base.cards
     assert base.chance is not None
 
     loads: list[str] = []  # each load's platform: the other leagues' daily sheets load too
@@ -192,11 +186,7 @@ def test_a_failure_drops_only_what_depends_on_it(
         return load_weekly(*args, **kwargs)
 
     monkeypatch.setattr(daily_module, "load_weekly", counting_load)
-    if broken == "facts":
-        monkeypatch.setattr(daily_module, "head_to_head", boom)
-    elif broken == "card":
-        monkeypatch.setattr(daily_module, "head_to_head_card", boom)
-    elif broken == "forecast":
+    if broken == "forecast":
         monkeypatch.setattr(daily_module, "week_forecast", boom)
     else:
         monkeypatch.setattr(daily_module, "load_weekly", boom)
@@ -214,67 +204,39 @@ def test_a_failure_drops_only_what_depends_on_it(
     # What never goes: the lock calls (logged the same), the recap, the opponent-locks card.
     # The chance to win needs the forecast (ADR 0054), so it goes with it, and only with it.
     assert lock_calls(registry(session)) == lock_calls(base.calls)
-    assert (registry(session) == base.calls) == (broken in ("facts", "card"))
-    assert [i for i in base.cards if i != "head-to-head"] == [
-        i for i in ids(cards) if i != "head-to-head"
-    ]
+    assert ids(cards) == base.cards
     assert out.failure is None
-    chance = opponent_chance(cards)
-    if broken in ("facts", "card"):
-        assert chance == base.chance  # the forecast is untouched
-        assert "head-to-head" not in ids(cards)
-        assert loads.count(SLEEPER) == 1  # one load serves both
-    else:
-        assert chance is None  # only the chance goes
-        assert "head-to-head" in ids(cards)
+    assert opponent_chance(cards) is None
+    if broken == "forecast":
         assert loads.count(SLEEPER) == 1
-
-
-def test_the_logged_calls_are_the_same_with_and_without_the_card(
-    session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    run = Run(session, tmp_path)
-    with monkeypatch.context() as m:
-        m.setattr(daily_module, "head_to_head", lambda _ws: None)
-        without = Baseline(run)
-    assert "head-to-head" not in without.cards
-    with_card = run.daily()  # from an empty registry too
-    assert "head-to-head" in ids(list(with_card.report.cards))  # type: ignore[union-attr]
-    assert registry(session) == without.calls
-    assert with_card.calls == without.out.calls
 
 
 # Wednesday 21:30 Eastern: his game (tip 19:30) has started, and is not in the scores yet.
 WED_EVENING = datetime(2026, 11, 5, 1, 30, tzinfo=UTC)
 
 
-def week_text(session: Session, world: Any, now: datetime) -> tuple[list[str], str]:
-    """The real path: load the week, build the facts, build the card; every text the card says."""
+Side = tuple[str, str, list[date | None], int, int]
+
+
+def week_facts(session: Session, world: Any, now: datetime) -> list[Side]:
+    """The real path: load the week, build the facts. What they say of each starter, without the
+    averages and estimates."""
     facts = head_to_head(load_weekly(session, world.league, now=now))
     assert facts is not None
-    card = head_to_head_card(facts, daily=True)
-    rows: Any = dict(card.data)["rows"]
-    statuses = [
-        side["status"] for row in rows for side in (row["mine"], row["theirs"]) if side is not None
-    ]
-    shown = card.model_copy(update={"data": {"rows": rows}})  # the words, not the typed facts
-    return statuses, shown.model_dump_json()
-
-
-def items(week: tuple[list[str], str]) -> list[str]:
-    """The card's bullets with every number made a `#`: what is said, not how much."""
-    bullets = json.loads(week[1])["items"]
-    flat = [re.sub(r"avg \d+\.\d|not enough games", "avg", text) for text in bullets]
-    return [re.sub(r"\d+(\.\d+)?", "#", text) for text in flat]
+    return [
+        (p.name, p.status.value, [g.day for g in p.played], p.games_left,
+         p.games_without_projection)
+        for row in facts.rows for p in (row.mine, row.theirs) if p is not None
+    ]  # fmt: skip
 
 
 @pytest.mark.parametrize("projected", [True, False])
 def test_todays_game_is_still_to_come_whether_or_not_it_has_started_or_been_scored(
     session: Session, projected: bool
 ) -> None:
-    """Scores run through the day before the report, so a game today is "from today on" in the
-    wording, never "left" and never "hasn't played yet": with or without its box score stored,
-    with or without a projection, for both teams. Wednesday's game is today here."""
+    """Scores run through the day before the report, so a game today counts as still to come: with
+    or without its box score stored, with or without a projection, for both teams. Wednesday's
+    game is today here."""
     world = build_world(session, lock_in=True)
     if not projected:
         for name in ("A", "B", "D", "E"):
@@ -283,8 +245,8 @@ def test_todays_game_is_still_to_come_whether_or_not_it_has_started_or_been_scor
                     ProjectionValueRow.player_id == world.players[name]
                 )
             )
-    scored = week_text(session, world, WED_EVENING)  # Wednesday's box scores are stored
-    assert "from today on" in scored[1]
+    scored = week_facts(session, world, WED_EVENING)  # Wednesday's box scores are stored
+    assert len(scored) == 4  # both teams' two starters
     session.execute(
         delete(PlayerGameStatRow).where(
             PlayerGameStatRow.player_id.in_(world.players.values()),
@@ -292,16 +254,12 @@ def test_todays_game_is_still_to_come_whether_or_not_it_has_started_or_been_scor
         )
     )
     session.flush()
-    unscored = week_text(session, world, WED_EVENING)
-    # The numbers move (a stored box score joins the season average and the estimate's blend),
-    # the words and the games shown as played never do.
-    assert items(scored) == items(unscored)
-    for _statuses, text in (scored, unscored):
-        assert "Wed" not in text  # today's game is never listed among the games played
-        for wrong in ("Hasn't played", "hasn't played", "game left", "games left", "left"):
-            assert wrong not in text
-        assert "not locked" not in text.split("Not tapped")[-1].lower()
-    assert len(scored[0]) == 4  # both teams' two starters, as said on the card
+    # The numbers move (a stored box score joins the season average and the estimate's blend), what
+    # is played and what is to come never do.
+    assert week_facts(session, world, WED_EVENING) == scored
+    for _name, _status, played, left, unprojected in scored:
+        assert WED not in played
+        assert left + unprojected > 0
 
 
 # ---- the warning events a failure leaves (platform and kind only, never the message)
@@ -317,8 +275,6 @@ def warned(log: Log) -> list[dict[str, Any]]:
 @pytest.mark.parametrize(
     ("broken", "events"),
     [
-        ("facts", ["head_to_head_failed"]),
-        ("card", ["head_to_head_failed"]),
         ("forecast", ["matchup_forecast_failed"]),
         ("load", ["week_load_failed"]),
     ],
@@ -334,18 +290,15 @@ def test_a_daily_failure_warns_with_the_platform_and_the_kind_only(
     log = Log()
     monkeypatch.setattr(daily_module, "log", log)
     target = {
-        "facts": "head_to_head",
-        "card": "head_to_head_card",
         "forecast": "week_forecast",
         "load": "load_weekly",
     }[broken]
     monkeypatch.setattr(daily_module, target, boom)
     run.daily()
     got = warned(log)
-    # The other two leagues have a forecast too, for their main screens (ADR 0054).
-    # The week is loaded for every league, to check it (ADR 0057).
-    every = broken in ("forecast", "load")
-    platforms = [SLEEPER, "espn", "espn"] if every else [SLEEPER]
+    # Every league's week is loaded and forecast: for its main screen (ADR 0054), and to check it
+    # before any call (ADR 0057).
+    platforms = [SLEEPER, "espn", "espn"]
     assert sorted(got, key=str) == sorted(
         ({"event": e, "platform": p, "kind": "bug"} for e in events for p in platforms), key=str
     )
@@ -354,27 +307,14 @@ def test_a_daily_failure_warns_with_the_platform_and_the_kind_only(
 # ---- the weekly overview
 
 
-def test_the_weekly_overview_has_the_facts_and_the_card_after_the_matchup(
-    session: Session, tmp_path: Path
-) -> None:
+def test_the_weekly_sheet_keeps_the_facts(session: Session, tmp_path: Path) -> None:
     week = Run(session, tmp_path).weekly()
     assert week.sheet is not None
-    assert week.report is not None
-    facts = week.sheet.head_to_head
-    assert facts is not None
-    assert facts.rows
-    cards = ids(list(week.report.cards))
-    assert cards.count("head-to-head") == 1
-    at = cards.index("head-to-head")
-    after = {"weekly-matchup", "weekly-mismatch"} & set(cards)
-    assert after
-    assert all(cards.index(c) < at for c in after)  # after the matchup (and the mismatch) card
-    assert cards[at + 1] == "weekly-games"  # and before the games card, which follows directly
-    (card,) = [c for c in week.report.cards if c.id == "head-to-head"]
-    assert dict(card.data)["opponent"] == facts.opponent
+    assert week.sheet.head_to_head is not None
+    assert week.sheet.head_to_head.rows
 
 
-def test_a_weekly_facts_failure_drops_only_the_card(
+def test_a_weekly_facts_failure_drops_only_the_facts(
     session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     run = Run(session, tmp_path)
@@ -394,9 +334,7 @@ def test_a_weekly_facts_failure_drops_only_the_card(
     assert broken.sheet is not None
     assert broken.report is not None
     assert broken.sheet.head_to_head is None
-    assert [c.id for c in broken.report.cards] == [
-        c.id for c in healthy.report.cards if c.id != "head-to-head"
-    ]
+    assert [c.id for c in broken.report.cards] == [c.id for c in healthy.report.cards]
     assert registry(session) == calls
     assert (broken.calls, broken.new_calls) == (healthy.calls, healthy.new_calls)
     # The patched function is asked for every league (it is the real one that returns nothing
@@ -415,31 +353,16 @@ class WeekStartClock:
 
 
 @pytest.mark.parametrize("recap", [True, False])
-def test_the_card_shows_before_anyone_has_played_and_changes_nothing_else(
+def test_before_anyone_has_played_there_is_no_opponent_card(
     session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, recap: bool
 ) -> None:
-    """The opponent-locks card needs an opponent starter who has played; this one doesn't. With
-    the opponent stored and nobody played, the head-to-head card shows alone, and "lock-in-none"
-    (which depends on the lock and recap cards only) shows exactly when it would without it:
-    with a recap to show it doesn't, and with none (the recap is switched off here) it does."""
+    """The opponent-locks card needs an opponent starter who has played. "lock-in-none" shows only
+    when there is no recap either (the recap is switched off here)."""
     if not recap:
         monkeypatch.setattr(reports_daily, "_recap", lambda *_a, **_k: None)
     # Before the recorded snapshots there are no projections, which would hold the calls (ADR 0057).
     monkeypatch.setattr(daily_module, "preflight", lambda *_a, **_k: Preflight())
-    run = Run(session, tmp_path)
-    with monkeypatch.context() as m:
-        m.setattr(daily_module, "head_to_head", lambda _ws: None)
-        without = ids(list(run.daily(WeekStartClock()).report.cards))  # type: ignore[union-attr]
-    with_card = run.daily(WeekStartClock())
-    assert with_card.report is not None
-    cards = list(with_card.report.cards)
-    assert "head-to-head" in ids(cards)
-    assert CardKind.OPPONENT_LOCKS not in [c.kind for c in cards]
-    assert ("lock-in-none" in without) is (not recap)
-    assert [i for i in ids(cards) if i != "head-to-head"] == without
-    if not recap:
-        assert ids(cards).index("head-to-head") == ids(cards).index("lock-in-none") + 1
-    (card,) = [c for c in cards if c.id == "head-to-head"]
-    text = card.model_dump_json()
-    assert "No game before today" in text
-    assert "Not tapped (" not in text  # nobody has played, so nobody is untapped-after-playing
+    report = Run(session, tmp_path).daily(WeekStartClock()).report
+    assert report is not None
+    assert CardKind.OPPONENT_LOCKS not in [c.kind for c in report.cards]
+    assert ("lock-in-none" in ids(list(report.cards))) is (not recap)

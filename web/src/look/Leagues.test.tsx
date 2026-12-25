@@ -5,14 +5,14 @@ import type { LeagueScreen, LockTarget, LocksOut } from '../api/types';
 import { App } from '../App';
 import { card, categoryScreen, fail, fakeApi, fakeAuth, gameId, LEAGUE_A, LEAGUE_B, lockScreen, lockStarter, ME, move, night, ok, report, reports } from '../test-fixtures';
 
-// The lock-in and categories leagues in the new look, through the whole app: the taps go through
-// the same dashboard state as today's cards.
+// The lock-in and categories leagues, through the whole app: the taps go through the
+// same dashboard state as the cards'.
 
 const DAY = '2026-11-05'; // a Thursday
 const CATS = { ...LEAGUE_A, name: 'Test Cats', format: 'categories' as const };
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   window.localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-05T14:00:00Z') });
 });
@@ -47,7 +47,7 @@ const names = (section: string) =>
 describe('a lock-in league', () => {
   it('leads with the score from the locks tapped here, then decisions, locked players and the opponent', async () => {
     await open(LEAGUE_B, lockScreen());
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Score', 'Lock or wait', 'Locked', 'Rivals’ locks']);
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Score', 'Lock or wait', 'Locked', 'Locked an earlier game?', 'Rivals’ locks']);
     const score = region('Score');
     expect(score).toHaveTextContent('You44.54.5 aheadRivals40.0');
     expect(within(score).getByRole('img', { name: 'You: 1 of 5 locked' })).toBeInTheDocument();
@@ -93,6 +93,40 @@ describe('a lock-in league', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('The server had a problem.');
     expect(screen.getByRole('button', { name: 'I locked Mine High' })).toBeEnabled();
     expect(region('Score')).toHaveTextContent('You44.5');
+  });
+
+  it('records my own lock on an earlier game, though he can still lock a later one', async () => {
+    const { user, api } = await open(LEAGUE_B, lockScreen());
+    const earlier = region('Locked an earlier game?');
+    await user.click(within(earlier).getByRole('button', { name: /^Locked an earlier game\?/ }));
+    const games = within(earlier).getByRole('group', { name: 'Which game Mine High locked' });
+    expect(within(games).getAllByRole('button').map((b) => b.textContent)).toEqual(['Mon 20.0']); // Wednesday's is above
+    await user.click(within(games).getByRole('button'));
+    const target: LockTarget = { league_id: LEAGUE_B.id, player_id: lockStarter(2, '').player_id, game_id: gameId(2, 2) };
+    expect(api.lock).toHaveBeenCalledWith(target);
+    expect(await screen.findByRole('button', { name: 'Mine High, Mon 20.0' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'I locked Mine High' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Locked an earlier game?' })).toBeNull(); // nobody left to mark
+
+    await user.click(screen.getByRole('button', { name: 'Mine High, Mon 20.0' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(api.unlock).toHaveBeenCalledWith(target);
+    expect(await screen.findByRole('button', { name: 'I locked Mine High' })).toBeInTheDocument();
+    expect(region('Locked an earlier game?')).toBeInTheDocument();
+  });
+
+  it('holds a player’s other lock button while a tap on him is being saved', async () => {
+    let finish = () => {};
+    const lock = vi.fn((target: LockTarget) => new Promise((done) => (finish = () => done(ok({ ...target, locked_at: '2026-11-05T10:00:00Z' })))));
+    const { user } = await open(LEAGUE_B, lockScreen(), { lock });
+    await user.click(screen.getByRole('button', { name: /^Locked an earlier game\?/ }));
+    await user.click(screen.getByRole('button', { name: 'Mon 20.0' }));
+    expect(screen.getByRole('button', { name: 'I locked Mine High' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'I locked Mine Low' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'I locked Mine High' }));
+    expect(lock).toHaveBeenCalledTimes(1);
+    finish();
+    expect(await screen.findByRole('button', { name: 'Mine High, Mon 20.0' })).toBeInTheDocument();
   });
 
   it('takes the opponent’s locks one tap per game, and undoes them', async () => {

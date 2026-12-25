@@ -1,4 +1,4 @@
-// The numbers behind the new look's screens. Every one was computed by the server and saved with
+// The numbers behind each league's screen. Every one was computed by the server and saved with
 // the morning's report (ADR 0054); this file only reads, words and places them, with no drawing.
 import type { Card, CategoryBar, CategoryBoard, LastNight, LeagueScreen, PlayerNight, ReportDocument, RosterPlayer } from '../api/types';
 import { formatPoints, weekday } from './chart';
@@ -103,8 +103,8 @@ const NIGHT_CARDS = new Set([
   'daily-no-games',
 ]);
 
-/** Cards a lock-in screen draws as its score, buttons and lists. The side by side table is left out
- *  on purpose: the approved design drops it. */
+/** Cards a lock-in screen draws as its score, buttons and lists. The side by side table is no longer
+ *  written (ADR 0056), and one in a report saved before that is left out on purpose. */
 const LOCK_CARDS = new Set(['lock-in-recap', 'lock-in-none', 'head-to-head']);
 
 /** The report's cards the screen has no place for, so they are shown as cards under More

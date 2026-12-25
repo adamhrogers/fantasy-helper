@@ -20,7 +20,7 @@ This describes the look approved on 2026-12-24: one screen per league, in `web/s
 | League | Order |
 |---|---|
 | Points | The week's graph and the chance to win, moves, games left |
-| Lock-in | The score from the locks tapped in the app, players to lock or wait on, players already locked (most points first), the opponent's locks |
+| Lock-in | The score from the locks tapped in the app, players to lock or wait on, players already locked (most points first), your earlier games you can still mark as locked, the opponent's locks |
 | Categories | The count winning, losing and tied, then a bar for each category |
 
 - Don't pair the two teams' players by rank. Adam dropped that section. Two teams next to each other, as in Last night, is fine.

@@ -27,3 +27,10 @@ Locks can't be read from the platform: Sleeper's weekly numbers fit no rule agai
 - **Reports saved before this change have no ids on their cards,** so their lock cards have no button; the next morning's do.
 - **The table is user-made data, so it is backed up:** the nightly backup copies it (ADR 0031). `scripts/readonly-setup.sh` must be re-run for the read-only login to see it ([runbooks/read-only-access.md](../runbooks/read-only-access.md)).
 - **Not built:** the opponent's locks, the head-to-head ranking and calls that weigh what the opponent has locked (roadmap, "Direction: lock-in v2").
+
+## Update, 2026-12-25: a lock can be recorded late
+The lock button only offers a player's most recent game, and only until his next one tips off. Someone who locked in Sleeper and forgot to tap had no way to say so once he had played again. **The league screen now has "Locked an earlier game?"**, closed by default: each of the user's unlocked starters, with a tap for each game he played this week that has no button above. It works like the opponent's locks (ADR 0037): same taps, same table, same routes, and the first tap is the one that counts. A tapped player moves to the Locked list, where the undo is.
+
+- **It is a record, not advice.** The app can't check it against Sleeper, so it takes the user's word, and nothing about the logged calls changes. `locked_at` stays the time of the tap, so a late one is recorded after the call's deadline. A future grade of followed calls has to treat a late tap as "locked, time unknown", not as an ignored call.
+- **The same limit as the opponent's taps:** a game played while on the bench can be tapped, though it never counts.
+- **Rejected: listing all his games in Lock or wait.** Most days there is nothing to correct, and that list is for decisions.

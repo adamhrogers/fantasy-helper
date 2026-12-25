@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-29 (stages 1 and 2 of 3) · builds on ADR 0005 (append-only evidence), 0020 (hot reads), 0022 (one box score for every league), 0033 (the daily report) and 0034 (locks come from the user)
 
+**Update, 2026-12-25 (ADR 0056):** the head-to-head card of stage 2 is gone from both reports. Its facts stay on the weekly sheet for Claude's tools.
+
 Lock-in v2 comes in three stages (roadmap, "Direction: lock-in v2"). Stages 1 and 2 are one PR each, and stage 3 is split into steps 3A, 3B and 3C (the plan is at the end). They are: (1) the opponent's locks and a real mid-week chance to win, (2) a head-to-head view of both teams' best players, (3) lock calls that maximize the chance to win the matchup. The Decision below is stage 1; each later stage adds an Update at the end.
 
 ## Decision

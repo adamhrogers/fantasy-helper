@@ -65,7 +65,7 @@ from fantasy_helper.pipeline.reconcile import LeagueCheck, reconcile
 from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
-from fantasy_helper.pipeline.weekly import WeekForecast, head_to_head, log_odds, week_forecast
+from fantasy_helper.pipeline.weekly import WeekForecast, log_odds, week_forecast
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.daily import (
     daily_report,
@@ -73,7 +73,6 @@ from fantasy_helper.reports.daily import (
     lock_in_unavailable,
     opponent_locks_card,
 )
-from fantasy_helper.reports.head_to_head import head_to_head_card
 from fantasy_helper.reports.held import held_card
 from fantasy_helper.reports.moves import daily_move_cards
 from fantasy_helper.reports.recap import recap_cards
@@ -607,7 +606,7 @@ def _lock_in_cards(
     # and a tap since the call was logged changes that (ADR 0037). The screen shows the logged one.
     matchup = None if views.forecast is None else views.forecast.matchup
     return _LockIn(
-        cards=lock_in_cards(sheet, calls, matchup, views.head_to_head),
+        cards=lock_in_cards(sheet, calls, matchup),
         sheet=sheet,
         calls=logged_calls,
         new=new,
@@ -622,15 +621,14 @@ def _lock_in_cards(
 class _Views:
     sheet: WeeklySheet | None = None  # the week ahead
     forecast: WeekForecast | None = None
-    head_to_head: Card | None = None
     failure: FailureKind | None = None  # the forecast broke
 
 
 def _weekly_views(league: League, week: _Week) -> _Views:
     """The week ahead, its forecast (the opponent card's chance to win, ADR 0037, and the main
-    screen's) and the head-to-head card, from the week already loaded. The forecast and the card
-    fail independently: a failure in either drops only that one, and never the calls, the recap or
-    the opponent card. (A week that failed to load holds the calls, so it never gets here.)"""
+    screen's), from the week already loaded. A failure costs only the forecast, never the calls,
+    the recap or the opponent card. (A week that failed to load holds the calls, so it never gets
+    here.)"""
     platform = league.platform.value
     weekly = week.sheet
     if weekly is None:
@@ -642,13 +640,7 @@ def _weekly_views(league: League, week: _Week) -> _Views:
     except Exception as exc:
         failure = classify_exception(exc)
         log.warning("matchup_forecast_failed", platform=platform, kind=failure.value)
-    card: Card | None = None
-    try:
-        facts = head_to_head(weekly)
-        card = head_to_head_card(facts, daily=True) if facts is not None else None
-    except Exception as exc:
-        log.warning("head_to_head_failed", platform=platform, kind=classify_exception(exc).value)
-    return _Views(weekly, forecast, card, failure)
+    return _Views(weekly, forecast, failure)
 
 
 def check_summary(checks: list[LeagueCheck]) -> str:

@@ -106,9 +106,9 @@ This is the real API on its own fresh `_demo` database, with a pretend sign-in s
 Open `http://localhost:5183` in whichever browser tool you have:
 
 1. Sign in as `demo@example.com` with any made-up password.
-2. **Today:** two lock cards and a recap. Press "I locked this", reload, and check it's still locked. Press "Undo".
-3. **This Week:** the matchup chart and cards.
-4. **Try the new look** (the link at the top of Today): the league menu holds three made-up points leagues, a busy one, a quiet one and one whose calls are on hold (`demo_points.py`), and a lock-in and a categories league (`demo_formats.py`). "Demo League" is a lock-in screen built by the real code on November numbers, so its calls are past their deadline and show no suggestion. Open a move, the yellow line, a lock card and a category, tap a lock and undo it, tap one for the opponent, and look at each tab under More and the light mode.
+2. The **league menu** at the top holds three made-up points leagues, a busy one, a quiet one and one whose calls are on hold (`demo_points.py`), and a lock-in and a categories league (`demo_formats.py`). "Demo League" is a lock-in screen built by the real code on November numbers, so its calls are past their deadline and show no suggestion. Look at each one, in dark and light mode.
+3. Open a move, the yellow line, a lock card, a category, and each tab under **More**.
+4. In the lock-in league, tap a lock, reload, check it's still locked, and undo it. Tap one for the opponent.
 5. Whatever you changed, at phone width (375) too.
 6. Check the console for errors, then sign out.
 

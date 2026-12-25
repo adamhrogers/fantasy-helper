@@ -1,7 +1,7 @@
-"""The head-to-head view (lock-in stage 2, ADR 0037): the pairing engine, the facts, the builder
-and the card (no database). Made-up names only."""
+"""The head-to-head facts (lock-in stage 2, ADR 0037): the pairing engine, the facts and the
+builder (no database). The weekly sheet keeps them; no report draws them (ADR 0056). Made-up names
+only."""
 
-import json
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
@@ -19,18 +19,13 @@ from fantasy_helper.domain.facts import (
     HeadToHeadStatus,
     SheetKind,
 )
-from fantasy_helper.domain.league import League, LineupMode, Platform
+from fantasy_helper.domain.league import LineupMode
 from fantasy_helper.domain.player import Position
-from fantasy_helper.domain.reports import MAX_ITEM_LENGTH, MAX_ITEMS, CardKind, ReportKind
 from fantasy_helper.engine.distributions import GameDistribution
 from fantasy_helper.engine.head_to_head import RankedInput, pair_by_rank, rank
 from fantasy_helper.engine.schedule import PlayerWeek
-from fantasy_helper.facts.lock_in import GameScore, LockInSheet, OpponentStarter, OpponentWeek
 from fantasy_helper.facts.weekly import TeamWeek, WeekPlayer
 from fantasy_helper.pipeline.weekly import head_to_head, lock_in_value
-from fantasy_helper.reports.daily import lock_in_cards
-from fantasy_helper.reports.head_to_head import head_to_head_card, status_text
-from fantasy_helper.reports.weekly import weekly_report
 from tests.contract.conftest import recorded
 
 MON, TUE, WED, SAT = date(2026, 11, 2), date(2026, 11, 3), date(2026, 11, 4), date(2026, 11, 7)
@@ -333,224 +328,18 @@ def test_the_opponent_is_never_not_locked_anywhere() -> None:
     their_statuses = {r.theirs.status for r in h.rows if r.theirs}
     assert HeadToHeadStatus.NOT_LOCKED not in their_statuses
     assert their_statuses == {HeadToHeadStatus.NOT_KNOWN}
-    card = head_to_head_card(h, daily=True)
-    rows: Any = card.data["rows"]
-    for row in rows:
-        side = row["theirs"]
-        if side:
-            assert "not locked" not in side["status"].lower()
-            assert "Not tapped" in side["status"]
-    their_items = [i for i in card.items if i.startswith(("1. Them", "2. Them", "3. Them"))]
-    assert their_items
-    assert not any("not locked" in i.lower() for i in their_items)
-    # the body names the idea once, about "not tapped", never "not locked" for the opponent
-    assert "Not tapped" in card.body
-    assert "not locked" not in (card.title + card.body).lower()
 
 
-# ---- the card --------------------------------------------------------------------------------
+def test_games_ruled_out_or_without_a_projection_are_counted_apart() -> None:
+    def games(p: WeekPlayer) -> tuple[int, int, int]:
+        player = only(head_to_head(weekly(team("Me", p), team("Them", wp("Filler")))), "mine")
+        return player.games_left, player.games_ruled_out, player.games_without_projection
 
-
-def make_h2h(mine: list[WeekPlayer], theirs: list[WeekPlayer]) -> FactHeadToHead:
-    h = head_to_head(weekly(team("Me", *mine), team("Them", *theirs)))
-    assert h is not None
-    return h
-
-
-def text_of(player: WeekPlayer, *, opponent: bool) -> str:
-    h = make_h2h(
-        [player] if not opponent else [wp("Filler")], [player] if opponent else [wp("Filler")]
-    )
-    return status_text(only(h, "theirs" if opponent else "mine"))
-
-
-def test_status_wording() -> None:
-    assert text_of(wp("A", locked=51.0, played=(33.0, 51.0), locked_day=TUE), opponent=False) == (
-        "Locked Tue at 51.0"
-    )
-    assert text_of(wp("A", locked=51.0, played=(51.0,), locked_day=None), opponent=True) == (
-        "Locked at 51.0"
-    )
-    mine = text_of(wp("A", SAT, SAT, played=(33.0,)), opponent=False)
-    assert mine.startswith("Not locked (Mon 33.0), 2 games from today on, est. ")
-    assert " ± " in mine
-    theirs = text_of(wp("A", SAT, played=(29.5,)), opponent=True)
-    assert theirs.startswith("Not tapped (Mon 29.5), 1 game from today on, est. ")
-    assert text_of(wp("A", SAT, SAT, SAT), opponent=False).startswith(
-        "No game before today, 3 games from today on, est. "
-    )
-    assert (
-        text_of(wp("A", average=None), opponent=False)
-        == "No games before today or from today on this week"
-    )
-    assert text_of(wp("A", played=(33.0,)), opponent=False) == (
-        "Not locked (Mon 33.0), no games from today on, done for the week, est. 33.0"
-    )
-    done_theirs = text_of(wp("A", played=(20.0, 30.0), played_days=(MON, TUE)), opponent=True)
-    assert done_theirs.startswith(
-        "Not tapped (Mon 20.0, Tue 30.0), no games from today on, done for the week, est. 30.0 ± "
-    )
-
-
-def out_week(*days: date, ruled_out: int) -> tuple[Any, ...]:
-    return tuple(
-        (d, GameDistribution(0.0, 0.0, 0.0) if i < ruled_out else GameDistribution(30.0, 9.0))
-        for i, d in enumerate(days)
-    )
-
-
-def ruled_out_player(
-    name: str, ruled_out: int, total: int, played: tuple[float, ...]
-) -> WeekPlayer:
-    pid = uuid4()
-    pos = (Position.PG,)
-    games = out_week(*([SAT] * total), ruled_out=ruled_out)
-    return WeekPlayer(
-        pid, name, "BOS", pos, "UTIL", PlayerWeek(pid, pos, games), 30.0,
-        played[-1] if played else None, played_points=played,
-        played_days=(MON, TUE)[: len(played)],
+    pid, pos = uuid4(), (Position.PG,)
+    out, plays = GameDistribution(0.0, 0.0, 0.0), GameDistribution(30.0, 9.0)
+    ruled = WeekPlayer(
+        pid, "A", "BOS", pos, "UTIL", PlayerWeek(pid, pos, ((SAT, out), (SAT, plays))), 30.0, None,
+        played_points=(), played_days=(),
     )  # fmt: skip
-
-
-@pytest.mark.parametrize("opponent", [False, True])
-def test_games_he_is_ruled_out_of_are_said_so_and_he_is_not_done(opponent: bool) -> None:
-    def text(ruled: int, total: int, played: tuple[float, ...]) -> str:
-        p = ruled_out_player("A", ruled, total, played)
-        filler = wp("Filler")
-        h = make_h2h([filler], [p]) if opponent else make_h2h([p], [filler])
-        player = only(h, "theirs" if opponent else "mine")
-        assert player.games_ruled_out == ruled
-        assert player.games_left == total
-        return status_text(player)
-
-    label = "Not tapped" if opponent else "Not locked"
-    assert text(1, 1, (33.0,)).startswith(
-        f"{label} (Mon 33.0), 1 game from today on (ruled out), est. 33.0"
-    )
-    assert "done for the week" not in text(1, 1, (33.0,))
-    assert text(2, 2, ()) == "No game before today, 2 games from today on (all ruled out), est. 0.0"
-    assert text(1, 3, ()).startswith(
-        "No game before today, 3 games from today on (1 ruled out), est. "
-    )
-    assert "ruled out" not in text(0, 2, (33.0,))
-    unprojected = status_text(
-        only(make_h2h([wp("A", played=(33.0,), no_projection=(SAT,))], [wp("B")]), "mine")
-    )
-    assert "ruled out" not in unprojected
-
-
-def test_a_game_with_no_projection_is_never_called_done() -> None:
-    unprojected = text_of(wp("A", played=(33.0,), no_projection=(SAT, SAT)), opponent=False)
-    assert "done for the week" not in unprojected
-    assert "2 games from today on with no projection" in unprojected
-    fresh = text_of(wp("A", no_projection=(SAT,)), opponent=True)
-    assert fresh == "No game before today, 1 game from today on with no projection, no estimate"
-    mixed = text_of(wp("A", SAT, played=(33.0,), no_projection=(SAT,)), opponent=False)
-    assert "1 game from today on, 1 more with no projection" in mixed
-
-
-def test_a_missing_day_is_left_out_not_a_failure() -> None:
-    bare = wp("A", SAT, played=(33.0,), played_days=())
-    assert text_of(bare, opponent=False).startswith("Not locked (33.0), 1 game from today on")
-    assert text_of(wp("A", locked=40.0, played=(40.0,), played_days=()), opponent=False) == (
-        "Locked at 40.0"
-    )
-
-
-def long_team(prefix: str, n: int) -> list[WeekPlayer]:
-    return [
-        wp(f"{prefix} {'Longname' * 6} {i}", SAT, SAT, average=50.0 - i, played=(33.0, 40.0))
-        for i in range(n)
-    ]
-
-
-def test_card_limits_hold_with_long_names_and_a_full_lineup() -> None:
-    card = head_to_head_card(make_h2h(long_team("Mine", 13), long_team("Theirs", 13)), daily=True)
-    assert card.id == "head-to-head"
-    assert card.kind is CardKind.HEAD_TO_HEAD
-    assert len(card.title) <= 120
-    assert len(card.body) <= 1000
-    assert len(card.items) <= MAX_ITEMS
-    assert all(len(i) <= MAX_ITEM_LENGTH for i in card.items)
-    json.dumps(card.data)  # JSON-safe
-
-
-def test_items_and_rows_say_the_same_thing() -> None:
-    h = make_h2h(
-        [wp("Mia", SAT, average=44.1, played=(33.0,)), wp("Max", average=20.0)],
-        [wp("Tom", SAT, average=45.0, played=(29.5,))],
-    )
-    card = head_to_head_card(h, daily=False)
-    rows: Any = card.data["rows"]
-    assert [r["rank"] for r in rows] == [1, 2]
-    expected_items: list[str] = []
-    for r in rows:
-        for who, key in (("You", "mine"), ("Them", "theirs")):
-            s = r[key]
-            expected_items.append(
-                f"{r['rank']}. {who}: no counterpart"
-                if s is None
-                else f"{r['rank']}. {who}: {s['name']} ({s['slot']}), {s['average']}. {s['status']}"
-            )
-    assert list(card.items) == expected_items
-    assert rows[1]["theirs"] is None
-    assert rows[0]["mine"]["average"] == "avg 44.1"
-    assert "taps" not in card.body.lower()  # the weekly card has no "next report" line
-    assert "next report" in head_to_head_card(h, daily=True).body
-    assert "—" not in card.body + "".join(card.items)
-
-
-# ---- where the card sits ---------------------------------------------------------------------
-
-
-def lock_sheet(opponent: OpponentWeek | None = None) -> LockInSheet:
-    league = League(user_id=uuid4(), platform=Platform.SLEEPER, external_id="1", season=2027,
-                    name="League", my_team_external_id="1")  # fmt: skip
-    return LockInSheet(
-        league=league, rules=RULES, settings_version=1, for_date=WED, week=3,
-        week_start=MON, week_end=date(2026, 11, 8), projection_snapshot_ids=(uuid4(),),
-        prior_cv=0.385, starters=(), opponent=opponent,
-    )  # fmt: skip
-
-
-def test_daily_order_is_calls_recap_then_head_to_head_then_opponent_locks() -> None:
-    card = head_to_head_card(make_h2h([wp("A")], [wp("B")]), daily=True)
-    cards = lock_in_cards(lock_sheet(), [], None, card)
-    assert [c.id for c in cards] == ["lock-in-none", "head-to-head"]
-    played = OpponentStarter(uuid4(), "Zed", "UTIL", (GameScore(uuid4(), MON, 20.0, True),), None)
-    both = lock_in_cards(lock_sheet(OpponentWeek("2", "Them", (played,))), [], None, card)
-    assert [c.id for c in both] == ["lock-in-none", "head-to-head", "opponent-locks"]
-    # the card never decides whether "lock-in-none" appears
-    assert [c.id for c in lock_in_cards(lock_sheet(), [], None, None)] == ["lock-in-none"]
-
-
-def fact_sheet_with(h: FactHeadToHead | None, mismatch: bool = False) -> FactSheet:
-    from fantasy_helper.domain.facts import FactMatchup, FactTotalCheck
-
-    return sheet(
-        matchup=FactMatchup(opponent="Them", my_points=1, my_sd=1, their_points=1, their_sd=1,
-                            win_probability=0.5),
-        banked_checks=(
-            (FactTotalCheck(name="Me", mine=True, ours=10.0, reported=50.0, platform="ESPN"),)
-            if mismatch
-            else ()
-        ),
-        head_to_head=h,
-    )  # fmt: skip
-
-
-@pytest.mark.parametrize("mismatch", [False, True])
-def test_weekly_places_it_after_the_matchup_and_any_mismatch_card(mismatch: bool) -> None:
-    h = make_h2h([wp("A")], [wp("B")])
-    doc = weekly_report(
-        fact_sheet_with(h, mismatch), [], user_id=uuid4(), generated_at=NOW, lock_in=True
-    )
-    ids = [c.id for c in doc.cards]
-    expected = ["weekly-matchup"] + (["weekly-mismatch"] if mismatch else []) + ["head-to-head"]
-    assert ids[: len(expected)] == expected
-    assert doc.kind is ReportKind.WEEKLY
-
-
-def test_no_card_without_facts() -> None:
-    doc = weekly_report(fact_sheet_with(None), [], user_id=uuid4(), generated_at=NOW)
-    assert "head-to-head" not in [c.id for c in doc.cards]
+    assert games(ruled) == (2, 1, 0)
+    assert games(wp("A", SAT, played=(33.0,), no_projection=(SAT,))) == (1, 0, 1)

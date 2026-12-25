@@ -2,10 +2,10 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Card, LockTarget } from '../api/types';
-import { LEAGUE_B, ME, NOW, card, fail, ok, report, reports } from '../test-fixtures';
+import { LEAGUE_B, card, fail, ok, report } from '../test-fixtures';
 import type { LockActions } from './LockControl';
 import { gameLabel, opponentPlayersOf } from './OpponentLocks';
-import { ReportsView } from './ReportsView';
+import { ReportCards } from './ReportCards';
 
 const PLAYER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const MON = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -28,9 +28,8 @@ function actions(overrides: Partial<LockActions> = {}): LockActions {
   };
 }
 
-function view(a: LockActions | undefined, c = opponentCard()) {
-  return render(<ReportsView reports={reports('2026-11-16', [report(LEAGUE_B, { cards: [c] })])} me={ME} now={NOW} lockActions={a} />);
-}
+const cardsOf = (a: LockActions | undefined, c = opponentCard()) => <ReportCards report={report(LEAGUE_B, { cards: [c] })} cards={[c]} espnIds={{}} lockActions={a} />;
+const view = (a: LockActions | undefined, c = opponentCard()) => render(cardsOf(a, c));
 
 describe('reading the opponent card', () => {
   it('reads each starter and the games he played', () => {
@@ -67,7 +66,7 @@ describe('the taps on the opponent card', () => {
     expect(a.lock).toHaveBeenCalledWith(target(WED));
 
     const locked = actions({ locks: { locks: [{ ...target(WED), locked_at: '2026-11-16T15:00:00Z' }] } });
-    rerender(<ReportsView reports={reports('2026-11-16', [report(LEAGUE_B, { cards: [opponentCard()] })])} me={ME} now={NOW} lockActions={locked} />);
+    rerender(cardsOf(locked));
     expect(screen.getByText(/Locked Wed 45\.5\./)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Mon 25.0' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));
@@ -81,7 +80,7 @@ describe('the taps on the opponent card', () => {
     expect(screen.getByRole('button', { name: 'Mon 25.0' })).toBeEnabled();
   });
 
-  it('draws no taps where locks can’t be sent (the weekly view)', () => {
+  it('draws no taps where locks can’t be sent', () => {
     view(undefined);
     expect(screen.getByText('Week 3 vs Them: 62% to win')).toBeInTheDocument();
     expect(screen.queryAllByRole('button')).toHaveLength(0);

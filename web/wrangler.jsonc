@@ -8,7 +8,7 @@
   "compatibility_date": "2026-11-16",
   "assets": {
     "directory": "./dist",
-    // Any path that isn't a file serves index.html, so /today and /week open the app.
+    // Any path that isn't a file serves index.html, so any address opens the app.
     "not_found_handling": "single-page-application"
   }
 }

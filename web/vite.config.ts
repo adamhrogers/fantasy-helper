@@ -46,13 +46,13 @@ export default defineConfig(({ mode }) => {
           id: '/',
           name: 'Fantasy Helper',
           short_name: 'Fantasy',
-          description: 'Your daily fantasy basketball report and weekly plan.',
+          description: 'Your fantasy basketball leagues, one screen each, every morning.',
           start_url: '/',
           scope: '/',
           display: 'standalone',
           orientation: 'portrait',
-          theme_color: '#14181f',
-          background_color: '#14181f',
+          theme_color: '#17191d',
+          background_color: '#0b0c0e',
           icons: [
             { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
             { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -63,6 +63,7 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     test: {
+      css: { include: [/look\.css\?raw/] }, // read as text by delivery.test.ts; Vitest blanks CSS otherwise
       environment: 'jsdom',
       setupFiles: ['./src/test-setup.ts'],
       include: ['src/**/*.test.{ts,tsx}', 'build-id.test.ts', 'headers.test.ts'],
