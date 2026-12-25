@@ -8,20 +8,41 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, pool, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 from typer.testing import CliRunner
 
 from fantasy_helper.cli.main import app
+from fantasy_helper.storage import migrate
 from fantasy_helper.storage.db import make_engine, normalize_url
+from tests.integration.conftest import fresh_database
 
-pytestmark = pytest.mark.db
+# A role belongs to the whole Postgres server, not to one database, so under `pytest -n` these all
+# run in one worker.
+pytestmark = [pytest.mark.db, pytest.mark.xdist_group("fh_readonly")]
 
 SQL = (Path(__file__).parents[2] / "scripts" / "readonly-login.sql").read_text()
 PASSWORD = "test-only-password"  # noqa: S105 (the role is dropped again after each test)
 KEPT_OUT = {"platform_credentials", "push_subscriptions"}
 WRITES = ("INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER")
+
+
+@pytest.fixture(scope="module")
+def database_url(server_url: str) -> Iterator[str]:
+    """Always the same database, whichever worker this is. A role can't be dropped while any
+    database still grants it something, so if a run is killed here, the next one has to find and
+    drop the database it left behind."""
+    with fresh_database(server_url, "readonly") as url:
+        yield url
+
+
+@pytest.fixture(scope="module")
+def engine(database_url: str) -> Iterator[Engine]:
+    migrate.upgrade(database_url, "head")
+    engine = make_engine(database_url, poolclass=pool.NullPool)
+    yield engine
+    engine.dispose()
 
 
 def apply_login(engine: Engine) -> None:

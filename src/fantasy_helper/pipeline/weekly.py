@@ -11,7 +11,7 @@ Per league, for the rest of the matchup week:
 
 The moves and the matchup forecast are calls: logged in the registry before tip-off (ADR 0005).
 The daily run usually logs both first (`pipeline.stream_calls`, ADR 0048; `pipeline.odds_calls`,
-ADR 0053): a call it already logged is found by its key and shown as logged, never added twice.
+ADR 0054): a call it already logged is found by its key and shown as logged, never added twice.
 """
 
 import math
@@ -329,7 +329,7 @@ class WeekForecast:
 
 def week_forecast(ws: WeeklySheet) -> WeekForecast:
     """Both teams' projected week, my chance to win and the graph. The daily run builds the main
-    screen (ADR 0053) and a lock-in league's opponent card (ADR 0037) from it, and the weekly run
+    screen (ADR 0054) and a lock-in league's opponent card (ADR 0037) from it, and the weekly run
     its overview, so the two can't work the same week out differently. Both teams are sorted by
     player id first: database row order isn't fixed, and could decide who starts in a tie."""
     points = bool(ws.rules.scoring.weights)
@@ -362,7 +362,7 @@ def log_odds(
 ) -> LoggedOdds | None:
     """Log the chance to win under the key both runs use, or find the one already logged, and
     give back the forecast to show: the logged one, so the number shown is the number graded
-    (ADR 0053). None: no chance to log, or every game left this week has tipped."""
+    (ADR 0054). None: no chance to log, or every game left this week has tipped."""
     if ws.first_tip_utc is None or ws.first_tip_utc <= now:
         return None
     odds = odds_call(ws, forecast.matchup, forecast.totals, user=user, now=now)

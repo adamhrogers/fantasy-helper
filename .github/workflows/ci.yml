@@ -16,23 +16,36 @@ jobs:
   python:
     name: Lint, types, contracts, tests
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:17
-        env:
-          POSTGRES_USER: fh
-          POSTGRES_PASSWORD: fh
-          POSTGRES_DB: fh_test
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U fh -d fh_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
+    timeout-minutes: 15
     env:
       FH_TEST_DATABASE_URL: postgresql://fh:fh@localhost:5432/fh_test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 2  # a PR is checked out merged into its base, so HEAD^1 is the base
+
+      # A PR that only changes docs skips the slow steps (ADR 0053). It's decided here, step by
+      # step, and not with `paths` on the workflow: main requires this job, and a required check
+      # that never starts blocks the PR forever. A push to main always runs everything, because a
+      # newer push cancels the run before it, so the newest run has to cover both.
+      - name: Does this need the Python checks?
+        id: changes
+        run: |
+          docs_only=false
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            printf '%s\n' "$files"
+            docs_only="$(printf '%s\n' "$files" | scripts/ci-docs-only.sh)"
+          fi
+          [ "$docs_only" != true ] || echo "::notice::Only docs changed: skipping types, contracts and tests"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+
+      # A step and not a `services:` container, which would start for a docs PR too.
+      - name: Start Postgres
+        if: steps.changes.outputs.docs_only != 'true'
+        run: |
+          docker run -d --name postgres -p 5432:5432 \
+            -e POSTGRES_USER=fh -e POSTGRES_PASSWORD=fh -e POSTGRES_DB=fh_test postgres:17
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with:
@@ -41,6 +54,7 @@ jobs:
       - name: Install
         run: uv sync --locked
 
+      # Ruff also checks the code blocks in Markdown files, so a docs PR runs it too.
       - name: Ruff lint
         run: uv run ruff check .
 
@@ -48,15 +62,31 @@ jobs:
         run: uv run ruff format --check .
 
       - name: mypy (strict)
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run mypy
 
       - name: Import contracts
+        if: steps.changes.outputs.docs_only != 'true'
         run: uv run lint-imports
 
+      # Over TCP: while the image sets itself up, its temporary server answers on the socket only.
+      - name: Wait for Postgres
+        if: steps.changes.outputs.docs_only != 'true'
+        run: |
+          for _ in $(seq 1 60); do
+            if docker exec postgres pg_isready -q -h localhost -U fh -d fh_test; then exit 0; fi
+            sleep 1
+          done
+          docker logs postgres
+          exit 1
+
+      # One worker per core, each with its own database (tests/integration/conftest.py).
       - name: Tests
-        run: uv run pytest
+        if: steps.changes.outputs.docs_only != 'true'
+        run: uv run pytest -n auto --durations=10
 
       - name: Migrations match models
+        if: steps.changes.outputs.docs_only != 'true'
         env:
           DATABASE_URL: ${{ env.FH_TEST_DATABASE_URL }}
         run: |
@@ -65,6 +95,7 @@ jobs:
 
       - name: Check for a LangSmith key
         id: langsmith
+        if: steps.changes.outputs.docs_only != 'true'
         run: echo "configured=${{ secrets.LANGSMITH_API_KEY != '' }}" >> "$GITHUB_OUTPUT"
 
       - name: LangSmith smoke trace

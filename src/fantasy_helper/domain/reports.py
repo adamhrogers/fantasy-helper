@@ -94,7 +94,7 @@ class ReportDocument(DomainModel):
     generated_at: UtcDatetime
     cards: tuple[Card, ...]
     engine_only: bool = False  # the brain failed, so this shipped with code-computed numbers only
-    # Daily reports: what the league's main screen draws (ADR 0053). None in a weekly report, in
+    # Daily reports: what the league's main screen draws (ADR 0054). None in a weekly report, in
     # every report saved before it existed, and when it couldn't be built: the app shows the cards.
     screen: LeagueScreen | None = None
 

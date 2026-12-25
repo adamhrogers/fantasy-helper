@@ -63,7 +63,8 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0050](0050-evaluate-move-runs-the-engine-on-a-live-week.md) | `evaluate_move` runs the engine on a live week: `load_weekly` once per league per 15 minutes, scored by `project_week` exactly as the engine does, read-only, refuses lock-in and categories leagues | Accepted · 2026-12-07 |
 | [0051](0051-the-weekly-run-values-every-rostered-player.md) | The weekly run values every rostered player, so tool cards for rivals show this week's value; no new query, no migration | Accepted · 2026-12-07 |
 | [0052](0052-the-ai-step-runs-after-the-engines-work-is-committed.md) | The AI step runs after the engine's work is committed, so it can never cost a report | Accepted · 2026-12-22 |
-| [0053](0053-the-daily-report-carries-the-main-screens-numbers.md) | The daily report carries the numbers the main screen draws, in one typed object (`reports.screen`, migration 0011); whichever run comes first logs the chance to win | Accepted · 2026-12-24 |
+| [0053](0053-ci-skips-docs-and-runs-tests-in-parallel.md) | CI skips the Python checks for docs, and runs the tests in parallel | Accepted · 2026-12-24 |
+| [0054](0054-the-daily-report-carries-the-main-screens-numbers.md) | The daily report carries the numbers the main screen draws, in one typed object (`reports.screen`, migration 0011); whichever run comes first logs the chance to win | Accepted · 2026-12-24 |
 
 ## Template
 

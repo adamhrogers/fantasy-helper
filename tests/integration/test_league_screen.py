@@ -1,4 +1,4 @@
-"""The main screen the daily run saves with each report (ADR 0053), against Postgres.
+"""The main screen the daily run saves with each report (ADR 0054), against Postgres.
 
 The points and categories numbers are the hand-worked ones in `test_daily_recap`'s docstring."""
 

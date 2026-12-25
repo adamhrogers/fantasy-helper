@@ -80,7 +80,7 @@ def build(
     week_sheet = weekly.sheet(weekly.NOW.date(), 0.74).model_copy(
         update={"league_id": league.id, "running_totals": weekly.totals()}
     )
-    # What the main screen draws (ADR 0053). Today's app ignores it.
+    # What the main screen draws (ADR 0054). Today's app ignores it.
     logged = [LoggedLockCall(dedupe_key=dedupe_key(s), call=call) for s, call in calls]
     screen = build_screen(ScreenParts(locks=lock_sheet, lock_calls=logged))
     daily_doc = lock_in_report(lock_sheet, calls, user_id=user_id, generated_at=utc_now())

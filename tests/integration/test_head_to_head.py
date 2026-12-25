@@ -148,8 +148,8 @@ def lock_calls(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def registry(session: Session) -> list[dict[str, Any]]:
     """Every logged call, whole, without the fields that always differ between two runs (the
-    generated id and the time it was logged)."""
-    # Two leagues' odds share a key, so the league settles the order.
+    generated id and the time it was logged). Two leagues can use the same key, so the league
+    settles the order."""
     order = (RecommendationRow.dedupe_key, RecommendationRow.league_id)
     rows = session.scalars(select(RecommendationRow).order_by(*order)).all()
     return [
@@ -203,7 +203,7 @@ def test_a_failure_drops_only_what_depends_on_it(
     assert out.report is not None
     cards = list(out.report.cards)
     # What never goes: the lock calls (logged the same), the recap, the opponent-locks card.
-    # The chance to win needs the forecast (ADR 0053), so it goes with it, and only with it.
+    # The chance to win needs the forecast (ADR 0054), so it goes with it, and only with it.
     assert lock_calls(registry(session)) == lock_calls(base.calls)
     assert (registry(session) == base.calls) == (broken in ("facts", "card"))
     assert [i for i in base.cards if i != "head-to-head"] == [
@@ -337,7 +337,7 @@ def test_a_daily_failure_warns_with_the_platform_and_the_kind_only(
     run.daily()
     got = warned(log)
     sheets = [w for w in got if w["event"] == "daily_sheet_failed"]
-    # The other two leagues have a forecast too, for their main screens (ADR 0053).
+    # The other two leagues have a forecast too, for their main screens (ADR 0054).
     platforms = [SLEEPER, "espn", "espn"] if broken == "forecast" else [SLEEPER]
     others = [w for w in got if w not in sheets]
     assert sorted(others, key=str) == sorted(

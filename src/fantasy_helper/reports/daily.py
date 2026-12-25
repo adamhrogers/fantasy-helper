@@ -154,7 +154,7 @@ def daily_report(
     screen: LeagueScreen | None = None,
 ) -> ReportDocument:
     """One league's daily report: its cards, in order (decisions first, then what happened), and
-    what its main screen draws (ADR 0053)."""
+    what its main screen draws (ADR 0054)."""
     return ReportDocument(
         user_id=user_id,
         league_id=league_id,

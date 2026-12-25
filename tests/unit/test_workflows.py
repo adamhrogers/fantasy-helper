@@ -41,6 +41,24 @@ def _ci_job_names() -> set[str]:
     return set(re.findall(r"^    name: (.+)$", (WORKFLOWS / "ci.yml").read_text(), re.MULTILINE))
 
 
+def test_a_docs_pr_skips_steps_but_never_the_required_job() -> None:
+    """main requires this job (ADR 0053). A `paths` filter would leave a docs PR waiting forever for
+    a check that never starts, so the job always runs and decides step by step. Only a PR may skip:
+    on main a newer push cancels the older run, so the newest one has to check everything."""
+    text = (WORKFLOWS / "ci.yml").read_text()
+    assert "paths" not in text.split("\npermissions:", 1)[0]
+    job = text.split("  python:\n", 1)[1].split("\n  secrets:\n", 1)[0]
+    assert re.search(r"^    if:", job, re.MULTILINE) is None
+    assert 'if [ "$GITHUB_EVENT_NAME" = pull_request ]; then' in job
+    assert "git diff --name-only --no-renames HEAD^1 HEAD" in job
+    skipped = "if: steps.changes.outputs.docs_only != 'true'"
+    steps = re.split(r"^      - ", job, flags=re.MULTILINE)
+    for command in ("uv run mypy", "uv run lint-imports", "uv run pytest", "alembic check"):
+        assert [skipped in step for step in steps if command in step] == [True], command
+    for command in ("ruff check", "ruff format"):  # they read Markdown's code blocks too
+        assert [skipped in step for step in steps if command in step] == [False], command
+
+
 def test_auto_merge_waits_for_every_ci_job() -> None:
     """The guard requires each CI job by its exact name: a renamed job would otherwise drop out of
     main's required checks, and auto-merge could merge without it."""

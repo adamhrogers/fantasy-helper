@@ -10,6 +10,7 @@ This is a monorepo with one Python package (`src/fantasy_helper/`) whose interna
 fantasy-helper/
 ├── README.md                         # what it is, how to run, the architecture diagram
 ├── CLAUDE.md                         # spec's working rules for AI-assisted sessions
+├── REVIEW.md                         # what a code review looks for, and what it leaves out
 ├── pyproject.toml                    # uv project; ruff, mypy, pytest, import-linter config
 ├── uv.lock
 ├── .python-version                   # 3.12

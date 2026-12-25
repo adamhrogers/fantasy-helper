@@ -128,7 +128,7 @@ def test_the_daily_run_logs_each_call_once(session: Session, tmp_path: Path) -> 
         daily.calls > 0
     )  # the recorded week has open decisions, so the rerun check means something
     assert daily.new_calls == daily.calls == logged(session, CallType.LOCK_OR_PASS)
-    # And each points league's chance to win, once; a categories league has none (ADR 0053).
+    # And each points league's chance to win, once; a categories league has none (ADR 0054).
     with_odds = [lg for lg in result.leagues if lg.odds is not None]
     assert daily in with_odds
     assert logged(session, CallType.MATCHUP_ODDS) == len(with_odds) == 2

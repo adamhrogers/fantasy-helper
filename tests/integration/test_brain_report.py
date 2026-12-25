@@ -231,7 +231,7 @@ def test_an_accepted_draft_replaces_the_report_and_logs_its_picks(morning: Morni
     assert first.reason.startswith("The case against: ")
     assert first.reason.endswith("Confidence: high.")
 
-    # The main screen has the same picks and words, each on its own (ADR 0053).
+    # The main screen has the same picks and words, each on its own (ADR 0054).
     screen = report.screen
     assert screen is not None
     assert screen.summary == report.cards[0].body

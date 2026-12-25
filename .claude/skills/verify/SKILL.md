@@ -22,7 +22,7 @@ git fetch -q origin main; git diff --stat $(git merge-base HEAD origin/main); gi
 | `reports/`, or anything that feeds a card | Python checks + look at the report + click through the app |
 | `api/` | Python checks + API types + web checks + click through the app |
 | `web/` | Web checks + click through the app |
-| Only docs | Nothing to run. Say so |
+| Only docs | `ruff check` and `ruff format --check` (they read Markdown code blocks). Nothing else |
 
 Say which rows apply. When unsure, include the row.
 
@@ -43,19 +43,18 @@ If Postgres isn't installed, `test-db.sh` says so. In a cloud session install it
 
 ## 3. Python checks
 
-The same as `.github/workflows/ci.yml`. Run these four at the same time (the tests take about 4 minutes):
+The same as `.github/workflows/ci.yml`. Run the tests last, on their own, because they use every core (about 2 minutes):
 
 ```bash
 uv run ruff check . | tail -30; uv run ruff format --check . | tail -5
 uv run mypy | tail -30; uv run lint-imports | tail -10
-uv run pytest -q -m "not db" 2>&1 | tail -30
-uv run pytest -q -m db 2>&1 | tail -30
+uv run pytest -q -n auto 2>&1 | tail -30
 ```
 
 - **Skipped `db` tests are not a pass.** They skip silently when `FH_TEST_DATABASE_URL` is missing.
-- Never run two `db` test runs on one database: they drop its tables.
+- Never run two test runs on one database: they drop its tables. (The workers of one `-n` run are fine: each makes its own.)
 
-Then, after the `db` tests finish, the migrations:
+Then, after the tests finish, the migrations:
 
 ```bash
 DATABASE_URL=$FH_TEST_DATABASE_URL uv run alembic upgrade head

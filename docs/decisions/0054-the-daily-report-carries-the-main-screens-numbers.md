@@ -1,4 +1,4 @@
-# ADR 0053: The daily report carries the numbers the main screen draws
+# ADR 0054: The daily report carries the numbers the main screen draws
 
 **Status:** Accepted · 2026-12-24 · builds on ADR 0004 (code computes every number), 0026 (saved reports), 0033 (the recap) and 0048 (daily and weekly log the same calls); step 2 of the approved redesign
 

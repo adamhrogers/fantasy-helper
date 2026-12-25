@@ -1,4 +1,4 @@
-"""m4 redesign: what a league's main screen draws, saved with its daily report (ADR 0053)
+"""m4 redesign: what a league's main screen draws, saved with its daily report (ADR 0054)
 
 Revision ID: 0011
 Revises: 0010

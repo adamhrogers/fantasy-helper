@@ -2,6 +2,7 @@
 they send, what they refuse, and that a secret never lands in a command line (ADR 0025, 0027)."""
 
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -15,6 +16,12 @@ SCRIPTS = ROOT / "scripts"
 KEY = "hc-api-key-very-secret"
 
 
+def root_files() -> set[str]:
+    """What's in the repo's top folder, without the folders the test tools make there: under
+    `pytest -n`, another worker can create one while a test here is running."""
+    return {p.name for p in ROOT.iterdir()} - {".hypothesis", ".pytest_cache"}
+
+
 def run(
     script: str, *args: str, stdin: str = "", env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
@@ -23,6 +30,48 @@ def run(
         input=stdin, capture_output=True, text=True, timeout=30,
         env={"PATH": "/usr/bin:/bin", "HOME": str(ROOT), **(env or {})},
     )  # fmt: skip
+
+
+def fake_gcloud(bin_dir: Path) -> None:
+    """A `gcloud` that accepts everything. It reads the value it's piped, as the real one does:
+    exiting first can kill the script with a broken pipe, which a busy computer makes likely."""
+    fake = bin_dir / "gcloud"
+    fake.write_text('#!/bin/sh\ncase "$*" in *--data-file=-*) cat >/dev/null ;; esac\nexit 0\n')
+    fake.chmod(0o755)
+
+
+@pytest.mark.parametrize(
+    ("changed", "docs_only"),
+    [
+        (["CLAUDE.md", "docs/session-handoff.md"], "true"),  # PR 87
+        (["docs/decisions/0001-x.md", ".claude/skills/verify/SKILL.md", "REVIEW.md"], "true"),
+        (["docs/roadmap.md", "src/fantasy_helper/cli/main.py"], "false"),
+        (["src/fantasy_helper/cli/main.py", "docs/roadmap.md"], "false"),
+        (["docs/runbooks/backups.md"], "false"),  # a test reads it
+        (["docs/spikes/player-relationships/part4.py"], "false"),  # code, wherever it lives
+        (["README.md"], "false"),  # the package is built with it
+        (["web/README.md"], "false"),
+        ([".github/workflows/ci.yml"], "false"),
+        (['"docs/caf\\303\\251.md"'], "false"),  # git quotes odd names: run everything
+        ([""], "false"),
+        ([], "false"),
+    ],
+)
+def test_only_a_docs_change_skips_the_python_checks(changed: list[str], docs_only: str) -> None:
+    done = run("ci-docs-only.sh", stdin="".join(f"{name}\n" for name in changed))
+    assert done.returncode == 0, done.stderr
+    assert done.stdout.strip() == docs_only
+
+
+def test_every_doc_a_test_reads_still_runs_the_tests() -> None:
+    read = {
+        "/".join(re.findall(r'"([^"]+)"', path))
+        for file in (ROOT / "tests").rglob("*.py")
+        for path in re.findall(r'/ ("docs"(?: / "[^"]+")+)', file.read_text())
+    }
+    assert "docs/runbooks/backups.md" in read  # the pattern still finds them
+    for name in read:
+        assert run("ci-docs-only.sh", stdin=f"{name}\n").stdout.strip() == "false", name
 
 
 @pytest.fixture
@@ -123,7 +172,7 @@ def test_prod_secrets_are_read_into_one_process_and_never_written(tmp_path: Path
     )
     for tool in ("gcloud", "uv"):
         (bin_dir / tool).chmod(0o755)
-    before = {p.name for p in ROOT.iterdir()}
+    before = root_files()
     done = run("fh-prod.sh", "report", "open", env={"PATH": f"{bin_dir}:/usr/bin:/bin"})
     assert done.returncode == 0, done.stderr
     assert (
@@ -131,14 +180,13 @@ def test_prod_secrets_are_read_into_one_process_and_never_written(tmp_path: Path
         "TOPIC=value-of-fh-ntfy-topic ARGS=run fh report open"
     ) in done.stdout
     assert "PRODUCTION database" in done.stderr
-    assert {p.name for p in ROOT.iterdir()} == before  # no .env, no file of any kind
+    assert root_files() == before  # no .env, no file of any kind
 
 
 def test_the_secrets_script_refuses_the_wrong_database_url_and_key(tmp_path: Path) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "gcloud").write_text("#!/bin/sh\nexit 0\n")
-    (bin_dir / "gcloud").chmod(0o755)
+    fake_gcloud(bin_dir)
     env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
     pooler = "postgresql://postgres.abc:pw@aws-0-us-east-1.pooler.supabase.com:6543/postgres"
     done = run("gcp-secrets.sh", "fh-database-url", stdin=pooler + "\n", env=env)
@@ -161,8 +209,7 @@ def test_the_secrets_script_refuses_the_wrong_database_url_and_key(tmp_path: Pat
 def test_the_secrets_script_checks_the_apis_three_values(tmp_path: Path) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "gcloud").write_text("#!/bin/sh\nexit 0\n")
-    (bin_dir / "gcloud").chmod(0o755)
+    fake_gcloud(bin_dir)
     env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
     host = "aws-0-us-east-1.pooler.supabase.com"
     session = f"postgresql://postgres.abc:pw@{host}:5432/postgres"
@@ -407,13 +454,13 @@ def test_the_sql_script_fetches_only_the_readonly_url_and_never_writes_it(tmp_pa
     for tool in ("gcloud", "uv"):
         (bin_dir / tool).chmod(0o755)
     env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "FAKE_DIR": str(tmp_path)}
-    before = {p.name for p in ROOT.iterdir()}
+    before = root_files()
     done = run("fh-sql.sh", "select 1", env=env)
     assert done.returncode == 0, done.stderr
     assert ("RO=value-of-fh-readonly-database-url DB= KEY= ARGS=run fh sql select 1") in done.stdout
     assert (tmp_path / "gcloud.log").read_text().count("--secret") == 1
     assert "fh-database-url" not in (tmp_path / "gcloud.log").read_text()
-    assert {p.name for p in ROOT.iterdir()} == before
+    assert root_files() == before
     assert run("fh-sql.sh", env=env).returncode == 2
 
 
@@ -522,8 +569,7 @@ def test_the_secrets_script_wont_take_a_push_key_typed_in(tmp_path: Path) -> Non
     """A key pair is generated and checked, never pasted: a typo would sign nothing."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "gcloud").write_text("#!/bin/sh\nexit 0\n")
-    (bin_dir / "gcloud").chmod(0o755)
+    fake_gcloud(bin_dir)
     env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
     for name in ("fh-vapid-private-key", "fh-vapid-public-key"):
         done = run("gcp-secrets.sh", name, stdin="anything\n", env=env)

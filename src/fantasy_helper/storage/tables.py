@@ -488,7 +488,7 @@ class ReportRow(Base):
     generated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     engine_only: Mapped[bool] = mapped_column(Boolean)
     cards: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
-    # What the league's main screen draws (`domain.screens.LeagueScreen`, ADR 0053): read whole,
+    # What the league's main screen draws (`domain.screens.LeagueScreen`, ADR 0054): read whole,
     # with the cards. NULL for weekly reports, older ones, and a screen that couldn't be built.
     screen: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     # When the push announcing this report was accepted by a device's push service (ADR 0030).

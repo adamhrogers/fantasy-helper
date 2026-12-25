@@ -1,4 +1,4 @@
-"""The main screen's own rules (ADR 0053): what a screen can hold, and the leans and usual ranges
+"""The main screen's own rules (ADR 0054): what a screen can hold, and the leans and usual ranges
 the engine gives it. The daily run's screens are tested against Postgres in tests/integration."""
 
 import math
