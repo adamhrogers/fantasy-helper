@@ -123,6 +123,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/takes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Takes */
+        get: operations["list_takes_v1_takes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/takes/{take_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Take
+         * @description Save a take, or replace an earlier one with it (ADR 0013). The app makes the id, so a
+         *     double tap or a retry saves one take. A saved take is never edited: the same id with
+         *     different words is a 409.
+         */
+        put: operations["save_take_v1_takes__take_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -218,6 +257,11 @@ export interface components {
          */
         DayStatus: "starts" | "bench" | "out" | "no_projection";
         /**
+         * Direction
+         * @enum {string}
+         */
+        Direction: "beat" | "trail";
+        /**
          * FactAdds
          * @description The league's add limit for this matchup week, and how much of it is left.
          */
@@ -295,6 +339,11 @@ export interface components {
             /** Version */
             version: string;
         };
+        /**
+         * Horizon
+         * @enum {integer}
+         */
+        Horizon: 7 | 14 | 30;
         JsonValue: unknown;
         /** LastNight */
         LastNight: {
@@ -796,6 +845,68 @@ export interface components {
             /** Endpoint */
             endpoint: string;
         };
+        /**
+         * TakeIn
+         * @description An opinion about a player (ADR 0013). `supersedes_id` names the earlier take it replaces.
+         */
+        TakeIn: {
+            /** Conviction */
+            conviction: number;
+            direction: components["schemas"]["Direction"];
+            horizon_days: components["schemas"]["Horizon"];
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Supersedes Id */
+            supersedes_id?: string | null;
+            /** Text */
+            text: string;
+        };
+        /** TakeOut */
+        TakeOut: {
+            /** Conviction */
+            conviction: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            direction: components["schemas"]["Direction"];
+            horizon_days: components["schemas"]["Horizon"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Player Name */
+            player_name: string;
+            /** Superseded By Id */
+            superseded_by_id: string | null;
+            /** Supersedes Id */
+            supersedes_id: string | null;
+            /** Text */
+            text: string;
+            /**
+             * Window End
+             * Format: date-time
+             */
+            window_end: string;
+        };
+        /**
+         * TakesOut
+         * @description All the user's takes, newest first, the replaced ones included.
+         */
+        TakesOut: {
+            /** Takes */
+            takes: components["schemas"]["TakeOut"][];
+        };
         /** TeamTotals */
         TeamTotals: {
             /** Mine */
@@ -1070,6 +1181,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReportsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_takes_v1_takes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakesOut"];
+                };
+            };
+        };
+    };
+    save_take_v1_takes__take_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                take_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TakeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TakeOut"];
                 };
             };
             /** @description Validation Error */

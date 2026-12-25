@@ -247,6 +247,14 @@
         "title": "DayStatus",
         "type": "string"
       },
+      "Direction": {
+        "enum": [
+          "beat",
+          "trail"
+        ],
+        "title": "Direction",
+        "type": "string"
+      },
       "FactAdds": {
         "additionalProperties": false,
         "description": "The league's add limit for this matchup week, and how much of it is left.",
@@ -469,6 +477,15 @@
         ],
         "title": "Health",
         "type": "object"
+      },
+      "Horizon": {
+        "enum": [
+          7,
+          14,
+          30
+        ],
+        "title": "Horizon",
+        "type": "integer"
       },
       "JsonValue": {},
       "LastNight": {
@@ -1711,6 +1728,156 @@
         "title": "SubscriptionRemove",
         "type": "object"
       },
+      "TakeIn": {
+        "additionalProperties": false,
+        "description": "An opinion about a player (ADR 0013). `supersedes_id` names the earlier take it replaces.",
+        "properties": {
+          "conviction": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Conviction",
+            "type": "integer"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "horizon_days": {
+            "$ref": "#/components/schemas/Horizon"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "text": {
+            "maxLength": 280,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_id",
+          "direction",
+          "horizon_days",
+          "conviction",
+          "text"
+        ],
+        "title": "TakeIn",
+        "type": "object"
+      },
+      "TakeOut": {
+        "additionalProperties": false,
+        "properties": {
+          "conviction": {
+            "title": "Conviction",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/Direction"
+          },
+          "horizon_days": {
+            "$ref": "#/components/schemas/Horizon"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "player_name": {
+            "title": "Player Name",
+            "type": "string"
+          },
+          "superseded_by_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded By Id"
+          },
+          "supersedes_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supersedes Id"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "window_end": {
+            "format": "date-time",
+            "title": "Window End",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "player_id",
+          "player_name",
+          "direction",
+          "horizon_days",
+          "conviction",
+          "text",
+          "created_at",
+          "window_end",
+          "supersedes_id",
+          "superseded_by_id"
+        ],
+        "title": "TakeOut",
+        "type": "object"
+      },
+      "TakesOut": {
+        "additionalProperties": false,
+        "description": "All the user's takes, newest first, the replaced ones included.",
+        "properties": {
+          "takes": {
+            "items": {
+              "$ref": "#/components/schemas/TakeOut"
+            },
+            "title": "Takes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "takes"
+        ],
+        "title": "TakesOut",
+        "type": "object"
+      },
       "TeamTotals": {
         "additionalProperties": false,
         "properties": {
@@ -2164,6 +2331,91 @@
         "summary": "Get Reports",
         "tags": [
           "app"
+        ]
+      }
+    },
+    "/v1/takes": {
+      "get": {
+        "operationId": "list_takes_v1_takes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Takes",
+        "tags": [
+          "takes"
+        ]
+      }
+    },
+    "/v1/takes/{take_id}": {
+      "put": {
+        "description": "Save a take, or replace an earlier one with it (ADR 0013). The app makes the id, so a\ndouble tap or a retry saves one take. A saved take is never edited: the same id with\ndifferent words is a 409.",
+        "operationId": "save_take_v1_takes__take_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "take_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Take Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TakeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Save Take",
+        "tags": [
+          "takes"
         ]
       }
     }

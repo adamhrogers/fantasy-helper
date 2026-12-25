@@ -14,7 +14,7 @@ One row per milestone. Change a row when its state changes; the step-by-step sta
 | M3 Phone app and delivery | Done 2026-11-29. The daily backup is paused since that day, on purpose; the saved ones expire 35 days after they're made | [m3-plan.md](m3-plan.md), [runbooks/backups.md](runbooks/backups.md#paused-since-2026-11-29) |
 | M4 Daily report and registry | **In progress.** Lane A is merged. In lane B, the engine's moves and Claude's words in the morning report are merged and deployed (2026-12-24). Adam saw Claude's words in the first cloud report on 2026-12-25. The checks before the calls are built (ADR 0057). Player news is saved each morning (ADR 0058). Next: show it in the report, then the five-morning count | [m4-plan.md](m4-plan.md) |
 | App redesign (beside M4) | One screen per league. All five steps are merged (PR #97 was the last, 2026-12-25) | ADRs 0054 and 0056 |
-| M4b Chat, the buddy | Next after M4 | "The buddy" below |
+| M4b Chat, the buddy | Next after M4. Its take storage is built (ADR 0013), with no screen yet | "The buddy" below |
 | M5 to M8, P9 to P12 | Not started, except lock-in v2's first two stages (part of M5), which are merged | Below |
 
 **Tabled. Don't restart unless Adam asks:**
@@ -241,7 +241,7 @@ The lanes as built and planned (the first version of this table had a magic link
 |---|---|---|
 | The API and the live phone app (a Chat tab, a chat route that streams its reply) | M3 parts 3 and 4 | Nov 23 |
 | The AI gateway and the read-only tool server (the chat reads facts through the same tools the reports' brain uses) | M4 lane A | Nov 24 |
-| A place to save his opinions as takes, and the confirm step | M5's take storage, built first and shared | Nov 25 |
+| A place to save his opinions as takes, and the confirm step | M5's take storage, built first and shared. **The storage is built (2026-12-25, ADR 0013's Update);** the confirm step comes with the chat | Nov 25 |
 | The Claude and LangSmith keys in the cloud, and a monthly spend cap | A short set-up step before M4 | Nov 18 |
 
 Chat v0 does **not** wait for M5's signals, the daily report's AI writing, grading or the beta. Those proceed in their own lanes.

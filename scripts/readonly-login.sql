@@ -31,9 +31,9 @@ GRANT USAGE ON SCHEMA public TO fh_readonly;
 
 DO $$
 DECLARE
-  -- Kept out: the encrypted ESPN logins, and (once part 3 adds it) each phone's push address
-  -- and keys. Add a table here before it holds anything private.
-  kept_out CONSTANT text[] := ARRAY['platform_credentials', 'push_subscriptions'];
+  -- Kept out: the encrypted ESPN logins, each phone's push address and keys, and the user's
+  -- takes (their private notes). Add a table here before it holds anything private.
+  kept_out CONSTANT text[] := ARRAY['platform_credentials', 'push_subscriptions', 'takes'];
   t record;
 BEGIN
   -- Lock every table first, before changing any grant. A grant row-locks the table's catalog

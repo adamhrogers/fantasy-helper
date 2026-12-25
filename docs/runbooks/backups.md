@@ -40,7 +40,7 @@ So, unless it's paused (above), every morning at 09:17 Eastern a `backup` job co
 |---|---|
 | `users`, `leagues`, `platform_credentials`, `league_settings_versions` | Who you are, your leagues, their rules, and the logins. The logins are copied as the ciphertext they already are: **the backup never holds the encryption key**, so a stolen backup can't open them. The key stays in Bitwarden and Secret Manager |
 | `recommendations`, `fact_sheets`, `reports`, `runs` | The registry and what was shown: the evidence |
-| `game_locks`, `push_subscriptions` | What you tapped, and your phone's push address |
+| `game_locks`, `takes`, `push_subscriptions` | What you tapped, your opinions about players, and your phone's push address |
 | `players`, `player_external_ids`, `nba_games` | Their ids are random, made when a player or game is first seen. Every call and lock refers to them by id, so a rebuilt table would orphan all of it |
 | `projection_snapshots` | One row per projection pull, also with a random id. Every call names the pulls it used, and is graded against them. The projections themselves aren't copied: `fh ingest` reloads them under these ids |
 

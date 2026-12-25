@@ -62,3 +62,9 @@ The first step of the app's redesign. Two optional fields on answers the API alr
 - **Not proven when written:** that ESPN serves these pictures to the app on a phone. The build machine can't reach that address, so nothing was recorded from it, and nothing depends on it but the pictures.
 - **Before anyone else pays for this:** check the right to show player photos. Private use by one person doesn't settle it.
 - **Rejected:** saving the number or address on each card (old reports would have none, and every card builder would have to add it); a second request for photos (a round trip on every open); copying the pictures to our own storage (more to run, and a clearer rights problem).
+
+## Update, 2026-12-25: two routes for takes
+
+`PUT /v1/takes/{take_id}` saves a take or replaces an earlier one, and `GET /v1/takes` lists the user's own (ADR 0013). They follow the rules above, and the tenancy test covers them (`tests/integration/test_takes.py`). No screen uses them yet.
+
+Three fixes came with them, for every route. A request is now committed before its answer is sent (the dependency's `function` scope), so a 200 means it's saved. A 422 no longer repeats what was sent. And a database error's message no longer lists the values being saved, because the web server logs it.

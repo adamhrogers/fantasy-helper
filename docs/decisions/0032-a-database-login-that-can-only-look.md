@@ -26,3 +26,7 @@ The lock is that the login has **no write privilege at all**. The role-level `de
 - **After a migration adds a table, run `scripts/readonly-setup.sh` again** if the login should see it. The runbook says so; forgetting means the login can't see the table, never that it sees too much.
 - **The login sees users' emails and league names** (tables `users` and `leagues`). Fine for one user; before friends join (M7), decide whether those tables stay readable or move to `kept_out`.
 - **Production data leaves the database only through a person's own command**, run from a laptop that holds no database secret: the URL is fetched, used by one process and gone.
+
+## Update, 2026-12-25: takes are kept out
+
+The `takes` table (ADR 0013) joins `platform_credentials` and `push_subscriptions` on the `kept_out` list: a user's opinions are private notes. Nothing has to be rerun for that, because a new table starts hidden and the next setup run skips it.
