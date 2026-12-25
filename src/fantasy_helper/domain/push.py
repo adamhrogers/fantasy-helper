@@ -19,8 +19,9 @@ from fantasy_helper.domain._base import DomainModel
 # limit anything reaches.
 MAX_PAYLOAD_BYTES = 4096
 
-# Where a tap lands: the app's two tabs, and nothing else. The service worker allows the same two.
-PushPath = Literal["/today", "/week"]
+# Where a tap lands: the app, and nothing else. It has one screen, at every address (ADR 0056); this
+# is the one the service worker opens.
+PushPath = Literal["/today"]
 
 # The push services a browser subscribes through: the only hosts a device's address may name. The
 # API refuses to save any other address and the sender refuses to send to one, because the address

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from '../api/client';
 import type { GameDay, LocksOut, Me, ReportDocument, ReportsOut } from '../api/types';
 import type { LockActions } from '../components/LockControl';
+import { InstallHelp } from '../components/InstallHelp';
 import { LoadProblem } from '../components/Notices';
-import { Notifications, type NotificationsProps } from '../components/Notifications';
-import { leagueType, ReportCards } from '../components/ReportsView';
+import { Notifications } from '../components/Notifications';
+import { leagueType, ReportCards } from '../components/ReportCards';
 import { UpdateBar } from '../components/UpdateBar';
 import { formatPoints, weekday } from '../lib/chart';
 import { formatDay, formatTime, freshness, todayIn, type Freshness } from '../lib/freshness';
@@ -12,8 +13,9 @@ import { locksToDecide, lockWeek } from '../lib/locks';
 import type { EspnIds } from '../lib/players';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
 import type { Resource } from '../useDashboard';
+import { usePush, type PushSetup } from '../usePush';
 import { Categories } from './Categories';
-import { LEAGUE_KEY, remember, remembered, useTheme } from './device';
+import { LEAGUE_KEY, remember, remembered, type Theme } from './device';
 import { GamesLeft } from './GamesLeft';
 import { Icon } from './icons';
 import { LockIn } from './LockIn';
@@ -22,25 +24,25 @@ import { Moves } from './Moves';
 import { WeekGraph } from './WeekGraph';
 import './look.css';
 
-export interface NewLookProps {
+export interface HomeProps {
   api: Api;
   me: Me;
   daily: Resource<ReportsOut>;
   now: Date;
+  theme: Theme;
+  onFlipTheme: () => void;
   lockActions: LockActions;
   refreshing: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
-  /** Back to the app as it is today. */
-  onLeave: () => void;
-  push?: Pick<NotificationsProps, 'platform' | 'device'>;
+  push?: PushSetup;
 }
 
 interface Entry {
   id: string;
   name: string;
   type: string;
-    report: ReportDocument | null;
+  report: ReportDocument | null;
 }
 
 /** The user's leagues, each with its report, and any report whose league isn't in the list, so
@@ -97,13 +99,16 @@ function Warnings({ lines, report }: { lines: string[]; report: ReportDocument |
   );
 }
 
-function warningsOf(daily: Resource<ReportsOut>, state: Freshness, report: ReportDocument | null, timeZone: string): string[] {
+function warningsOf(daily: Resource<ReportsOut>, state: Freshness, entries: Entry[], report: ReportDocument | null, timeZone: string): string[] {
   const lines: string[] = [];
   if (daily.data && daily.error) {
     lines.push(`Couldn’t refresh. Showing what loaded${daily.at ? ` at ${formatTime(daily.at.toISOString(), timeZone)}` : ' earlier'}.`);
   }
   if (daily.data && state.state === 'empty') lines.push('No report has been built yet.');
   if (state.state === 'stale') lines.push(`This report is from ${formatDay(state.forDate)}. Today’s hasn’t been built yet.`);
+  // One league failing overnight must show whichever league is open: its deadlines don't wait.
+  const missing = entries.filter((entry) => !entry.report).map((entry) => entry.name);
+  if (state.state === 'current' && report && missing.length > 0) lines.push(`No report was built today for ${missing.join(' or ')}.`);
   return [...lines, ...(screenOf(report)?.warnings ?? [])];
 }
 
@@ -136,7 +141,7 @@ function glance(entry: Entry, locks: LocksOut | null, now: Date): Glance {
   return { score: banked ? `${formatPoints(mine)} to ${formatPoints(theirs)}` : null, todo: move };
 }
 
-function Menu({ entries, current, stale, locks, now, onPick, onClose, children }: { entries: Entry[]; current: string | undefined; stale: boolean; locks: LocksOut | null; now: Date; onPick: (id: string) => void; onClose: () => void; children: React.ReactNode }) {
+function Menu({ entries, current, loaded, stale, locks, now, onPick, onClose, children }: { entries: Entry[]; current: string | undefined; loaded: boolean; stale: boolean; locks: LocksOut | null; now: Date; onPick: (id: string) => void; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -151,8 +156,11 @@ function Menu({ entries, current, stale, locks, now, onPick, onClose, children }
         <ul>
           {entries.map((entry) => {
             const { score, todo } = glance(entry, locks, now);
-            // Nothing to do can also mean it couldn't be worked out, or that the report is old.
-            const unsure = stale || (screenOf(entry.report)?.warnings.length ?? 0) > 0;
+            const screen = screenOf(entry.report);
+            // Nothing to do can also mean it couldn't be worked out, or that the report is old. No
+            // report, or one with no screen, is always something to check.
+            const unsure = stale || (screen?.warnings.length ?? 0) > 0;
+            const care = screen ? todo?.count === 0 && unsure : loaded;
             return (
               <li key={entry.id}>
                 <button type="button" className="lk-plain lk-league" aria-current={entry.id === current ? 'true' : undefined} onClick={() => onPick(entry.id)}>
@@ -166,16 +174,16 @@ function Menu({ entries, current, stale, locks, now, onPick, onClose, children }
                       {todo.count}
                     </span>
                   )}
-                  {todo?.count === 0 &&
-                    (unsure ? (
-                      <span className="lk-care" role="img" aria-label="Something to check">
-                        <Icon name="warning" weight={2.2} />
-                      </span>
-                    ) : (
-                      <span className="lk-done" role="img" aria-label="Nothing to do">
-                        <Icon name="check" />
-                      </span>
-                    ))}
+                  {care && (
+                    <span className="lk-care" role="img" aria-label="Something to check">
+                      <Icon name="warning" weight={2.2} />
+                    </span>
+                  )}
+                  {todo?.count === 0 && !care && (
+                    <span className="lk-done" role="img" aria-label="Nothing to do">
+                      <Icon name="check" />
+                    </span>
+                  )}
                 </button>
               </li>
             );
@@ -189,28 +197,29 @@ function Menu({ entries, current, stale, locks, now, onPick, onClose, children }
 
 // ------------------------------------------------------------------------------------ the screen
 
-/** The report's cards, when it has no screen this version can draw. */
+/** The report's cards, when it has no screen this version can draw. The lock buttons come with
+ *  them, so a lock can still be recorded that day. */
 function CardsMeanwhile({ entry, espnIds, lockActions }: { entry: Entry & { report: ReportDocument }; espnIds: EspnIds; lockActions: LockActions }) {
   return (
     <div className="lk-cards">
       <p className="lk-quiet">
         {entry.report.screen
-          ? 'The new screen couldn’t be built today, so here are today’s cards.'
-          : 'The new screen fills in with the next morning report. Until then, here are today’s cards.'}
+          ? 'This league’s screen couldn’t be built today, so here is the report as cards.'
+          : 'This league’s screen fills in with the next morning report. Until then, here is the report as cards.'}
       </p>
       <ReportCards report={entry.report} cards={entry.report.cards} espnIds={espnIds} lockActions={lockActions} />
     </div>
   );
 }
 
-/** The redesigned app (the "Combined design" Adam approved on 2026-12-24): one screen per league,
- *  drawn from what the morning run saved with the report. It opens from "Try the new look" while it
- *  is being tried out, and today's app stays the default. */
-export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefresh, onSignOut, onLeave, push }: NewLookProps) {
-  const [theme, flipTheme] = useTheme();
+/** The app (the "Combined design" Adam approved on 2026-12-24, ADR 0056): one screen per league,
+ *  drawn from what the morning run saved with the report. */
+export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, refreshing, onRefresh, onSignOut, push }: HomeProps) {
   const [chosen, setChosen] = useState(() => remembered(LEAGUE_KEY));
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
+  const notifications = usePush(api, push); // here, not in the menu: see usePush
+  const [installDismissed, setInstallDismissed] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);
   const closeMore = useCallback(() => setMore(false), []);
@@ -263,31 +272,29 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
             <span>{screen ? `Week ${screen.week}, ${weekday(day)}` : formatDay(day)}</span>
             {first && <span>{first}</span>}
           </p>
-          <button type="button" className="lk-plain lk-round" onClick={flipTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+          <button type="button" className="lk-plain lk-round" onClick={onFlipTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={21} weight={2} />
           </button>
           {menu && (
-            <Menu entries={entries} current={entry?.id} stale={state.state !== 'current'} locks={lockActions.locks} now={now} onPick={pick} onClose={closeMenu}>
+            <Menu entries={entries} current={entry?.id} loaded={reports !== null} stale={state.state !== 'current'} locks={lockActions.locks} now={now} onPick={pick} onClose={closeMenu}>
               <div className="lk-settings">
                 <button type="button" className="lk-plain lk-setting" onClick={onRefresh} disabled={refreshing}>
                   <Icon name="refresh" weight={2.2} /> {refreshing ? 'Refreshing…' : 'Refresh'}
                 </button>
-                <button type="button" className="lk-plain lk-setting" onClick={onLeave}>
-                  <Icon name="back" weight={2.2} /> Back to the current look
-                </button>
                 <button type="button" className="lk-plain lk-setting" onClick={onSignOut}>
                   <Icon name="out" weight={2.2} /> Sign out
                 </button>
-                <Notifications api={api} {...push} />
+                <Notifications control={notifications} />
                 <p className="lk-muted">
-                  Signed in as {me.name} · build {__APP_BUILD__}
+                  {report && `Report built ${formatTime(report.generated_at, me.timezone)} · `}Signed in as {me.name} · build {__APP_BUILD__}
                 </p>
               </div>
             </Menu>
           )}
         </header>
-        <Warnings key={entry?.id} lines={warningsOf(daily, state, report, me.timezone)} report={report} />
+        <Warnings key={entry?.id} lines={warningsOf(daily, state, entries, report, me.timezone)} report={report} />
         <main className="lk-main">
+          {!installDismissed && <InstallHelp onDismiss={() => setInstallDismissed(true)} />}
           {!reports ? (
             daily.error ? (
               <LoadProblem error={daily.error} onRetry={onRefresh} />

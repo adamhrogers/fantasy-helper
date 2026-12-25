@@ -19,7 +19,7 @@ import typer
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric import ec
 from demo_formats import format_reports, lock_board, told
-from demo_points import points_reports
+from demo_points import held_report, points_reports
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import make_url, text
@@ -96,7 +96,7 @@ def build(
 
 @cli.command()
 def report(folder: Path) -> None:
-    """Write daily.html and weekly.html. No database."""
+    """Write daily.html, weekly.html and held.html (calls on hold, ADR 0057). No database."""
     folder.mkdir(parents=True, exist_ok=True)
     user_id = uuid4()
     league = League(user_id=user_id, platform=Platform.SLEEPER, external_id="demo", season=2027,
@@ -105,6 +105,10 @@ def report(folder: Path) -> None:
         path = folder / f"{doc.kind.value}.html"
         path.write_text(render([doc], title=path.stem, league_names={str(league.id): league.name}))
         typer.echo(path)
+    held = held_report(user_id, utc_now().astimezone(NBA_TIMEZONE).date(), league.id)
+    path = folder / "held.html"
+    path.write_text(render([held], title="held", league_names={str(league.id): league.name}))
+    typer.echo(path)
 
 
 def demo_database() -> str:
@@ -155,9 +159,9 @@ def seed(session: Session) -> None:
 
 
 def seed_points_leagues(session: Session, user_id: UUID) -> None:
-    """The two leagues the new look's points screen is seen on (demo_points.py)."""
+    """The leagues the new look's points screen is seen on (demo_points.py)."""
     made = []
-    for name in ("Hardwood Regulars of the Northeast", "Quiet Monday League"):
+    for name in ("Hardwood Regulars of the Northeast", "Quiet Monday League", "Held Calls League"):
         league, _ = leagues.upsert(
             session,
             League(user_id=user_id, platform=Platform.ESPN, external_id=name, season=2027,
@@ -167,7 +171,7 @@ def seed_points_leagues(session: Session, user_id: UUID) -> None:
         league_data.save_rules(session, league.id, points, utc_now())
         made.append(league.id)
     today = utc_now().astimezone(NBA_TIMEZONE).date()
-    for doc in points_reports(user_id, today, *made):
+    for doc in (*points_reports(user_id, today, *made[:2]), held_report(user_id, today, made[2])):
         saved_reports.save(session, doc)
 
 

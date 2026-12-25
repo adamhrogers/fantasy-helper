@@ -18,7 +18,7 @@ from fantasy_helper.domain.push import PushDevice, PushMessage
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.users import Role, User
 from fantasy_helper.pipeline import notify
-from fantasy_helper.pipeline.notify import WEEKLY_NOTIFY_WEEKDAY, NotifyOutcome
+from fantasy_helper.pipeline.notify import NotifyOutcome
 from fantasy_helper.storage.repositories import push_subscriptions, users
 from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.repositories.reports import Announcement
@@ -26,7 +26,6 @@ from fantasy_helper.storage.repositories.reports import Announcement
 USER = User(email="a@example.com", display_name="A", timezone="America/New_York", role=Role.OWNER)
 DAY = date(2026, 11, 20)  # a Friday
 FRIDAY_MORNING = datetime(2026, 11, 20, 11, 20, tzinfo=UTC)  # 06:20 in New York
-MONDAY_MORNING = datetime(2026, 11, 23, 11, 20, tzinfo=UTC)
 MESSAGE = PushMessage(title="t", body="b", path="/today", tag="daily-2026-11-20")
 
 
@@ -171,23 +170,15 @@ def test_no_saved_report_means_nothing_to_announce(world: World) -> None:
     assert run(world, sender).skipped == "no report was saved"
 
 
-def test_the_weekly_overview_notifies_on_monday_only_in_the_users_own_time(world: World) -> None:
-    assert WEEKLY_NOTIFY_WEEKDAY == 0  # Monday: the one constant Adam can change (ADR 0030)
+def test_a_weekly_overview_is_never_announced_not_even_on_a_monday(world: World) -> None:
+    """The app doesn't show it (ADR 0056). The weekly job doesn't ask, and asking sends nothing."""
     sender = FakeSender()
-    friday = run(world, sender, kind=ReportKind.WEEKLY, now=FRIDAY_MORNING)
-    assert friday.skipped is not None
+    monday = datetime(2026, 11, 23, 11, 20, tzinfo=UTC)
+    outcome = run(world, sender, kind=ReportKind.WEEKLY, now=monday)
+    assert outcome.delivered == 0
+    assert "ValueError" in outcome.problems[0]  # a mistake in the code: said, and never raised
     assert sender.sent == []
     assert world.marked == []
-
-    # 03:00 UTC on Monday is still Sunday evening in New York: not Monday yet for this user.
-    sunday_in_new_york = datetime(2026, 11, 23, 3, 0, tzinfo=UTC)
-    assert run(world, sender, kind=ReportKind.WEEKLY, now=sunday_in_new_york).skipped is not None
-
-    monday = run(world, sender, kind=ReportKind.WEEKLY, now=MONDAY_MORNING)
-    assert monday.delivered == 2
-    assert sender.sent[0][1].title == "This week's overview is ready"
-    assert sender.sent[0][1].path == "/week"
-    assert world.marked == [(ReportKind.WEEKLY, {DAY})]
 
 
 def test_the_daily_report_notifies_every_day_of_the_week(world: World) -> None:

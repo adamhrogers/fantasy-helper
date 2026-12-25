@@ -2,7 +2,8 @@
 
 Two reports, dated today: `full` is a busy mid-week morning with Claude's words, a warning, and a
 card the new screen has no place for; `quiet` is the first morning of a matchup, with no points
-yet, no games last night, no moves and no Claude. Every player and number is invented.
+yet, no games last night, no moves and no Claude. `held_report` is a league whose calls
+are on hold. Every player and number is invented.
 """
 # ruff: noqa: S101
 
@@ -12,6 +13,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.facts import FactAdds, FactMatchup
+from fantasy_helper.domain.holds import Hold, held_line
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind
 from fantasy_helper.domain.screens import (
     DayGames,
@@ -29,6 +31,7 @@ from fantasy_helper.domain.screens import (
     ScreenPlayer,
 )
 from fantasy_helper.domain.totals import RunningTotals, TeamTotals, TotalsPoint
+from fantasy_helper.reports.held import held_card
 
 RIVALS = "Rim Protectors United"
 SUMMARY = "You lead by 27 and it is close from here. Beaumont for Keller is the move that matters."
@@ -245,3 +248,17 @@ def points_reports(user_id: UUID, today: date, full: UUID, quiet: UUID) -> list[
                        generated_at=utc_now(), cards=tuple(made), screen=screen)
         for league, made, screen in ((full, cards, busy), (quiet, [empty], calm))
     ]  # fmt: skip
+
+
+def held_report(user_id: UUID, today: date, league_id: UUID) -> ReportDocument:
+    """A league whose calls are on hold (ADR 0057): the reason first, then the recap."""
+    held = (Hold.PLAYERS_UNMATCHED, Hold.PROJECTIONS_MISSING)
+    screen = full_screen(today).model_copy(update={
+        "moves": (), "matchup": None, "totals": None, "odds_call_id": None, "summary": None,
+        "recap": None, "warnings": (held_line(held),),
+    })  # fmt: skip
+    recap = Card(id="recap", kind=CardKind.RECAP, title="Last night", body="A made-up recap.")
+    return ReportDocument(user_id=user_id, league_id=league_id, kind=ReportKind.DAILY,
+                          for_date=today, generated_at=utc_now(),
+                          cards=(held_card(held), recap), screen=screen,
+                          engine_only=True)  # fmt: skip

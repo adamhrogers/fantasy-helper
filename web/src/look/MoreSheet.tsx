@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LastNight, LeagueScreen, PlayerNight, ReportDocument, RosterPlayer } from '../api/types';
-import { ReportCards } from '../components/ReportsView';
+import { ReportCards } from '../components/ReportCards';
 import type { EspnIds } from '../lib/players';
 import { formatDay } from '../lib/freshness';
 import { weekday } from '../lib/chart';
@@ -341,7 +341,7 @@ const TABS: { id: string; name: string; icon: IconName; shown?: (props: TabProps
 ];
 
 /** Everything beyond the main screen, in a sheet over it. The page behind is `inert` meanwhile
- *  (NewLook sets it), so focus and screen readers stay in here. */
+ *  (Home sets it), so focus and screen readers stay in here. */
 export function MoreSheet({ onClose, ...props }: TabProps & { onClose: () => void }) {
   const [picked, setPicked] = useState('night');
   const sheet = useRef<HTMLDivElement>(null);

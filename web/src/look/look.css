@@ -1,6 +1,5 @@
-/* The new look (the "Combined design" approved 2026-12-24). Every class starts with lk-, and the
-   colors are set on the page itself while it is open (device.ts), so today's app, its styles and
-   the browser's own light and dark setting are untouched. */
+/* The signed-in app (the "Combined design" approved 2026-12-24). Every class starts with lk-. The
+   colors are in styles.css, which the sign-in screen shares. */
 
 /* Barlow and Barlow Condensed (SIL Open Font License), served by the app itself: the content
    security policy allows no outside fonts. Latin letters, and the extra ones in names like Dončić. */
@@ -73,55 +72,6 @@
   font-display: swap;
   src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2') format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-/* ---------------------------------------------------------------- colors */
-
-:root[data-look] {
-  --bg: #0b0c0e;
-  --card: #17191d;
-  --raise: #24272e;
-  --line: #2e323a;
-  --ink: #f5f6f8;
-  --mute: #a6acb8;
-  --up: #35c977;
-  --down: #ff6a62;
-  --amber: #ffb938;
-  --me: #4da3ff;
-  --them: #ee6f6c;
-  --neutral: #a3a9b5;
-  --on: #07130c;
-  color-scheme: dark;
-
-  /* The cards, buttons and chart from today's app, where the new look still shows them. */
-  --surface: var(--card);
-  --text: var(--ink);
-  --muted: var(--mute);
-  --accent: var(--me);
-  --accent-text: var(--on);
-  --warn-bg: var(--raise);
-  --warn-text: var(--amber);
-  --warn-line: var(--line);
-  --danger: var(--down);
-  --series-me: var(--me);
-  --series-them: var(--them);
-}
-
-:root[data-look='light'] {
-  --bg: #eceef2;
-  --card: #ffffff;
-  --raise: #dfe3ea;
-  --line: #d9dde4;
-  --ink: #14161a;
-  --mute: #565d6b;
-  --up: #0c7f44;
-  --down: #c92a22;
-  --amber: #8f5a00;
-  --me: #1767d2;
-  --them: #cf3634;
-  --neutral: #6a7180;
-  --on: #ffffff;
-  color-scheme: light;
 }
 
 /* ---------------------------------------------------------------- pieces */
@@ -1102,7 +1052,6 @@
 .lk-lock-row {
   display: flex;
   align-items: stretch;
-  min-height: 116px;
 }
 
 .lk-lock-main {
@@ -1111,13 +1060,20 @@
   min-width: 0;
 }
 
+/* The height is set here, not taken from the row: older Safari doesn't stretch what is inside a
+   button, so a photo as tall as "100%" of it had no height at all once it loaded. */
 .lk-lock-photo {
   position: relative;
   flex: none;
   width: 112px;
+  min-height: 116px;
 }
 
 .lk-lock-photo .photo-face {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
   border-radius: 0;
   background: var(--raise);
   color: var(--mute);
@@ -1151,6 +1107,7 @@
   justify-content: center;
   gap: 7px;
   min-width: 0;
+  min-height: 116px; /* as tall as the photo, for the same reason */
   padding: 10px 6px 10px 14px;
 }
 

@@ -1,19 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { FALLBACK, NOTIFICATION_PATHS, describeNotification, safePath } from './notification';
+import { FALLBACK, NOTIFICATION_PATH, describeNotification } from './notification';
 
 describe('what a push shows', () => {
   it('shows what the server sent', () => {
     const raw = JSON.stringify({
       title: 'Today’s report is ready',
       body: '9 cards in 2 leagues.',
-      path: '/week',
+      path: '/today',
       tag: 'daily-2026-11-20',
     });
     expect(describeNotification(raw)).toEqual({
       title: 'Today’s report is ready',
       body: '9 cards in 2 leagues.',
       tag: 'daily-2026-11-20',
-      path: '/week',
     });
   });
 
@@ -49,20 +48,10 @@ describe('what a push shows', () => {
 });
 
 describe('where a tap goes', () => {
-  it('opens only the app’s own two tabs', () => {
-    expect(NOTIFICATION_PATHS).toEqual(['/today', '/week']);
-    expect(safePath('/today')).toBe('/today');
-    expect(safePath('/week')).toBe('/week');
-  });
-
-  it.each(['https://evil.example/', '//evil.example', '/settings', '/week/../x', '', null, undefined, 7, {}])(
-    'sends %j to Today instead',
-    (value) => {
-      expect(safePath(value)).toBe('/today');
-    },
-  );
-
-  it('applies the same rule to a message', () => {
-    expect(describeNotification(JSON.stringify({ path: 'https://evil.example/' })).path).toBe('/today');
+  it('is never up to the message: there is one address, and what was read carries none', () => {
+    expect(NOTIFICATION_PATH).toBe('/today');
+    for (const path of ['https://evil.example/', '//evil.example', '/week']) {
+      expect(describeNotification(JSON.stringify({ path }))).not.toHaveProperty('path');
+    }
   });
 });

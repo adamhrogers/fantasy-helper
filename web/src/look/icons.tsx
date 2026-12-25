@@ -1,4 +1,4 @@
-// The new look's icons, drawn as strokes on a 24 by 24 grid.
+// The app's icons, drawn as strokes on a 24 by 24 grid.
 export const ICONS = {
   up: 'M12 19V5M5 12l7-7 7 7',
   down: 'M12 5v14M5 12l7 7 7-7',
@@ -20,7 +20,6 @@ export const ICONS = {
   games: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   cards: 'M5 6h14v12H5zM5 10h14',
   refresh: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6',
-  back: 'M19 12H5M11 6l-6 6 6 6',
   out: 'M14 5h5v14h-5M4 12h10M10 8l4 4-4 4',
 } as const;
 

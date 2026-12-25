@@ -428,11 +428,6 @@ def weekly(
 
         detail, problems = weekly_summary(result, attempts)
         failed = [lg for lg in result.leagues if lg.failure]
-        # Committed, so the phone can hear about it: on the notifying weekday only (ADR 0030).
-        problems = problems + push_report_ready(
-            settings, events, url=url, kind=ReportKind.WEEKLY, reports=result.reports,
-            now=clock.now(),
-        )  # fmt: skip
         finish_run(
             events,
             kind=RunKind.WEEKLY,
