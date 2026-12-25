@@ -115,6 +115,20 @@ describe('a lock-in league', () => {
     expect(region('Locked an earlier game?')).toBeInTheDocument();
   });
 
+  it('holds a player’s other lock button while a tap on him is being saved', async () => {
+    let finish = () => {};
+    const lock = vi.fn((target: LockTarget) => new Promise((done) => (finish = () => done(ok({ ...target, locked_at: '2026-11-05T10:00:00Z' })))));
+    const { user } = await open(LEAGUE_B, lockScreen(), { lock });
+    await user.click(screen.getByRole('button', { name: /^Locked an earlier game\?/ }));
+    await user.click(screen.getByRole('button', { name: 'Mon 20.0' }));
+    expect(screen.getByRole('button', { name: 'I locked Mine High' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'I locked Mine Low' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'I locked Mine High' }));
+    expect(lock).toHaveBeenCalledTimes(1);
+    finish();
+    expect(await screen.findByRole('button', { name: 'Mine High, Mon 20.0' })).toBeInTheDocument();
+  });
+
   it('takes the opponent’s locks one tap per game, and undoes them', async () => {
     const { user, api } = await open(LEAGUE_B, lockScreen());
     const theirs = region('Rivals’ locks');

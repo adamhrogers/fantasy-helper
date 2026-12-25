@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, use, useMemo, useState } from 'react';
 import type { ApiResult } from '../api/client';
 import type { LeagueScreen, LockGame, LockStarter, LockTarget } from '../api/types';
 import type { LockActions } from '../components/LockControl';
@@ -19,16 +19,21 @@ import { WinBar } from './WinBar';
 /** "Wed 46.0". */
 const gameWords = (game: LockGame) => `${weekday(game.day)} ${tenths(game.points)}`;
 
-/** Sends one tap at a time, and keeps what went wrong until the next one. */
+/** The players with a tap on its way. One of mine can have a button in two sections, and a tap in
+ *  one holds the other, so he never ends up with two locks. */
+const Saving = createContext<{ players: ReadonlySet<string>; set: (playerId: string, on: boolean) => void }>({ players: new Set(), set: () => undefined });
+
+/** Sends one tap at a time for a player, and keeps what went wrong until the next one. */
 function useTap(leagueId: string, starter: LockStarter) {
-  const [busy, setBusy] = useState(false);
+  const saving = use(Saving);
+  const busy = saving.players.has(starter.player_id);
   const [problem, setProblem] = useState<string | null>(null);
   const tap = async (send: (target: LockTarget) => Promise<ApiResult<unknown>>, game: LockGame) => {
-    setBusy(true);
+    saving.set(starter.player_id, true);
     setProblem(null);
     const result = await send({ league_id: leagueId, player_id: starter.player_id, game_id: game.game_id });
     if (!result.ok) setProblem(result.error.message);
-    setBusy(false);
+    saving.set(starter.player_id, false);
   };
   return { busy, problem, tap };
 }
@@ -317,8 +322,22 @@ export function LockIn({ screen, week, leagueId, actions, espnIds, timeZone }: {
   const opponent = screen.opponent ?? 'Opponent';
   const { decisions } = week;
   const most = Math.max(1, ...decisions.flatMap(({ game, advice }) => [game.points, advice?.waiting ?? 0]));
+  const [players, setPlayers] = useState<ReadonlySet<string>>(new Set());
+  const saving = useMemo(
+    () => ({
+      players,
+      set: (playerId: string, on: boolean) =>
+        setPlayers((before) => {
+          const after = new Set(before);
+          if (on) after.add(playerId);
+          else after.delete(playerId);
+          return after;
+        }),
+    }),
+    [players],
+  );
   return (
-    <>
+    <Saving value={saving}>
       <Score screen={screen} week={week} opponent={opponent} />
       <section className="lk-flat" aria-label="Lock or wait">
         <h2>Lock or wait</h2>
@@ -335,6 +354,6 @@ export function LockIn({ screen, week, leagueId, actions, espnIds, timeZone }: {
       <LockedList locked={week.mine.locked} leagueId={leagueId} actions={actions} espnIds={espnIds} />
       <EarlierLocks week={week} leagueId={leagueId} actions={actions} espnIds={espnIds} />
       <OpponentLocks week={week} opponent={opponent} leagueId={leagueId} actions={actions} espnIds={espnIds} />
-    </>
+    </Saving>
   );
 }
