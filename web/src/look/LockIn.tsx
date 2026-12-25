@@ -13,8 +13,8 @@ import { Hourglass, Icon } from './icons';
 import { WinBar } from './WinBar';
 
 // A lock-in league's screen, in the order Adam set: the score from the locks tapped in the app,
-// the players who can still be locked, the ones already locked, and the opponent's locks. Every
-// tap goes to the same list as today's cards (PUT and DELETE /v1/locks), and the score follows it.
+// the players who can still be locked, the ones already locked, my earlier games that can still be
+// marked as locked, and the opponent's locks. Every tap goes to the same list as today's cards (PUT and DELETE /v1/locks), and the score follows it.
 
 /** "Wed 46.0". */
 const gameWords = (game: LockGame) => `${weekday(game.day)} ${tenths(game.points)}`;
@@ -221,11 +221,18 @@ function LockedList({ locked, leagueId, actions, espnIds }: { locked: Locked[]; 
   );
 }
 
-// ------------------------------------------------------------------------------------ the opponent
+// ------------------------------------------------------------------------------------ a tap per game
 
-/** One of the opponent's starters: a tap per game he played. Not tapped means not known, so there
- *  is no "didn't lock" (ADR 0037). */
-function OpponentRow({ starter, locked, leagueId, actions, espnIds }: { starter: LockStarter; locked: LockGame | null; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
+interface TapRow {
+  starter: LockStarter;
+  games: LockGame[];
+  locked: LockGame | null;
+}
+
+/** One starter with a tap per game he played, for either team. Once a game is tapped the others go
+ *  away, with an undo, so nobody shows two locks. */
+function GamesRow({ row, leagueId, actions, espnIds }: { row: TapRow; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
+  const { starter, games, locked } = row;
   const { busy, problem, tap } = useTap(leagueId, starter);
   return (
     <li>
@@ -238,7 +245,7 @@ function OpponentRow({ starter, locked, leagueId, actions, espnIds }: { starter:
               <Icon name="lock" size={16} weight={2.8} /> {gameWords(locked)}
             </button>
           ) : (
-            starter.games.map((game) => (
+            games.map((game) => (
               <button key={game.game_id} type="button" className="lk-plain lk-chip" disabled={busy} onClick={() => void tap(actions.lock, game)}>
                 <span>{weekday(game.day)}</span> {tenths(game.points)}
               </button>
@@ -253,21 +260,24 @@ function OpponentRow({ starter, locked, leagueId, actions, espnIds }: { starter:
 
 const FACES = 4;
 
-function OpponentLocks({ week, opponent, leagueId, actions, espnIds }: { week: LockWeek; opponent: string; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
+/** A closed section that opens to a row per starter. The faces are the ones with nothing tapped. */
+function GameTaps({ title, note, hint, rows, leagueId, actions, espnIds }: { title: string; note: string; hint: string; rows: TapRow[]; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
-  const untold = week.opponents.filter(({ locked }) => !locked);
-  if (week.opponents.length === 0) return null;
+  if (rows.length === 0) return null;
   return (
-    <section className="lk-flat" aria-label={`${possessive(opponent)} locks`}>
+    <section className="lk-flat" aria-label={title}>
       <button type="button" className="lk-plain lk-their-top" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="lk-their-title">
-          <h2>{possessive(opponent)} locks</h2>
-          <span className="lk-muted">{untold.length > 0 ? `${untold.length} not known` : 'All known'}</span>
+          <h2>{title}</h2>
+          <span className="lk-muted">{note}</span>
         </span>
         <span className="lk-stack" aria-hidden="true">
-          {untold.slice(0, FACES).map(({ starter }) => (
-            <Face key={starter.player_id} player={starter} espnIds={espnIds} size="xs" />
-          ))}
+          {rows
+            .filter(({ locked }) => !locked)
+            .slice(0, FACES)
+            .map(({ starter }) => (
+              <Face key={starter.player_id} player={starter} espnIds={espnIds} size="xs" />
+            ))}
         </span>
         <span className="lk-chevron">
           <Icon name="chevron" size={20} />
@@ -275,16 +285,30 @@ function OpponentLocks({ week, opponent, leagueId, actions, espnIds }: { week: L
       </button>
       {open && (
         <>
-          <p className="lk-muted">Tap the game each one locked, once you know it.</p>
+          <p className="lk-muted">{hint}</p>
           <ul className="lk-theirs">
-            {week.opponents.map(({ starter, locked }) => (
-              <OpponentRow key={starter.player_id} starter={starter} locked={locked} leagueId={leagueId} actions={actions} espnIds={espnIds} />
+            {rows.map((row) => (
+              <GamesRow key={row.starter.player_id} row={row} leagueId={leagueId} actions={actions} espnIds={espnIds} />
             ))}
           </ul>
         </>
       )}
     </section>
   );
+}
+
+/** My own locks made in Sleeper and never tapped here. A tapped player moves up to Locked, where
+ *  the undo is. */
+function EarlierLocks({ week, ...rest }: { week: LockWeek; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
+  const rows = week.earlier.map((row) => ({ ...row, locked: null }));
+  return <GameTaps title="Locked an earlier game?" note="Mark it here" hint="Tap the game you locked in Sleeper." rows={rows} {...rest} />;
+}
+
+/** The opponent's starters. Not tapped means not known, so there is no "didn't lock" (ADR 0037). */
+function OpponentLocks({ week, opponent, ...rest }: { week: LockWeek; opponent: string; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
+  const rows = week.opponents.map(({ starter, locked }) => ({ starter, games: starter.games, locked }));
+  const untold = rows.filter(({ locked }) => !locked).length;
+  return <GameTaps title={`${possessive(opponent)} locks`} note={untold > 0 ? `${untold} not known` : 'All known'} hint="Tap the game each one locked, once you know it." rows={rows} {...rest} />;
 }
 
 // ------------------------------------------------------------------------------------ the screen
@@ -309,6 +333,7 @@ export function LockIn({ screen, week, leagueId, actions, espnIds, timeZone }: {
         )}
       </section>
       <LockedList locked={week.mine.locked} leagueId={leagueId} actions={actions} espnIds={espnIds} />
+      <EarlierLocks week={week} leagueId={leagueId} actions={actions} espnIds={espnIds} />
       <OpponentLocks week={week} opponent={opponent} leagueId={leagueId} actions={actions} espnIds={espnIds} />
     </>
   );

@@ -58,6 +58,9 @@ export interface LockWeek {
   theirs: LockScore | null;
   /** Suggested locks first, then waits, then the ones with no call; each from the best game down. */
   decisions: Decision[];
+  /** My unlocked starters with a game played that `decisions` doesn't offer, in lineup order: where a
+   *  lock made in Sleeper and never tapped here can still be recorded. */
+  earlier: { starter: LockStarter; games: LockGame[] }[];
   /** The opponent's starters who have played, in lineup order, each with his locked game. */
   opponents: { starter: LockStarter; locked: LockGame | null }[];
   /** A lock was tapped or undone since the report was built, so its chance to win is older. */
@@ -89,10 +92,16 @@ export function lockWeek(leagueId: string, screen: LeagueScreen, locks: LocksOut
     return [{ starter, game, late, undone: !lockable, advice: late ? null : (starter.advice ?? null) }];
   });
   decisions.sort((a, b) => order(a) - order(b) || b.game.points - a.game.points);
+  const offered = new Set(decisions.map(({ starter, game }) => `${starter.player_id} ${game.game_id}`));
   return {
     mine: scoreOf(leagueId, board.mine, locks),
     theirs: board.theirs.length > 0 ? scoreOf(leagueId, board.theirs, locks) : null,
     decisions,
+    earlier: board.mine.flatMap((starter) => {
+      if (lockedGame(leagueId, starter, locks)) return [];
+      const games = starter.games.filter((game) => !offered.has(`${starter.player_id} ${game.game_id}`));
+      return games.length > 0 ? [{ starter, games }] : [];
+    }),
     opponents: board.theirs
       .filter((starter) => starter.games.length > 0)
       .map((starter) => ({ starter, locked: lockedGame(leagueId, starter, locks) })),
