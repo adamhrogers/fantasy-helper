@@ -72,6 +72,24 @@ describe('the top of the screen', () => {
     expect(within(league).getAllByRole('img').map((mark) => mark.getAttribute('aria-label'))).toEqual([label]);
   });
 
+  it('says so on the open league, and in the menu, when another league has no report today', async () => {
+    const api = fakeApi({ reports: vi.fn(async () => ok(reports(DAY, [thursday(LEAGUE_A, { cards: [], screen: pointsScreen() })]))) });
+    const user = userEvent.setup();
+    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
+    expect(await screen.findByText(`No report was built today for ${LEAGUE_B.name}.`)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Test League A/ }));
+    const missing = within(screen.getByRole('region', { name: 'Leagues and settings' })).getByRole('button', { name: new RegExp(LEAGUE_B.name) });
+    expect(within(missing).getByRole('img', { name: 'Something to check' })).toBeInTheDocument();
+  });
+
+  it('marks a league whose screen couldn’t be built', async () => {
+    const { user } = await open(); // League B's report has no screen
+    await user.click(screen.getByRole('button', { name: /Test League A/ }));
+    const league = within(screen.getByRole('region', { name: 'Leagues and settings' })).getByRole('button', { name: new RegExp(LEAGUE_B.name) });
+    expect(within(league).getByRole('img', { name: 'Something to check' })).toBeInTheDocument();
+    expect(screen.queryByText(/No report was built today/)).toBeNull(); // it has a report
+  });
+
   it('keeps refresh, notifications and sign out at the bottom of the menu', async () => {
     const { user, api, auth } = await open();
     await waitFor(() => expect(api.me).toHaveBeenCalledTimes(1));

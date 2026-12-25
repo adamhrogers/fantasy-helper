@@ -29,4 +29,5 @@ Two tabs repeated each other, and Adam asked for less to read. Keeping both look
 ## Consequences
 
 - A phone that hasn't taken the update keeps the old tabs until "Update" is tapped. They still work: the API didn't change.
+- If the daily run can't work out a points league's moves and the weekly run then can, those moves are logged and graded but not shown. The app says the moves couldn't be worked out, and the daily run's own notification warns. Showing them would mean the weekly run editing the daily report.
 - The numbers only the weekly cards worded (each player's games this week, for one) are on the screen or under More, not as sentences.

@@ -99,13 +99,16 @@ function Warnings({ lines, report }: { lines: string[]; report: ReportDocument |
   );
 }
 
-function warningsOf(daily: Resource<ReportsOut>, state: Freshness, report: ReportDocument | null, timeZone: string): string[] {
+function warningsOf(daily: Resource<ReportsOut>, state: Freshness, entries: Entry[], report: ReportDocument | null, timeZone: string): string[] {
   const lines: string[] = [];
   if (daily.data && daily.error) {
     lines.push(`Couldn’t refresh. Showing what loaded${daily.at ? ` at ${formatTime(daily.at.toISOString(), timeZone)}` : ' earlier'}.`);
   }
   if (daily.data && state.state === 'empty') lines.push('No report has been built yet.');
   if (state.state === 'stale') lines.push(`This report is from ${formatDay(state.forDate)}. Today’s hasn’t been built yet.`);
+  // One league failing overnight must show whichever league is open: its deadlines don't wait.
+  const missing = entries.filter((entry) => !entry.report).map((entry) => entry.name);
+  if (state.state === 'current' && report && missing.length > 0) lines.push(`No report was built today for ${missing.join(' or ')}.`);
   return [...lines, ...(screenOf(report)?.warnings ?? [])];
 }
 
@@ -138,7 +141,7 @@ function glance(entry: Entry, locks: LocksOut | null, now: Date): Glance {
   return { score: banked ? `${formatPoints(mine)} to ${formatPoints(theirs)}` : null, todo: move };
 }
 
-function Menu({ entries, current, stale, locks, now, onPick, onClose, children }: { entries: Entry[]; current: string | undefined; stale: boolean; locks: LocksOut | null; now: Date; onPick: (id: string) => void; onClose: () => void; children: React.ReactNode }) {
+function Menu({ entries, current, loaded, stale, locks, now, onPick, onClose, children }: { entries: Entry[]; current: string | undefined; loaded: boolean; stale: boolean; locks: LocksOut | null; now: Date; onPick: (id: string) => void; onClose: () => void; children: React.ReactNode }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
@@ -153,8 +156,11 @@ function Menu({ entries, current, stale, locks, now, onPick, onClose, children }
         <ul>
           {entries.map((entry) => {
             const { score, todo } = glance(entry, locks, now);
-            // Nothing to do can also mean it couldn't be worked out, or that the report is old.
-            const unsure = stale || (screenOf(entry.report)?.warnings.length ?? 0) > 0;
+            const screen = screenOf(entry.report);
+            // Nothing to do can also mean it couldn't be worked out, or that the report is old. No
+            // report, or one with no screen, is always something to check.
+            const unsure = stale || (screen?.warnings.length ?? 0) > 0;
+            const care = screen ? todo?.count === 0 && unsure : loaded;
             return (
               <li key={entry.id}>
                 <button type="button" className="lk-plain lk-league" aria-current={entry.id === current ? 'true' : undefined} onClick={() => onPick(entry.id)}>
@@ -168,16 +174,16 @@ function Menu({ entries, current, stale, locks, now, onPick, onClose, children }
                       {todo.count}
                     </span>
                   )}
-                  {todo?.count === 0 &&
-                    (unsure ? (
-                      <span className="lk-care" role="img" aria-label="Something to check">
-                        <Icon name="warning" weight={2.2} />
-                      </span>
-                    ) : (
-                      <span className="lk-done" role="img" aria-label="Nothing to do">
-                        <Icon name="check" />
-                      </span>
-                    ))}
+                  {care && (
+                    <span className="lk-care" role="img" aria-label="Something to check">
+                      <Icon name="warning" weight={2.2} />
+                    </span>
+                  )}
+                  {todo?.count === 0 && !care && (
+                    <span className="lk-done" role="img" aria-label="Nothing to do">
+                      <Icon name="check" />
+                    </span>
+                  )}
                 </button>
               </li>
             );
@@ -270,7 +276,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={21} weight={2} />
           </button>
           {menu && (
-            <Menu entries={entries} current={entry?.id} stale={state.state !== 'current'} locks={lockActions.locks} now={now} onPick={pick} onClose={closeMenu}>
+            <Menu entries={entries} current={entry?.id} loaded={reports !== null} stale={state.state !== 'current'} locks={lockActions.locks} now={now} onPick={pick} onClose={closeMenu}>
               <div className="lk-settings">
                 <button type="button" className="lk-plain lk-setting" onClick={onRefresh} disabled={refreshing}>
                   <Icon name="refresh" weight={2.2} /> {refreshing ? 'Refreshing…' : 'Refresh'}
@@ -286,7 +292,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
             </Menu>
           )}
         </header>
-        <Warnings key={entry?.id} lines={warningsOf(daily, state, report, me.timezone)} report={report} />
+        <Warnings key={entry?.id} lines={warningsOf(daily, state, entries, report, me.timezone)} report={report} />
         <main className="lk-main">
           {!installDismissed && <InstallHelp onDismiss={() => setInstallDismissed(true)} />}
           {!reports ? (
