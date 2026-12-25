@@ -176,6 +176,8 @@ def _recap(
         "Last night: {recap.last_night}.",
         "{p1} led {me} against {t1}: {recap.last_night}.",
         "{recap.last_night}, with {p1} on top.",
+        "The score was {recap.last_night}.",
+        "{me} fell short ({recap.last_night}), though {p1} scored {p1.last_night}.",
     ],
 )
 def test_a_recap_score_says_whose_points_they_are_in_any_sentence(text: str) -> None:
@@ -204,9 +206,19 @@ def test_a_lock_in_leagues_scores_say_what_they_are() -> None:
     assert week.items[1].text == "Final: you 520.0, Rival Squad 510.0 by ESPN's own score."
 
 
-@pytest.mark.parametrize("subject", ["p1", "me", "t1"])
-def test_a_score_never_reads_as_one_subjects_own(subject: str) -> None:
-    assert kinds(_recap(f"{{{subject}}} scored {{recap.last_night}}.")) == {K.BINDING}
+@pytest.mark.parametrize(
+    "text",
+    [
+        "{p1} scored {recap.last_night}.",
+        "{me} scored {recap.last_night}.",
+        "{t1} scored {recap.last_night}.",
+        "{p1}, a star, scored {recap.last_night}.",
+        "{recap.last_night} is what {p1} scored.",
+        "{p1} led the way: {recap.last_night}, with {p1.last_night} of them.",
+    ],
+)
+def test_a_score_never_reads_as_one_subjects_own(text: str) -> None:
+    assert kinds(_recap(text)) == {K.BINDING}
 
 
 def test_a_locks_facts_are_never_the_readers() -> None:

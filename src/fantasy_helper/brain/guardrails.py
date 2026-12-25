@@ -347,8 +347,15 @@ def _sentence_spans(text: str) -> Iterator[str]:
     yield text[start:]
 
 
-# A score is set apart from a subject by a colon, comma, bracket or dash.
-_SET_APART = re.compile(r"[:,(\u2013\u2014]")
+SCORED = "a score"  # the subject after a score: nobody's key, so it owns no fact
+
+
+def _set_apart(text: str, start: int, end: int) -> bool:
+    """Whether text[start:end] has punctuation, or an end of the text, right on both sides."""
+    before, after = text[:start].rstrip(), text[end:].lstrip()
+    return (not before or before[-1] in ".!?;:,(\u2013\u2014") and (
+        not after or after[0] in ".!?;:,)\u2013\u2014"
+    )
 
 
 def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) -> Iterator[Problem]:
@@ -358,25 +365,26 @@ def _binding_problems(label: str, text: str, card: str | None, ctx: _Context) ->
     may lead a move's facts too ("{me} gain {m1.gain}"): the move is the reader's own. A lock's
     facts are its player's, so there "you" may only follow.
 
-    A score names both sides itself, so it only has to stand apart from a subject before it:
-    "{p1} scored {recap.last_night}" would read as the player's."""
+    A score names both sides itself, so in a sentence that names anyone it only has to be cut off
+    by punctuation: "{p1} scored {recap.last_night}" would read as the player's."""
     b = ctx.briefing
     for sentence in _sentences(text):
         named = {key for key, _pos in sentence if key in b.subjects} - {ME}
         subject: str | None = None
-        subject_end = 0
+        named_any = any(key in b.subjects for key, _pos in sentence)
         for key, pos in sentence:
             if key in b.subjects:
-                subject, subject_end = key, pos + len(key) + 2
+                subject = key
                 continue
             fact: Fact | None = b.facts.get(key)
             if fact is not None and fact.kind is FactKind.SCORE:
-                if subject is not None and not _SET_APART.search(text[subject_end:pos]):
+                if named_any and not _set_apart(text, pos, pos + len(key) + 2):
                     yield Problem(
                         ProblemKind.BINDING,
-                        f"{label}: {{{key}}} already says whose points they are; put a colon "
-                        f"before it, not {{{subject}}} as its subject",
+                        f"{label}: {{{key}}} already says whose points they are; give it a "
+                        'sentence of its own, such as "Last night: ..."',
                     )
+                subject = SCORED  # it named both sides, so a later fact needs its subject again
                 continue
             if fact is None or not fact.owners or subject in fact.owners:
                 continue
