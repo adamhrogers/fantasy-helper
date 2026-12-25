@@ -2,33 +2,43 @@
 
 **Written:** 2026-11-23. **Design:** [ADR 0031](../decisions/0031-backups-in-a-locked-bucket.md). **Who:** Claude wrote the code and scripts. Adam does the Cloudflare steps (once), types the two new secrets, and runs the restore drill.
 
-## Paused since 2026-11-29
+## Pausing and resuming
 
-**Adam paused the daily backup** until the app's design settles down. Nothing was removed: the job, its account, its secrets, the bucket and the saved backups are all still there. Only its Cloud Scheduler entry is paused. Both recorded runs succeeded (2026-11-29, 06:00 and 14:17 UTC).
+**The daily backup is on.** Adam paused it on 2026-11-29, while the app's design settled, and asked to turn it back on on 2026-12-25. Nothing was removed in between: the job kept getting each deploy's code, and only its Cloud Scheduler entry and its Healthchecks check were paused. There are no backups from between those dates, and the 2026-11-29 ones expire around 2027-01-03.
 
-**What the pause means:**
-- **New calls, locks and logins have no copy outside Supabase**, and the free plan keeps no backups. One backup by hand before a risky migration is cheap cover (step 6 below).
-- **Saved backups still expire.** With the 35-day lifecycle rule below, the 2026-11-29 backups are gone around **2027-01-03**. After that there is nothing to restore and no backup for the drill to use.
-- **The `backup` check in Healthchecks is paused too** (Adam, 2026-11-29). If only the schedule is paused, the check goes down at 10:17 Eastern the next morning, because no run reported in. A run by hand reports to the check and can make it active again, so pause it again afterwards.
-- **After `scripts/gcp-setup.sh schedule` or `scripts/healthchecks-setup.sh`**, check that both are still paused (`scripts/gcp-setup.sh show` for the schedule, the Healthchecks site for the check). Both scripts still include `backup`, and nobody has checked whether either one undoes a pause.
+**To resume,** from an up to date copy of `main`:
 
-**To resume,** start the schedule. Then run one backup by hand (step 6 below) and see that the Healthchecks check is green:
+1. Make a backup now. Expect `Backup succeeded` on the prod topic, with a table and row count:
+
+```bash
+gcloud run jobs execute backup --region us-east4 --wait
+```
+
+2. Turn the daily schedule back on, then check it. Expect `ENABLED`:
 
 ```bash
 gcloud scheduler jobs resume backup --location us-east4
+gcloud scheduler jobs describe backup --location us-east4 --format 'value(state)'
 ```
 
-**To pause again** (then pause the Healthchecks check):
+3. Look at the `backup` check in Healthchecks: it should be green. The run in step 1 reports to it, and a report un-pauses a check unless it is set to be resumed by hand. If it still says paused, press Resume.
+4. Prove the new backup restores: `scripts/backup-drill.sh` (step 7 below). Near the top it names the backup it read and when that was taken (in UTC), which should be the one from step 1.
+
+**To pause again,** stop the schedule, then pause the `backup` check on the Healthchecks site:
 
 ```bash
 gcloud scheduler jobs pause backup --location us-east4
 ```
 
-Resume before the friends beta (M7) at the latest (Claude's suggestion; the date is Adam's call).
+While it's paused:
+- **New calls, locks, takes and logins have no copy outside Supabase**, and the free plan keeps no backups. Make one by hand before a risky migration (step 1 above).
+- **Saved backups still expire** 35 days after they were made. After that there is nothing to restore.
+- **If only the schedule is paused, the check goes down** at 10:17 Eastern the next morning. A run by hand also un-pauses the check, so pause it again afterwards.
+- **After `scripts/gcp-setup.sh schedule` or `scripts/healthchecks-setup.sh`**, check that both are still paused. Both scripts include `backup`, and nobody has checked whether either one undoes a pause.
 
 ## What this is, in plain words
 
-The database lives on Supabase's free plan, which keeps **no backups**. If that project were deleted, hit by a bad migration or locked out, the things that can't be remade would go with it: every call the app ever made (the season's evidence), the locks you tapped, and your league logins.
+The database lives on Supabase's free plan, which keeps **no backups**. If that project were deleted, hit by a bad migration or locked out, the things that can't be remade would go with it: every call the app ever made (the season's evidence), the locks you tapped, your takes, and your league logins.
 
 So, unless it's paused (above), every morning at 09:17 Eastern a `backup` job copies those tables into a **separate Cloudflare bucket** that nothing else can write to or delete from. Everything the pipeline *can* rebuild (rosters, projections, box scores) isn't copied: it comes back from the raw snapshots with `fh ingest`.
 
@@ -40,6 +50,7 @@ So, unless it's paused (above), every morning at 09:17 Eastern a `backup` job co
 |---|---|
 | `users`, `leagues`, `platform_credentials`, `league_settings_versions` | Who you are, your leagues, their rules, and the logins. The logins are copied as the ciphertext they already are: **the backup never holds the encryption key**, so a stolen backup can't open them. The key stays in Bitwarden and Secret Manager |
 | `recommendations`, `fact_sheets`, `reports`, `runs` | The registry and what was shown: the evidence |
+| `brain_attempts` | What each try at writing a report with Claude cost, and the drafts that were accepted. It can't be remade without paying again |
 | `game_locks`, `takes`, `push_subscriptions` | What you tapped, your opinions about players, and your phone's push address |
 | `players`, `player_external_ids`, `nba_games` | Their ids are random, made when a player or game is first seen. Every call and lock refers to them by id, so a rebuilt table would orphan all of it |
 | `projection_snapshots` | One row per projection pull, also with a random id. Every call names the pulls it used, and is graded against them. The projections themselves aren't copied: `fh ingest` reloads them under these ids |
