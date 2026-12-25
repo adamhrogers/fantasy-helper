@@ -17,7 +17,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from fantasy_helper.domain.calendar import NBA_TIMEZONE, matchup_week_bounds, matchup_week_of
+from fantasy_helper.domain.calendar import NBA_TIMEZONE, sleeper_week_bounds, sleeper_week_of
 from fantasy_helper.domain.league import League, LineupMode, Platform
 from fantasy_helper.engine.reconcile import Agreement, one_game_a_week, season_totals
 from fantasy_helper.engine.scoring import game_points
@@ -142,8 +142,8 @@ def _sleeper_weeks(
         ext: link.player_id for (src, ext), link in links.items() if src == "sleeper"
     }
     total = Agreement(0, 0)
-    for week in range(1, matchup_week_of(opening, today)):
-        start, end = matchup_week_bounds(opening, week)
+    for week in range(1, sleeper_week_of(opening, today)):
+        start, end = sleeper_week_bounds(opening, week)
         if end >= today:
             break
         reported = league_data.reported_points_by_period(session, league.id, week)

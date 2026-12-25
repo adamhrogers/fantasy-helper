@@ -110,7 +110,7 @@ class LeagueWeekly:
     # The signed, unrounded gap (ours minus the platform's) of the banked-points check that is
     # furthest off, either team's; None with no checks (so the warning fires when the card does).
     banked_gap: float | None = None
-    period_mismatch: bool = False  # ESPN's matchup spans several calendar weeks: no forecast
+    period_mismatch: bool = False  # ESPN's matchup began before our week: no forecast
     held: tuple[Hold, ...] = ()  # why no move or forecast was made or logged (ADR 0057)
     check_failure: FailureKind | None = None  # what stopped the check itself
 
@@ -672,8 +672,8 @@ def weekly_summary(result: WeeklyResult, attempts: int) -> tuple[str, list[str]]
     spanning = [lg for lg in done if lg.period_mismatch]
     if spanning:
         problems.append(
-            f"{len(spanning)} league{'s' if len(spanning) > 1 else ''}' matchup spans more than "
-            "this calendar week (the All-Star break?): matchup forecast skipped"
+            f"{len(spanning)} league{'s' if len(spanning) > 1 else ''}' matchup began "
+            "before the week we expected: matchup forecast skipped"
         )
     off = [lg for lg in done if lg.banked_gap is not None and abs(lg.banked_gap) > BANKED_TOLERANCE]
     if off:

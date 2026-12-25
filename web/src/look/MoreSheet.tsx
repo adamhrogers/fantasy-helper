@@ -181,7 +181,7 @@ function RosterTab({ screen, locks, espnIds }: TabProps) {
   const locked = new Map((locks?.mine.locked ?? []).map(({ starter, game }) => [starter.player_id, `Locked ${weekday(game.day)}, ${tenths(game.points)}`]));
   const notesOn = (player: RosterPlayer): string[] => {
     const lock = locked.get(player.player_id);
-    return lock ? [lock] : weekNotes(player, screen.mode);
+    return lock ? [lock] : weekNotes(player, screen.mode, screen.week_start);
   };
   const nights = new Map((screen.night?.mine ?? []).map((player) => [player.player_id, player]));
   const played = screen.roster.flatMap((player) => {
@@ -310,8 +310,8 @@ function ClaudeTab({ screen }: TabProps) {
 }
 
 function GamesTab({ screen }: TabProps) {
-  const { games_left: games, opponent, mode } = screen;
-  return games ? <GamesLeft games={games} opponent={opponent ?? 'Opponent'} lockIn={mode === 'lock_in'} /> : null;
+  const { games_left: games, week_start: start, opponent, mode } = screen;
+  return games ? <GamesLeft games={games} start={start} opponent={opponent ?? 'Opponent'} lockIn={mode === 'lock_in'} /> : null;
 }
 
 function OtherTab({ screen, report, espnIds }: TabProps) {

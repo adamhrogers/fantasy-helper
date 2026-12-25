@@ -3,7 +3,7 @@
 several days, players or numbers gives each its own line in `items` (bullets on the phone)."""
 
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from pydantic import JsonValue
@@ -54,8 +54,21 @@ def weekly_report(
     )
 
 
+WEEK = timedelta(days=7)
+
+
 def _span(sheet: FactSheet) -> str:
-    return f"{sheet.from_day:%a %b} {sheet.from_day.day} to Sunday"
+    end = "Sunday"
+    last = max((d.day for d in sheet.days), default=sheet.from_day)
+    if last - sheet.from_day >= WEEK:  # ESPN's two-week All-Star matchup: say which Sunday
+        sunday = last + timedelta(days=6 - last.weekday())
+        end = f"{sunday:%a %b} {sunday.day}"
+    return f"{sheet.from_day:%a %b} {sheet.from_day.day} to {end}"
+
+
+def _day(sheet: FactSheet, day: date) -> str:
+    """ "Thu", or "Thu 25" once it's a week or more away (ESPN's All-Star matchup is two weeks)."""
+    return f"{day:%a} {day.day}" if day - sheet.from_day >= WEEK else f"{day:%a}"
 
 
 def _matchup(sheet: FactSheet, rec: Recommendation | None, lock_in: bool) -> Card | None:
@@ -153,7 +166,7 @@ def _games(sheet: FactSheet, lock_in: bool) -> Card:
         if not sheet.days:
             body += " No games left this week."
         items = [
-            f"{d.day:%a}: {d.started} of {d.slots} slots"
+            f"{_day(sheet, d.day)}: {d.started} of {d.slots} slots"
             + (f", {d.games - d.started} on the bench" if d.games > d.started else "")
             for d in sheet.days
         ]
@@ -185,7 +198,7 @@ def _lineup(sheet: FactSheet) -> Card | None:
     left: dict[tuple[str, LeftOut, bool], list[str]] = {}
     for d in sheet.days:
         for e in d.left_out:
-            left.setdefault((e.name, e.reason, e.in_lineup), []).append(f"{d.day:%a}")
+            left.setdefault((e.name, e.reason, e.in_lineup), []).append(_day(sheet, d.day))
     items = []
     for (name, reason, in_lineup), days in sorted(
         left.items(), key=lambda kv: (not kv[0][2], kv[0])

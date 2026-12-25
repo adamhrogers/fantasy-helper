@@ -26,8 +26,6 @@ from fantasy_helper.adapters.sleeper import league as sleeper_league
 from fantasy_helper.adapters.sleeper import mapper as sleeper
 from fantasy_helper.domain.calendar import (
     NBA_TIMEZONE,
-    matchup_week_bounds,
-    matchup_week_of,
     season_end_year,
 )
 from fantasy_helper.domain.league import League, Platform
@@ -334,14 +332,15 @@ def _fetch_lineups(
 
 
 def _finished_days(session: Session, season: int, today: date) -> list[tuple[date, int]]:
-    """(day, ESPN scoring period) for each day to fetch a lineup for: every day of the current
-    matchup week before today, and always yesterday. On a Monday that is the Sunday that ended
+    """(day, ESPN scoring period) for each day to fetch a lineup for: every day of ESPN's current
+    matchup before today, and always yesterday. On a Monday that is the Sunday that ended
     the week before, which the daily report is about (what happened last night, in that week's
     matchup) and which no other rule would fetch."""
-    opening = nba.season_start(session, season)
-    if opening is None:  # no schedule yet (the very first ingest)
+    calendar = nba.matchup_calendar(session, season, Platform.ESPN)
+    if calendar is None:  # no schedule yet (the very first ingest)
         return []
-    start, _ = matchup_week_bounds(opening, matchup_week_of(opening, today))
+    opening = calendar.opening
+    start, _ = calendar.bounds(calendar.week_of(today))
     first = max(opening, min(start, today - timedelta(days=1)))
     days = [first + timedelta(days=i) for i in range((today - first).days)]
     return [(day, espn.scoring_period_of(day, opening)) for day in days]

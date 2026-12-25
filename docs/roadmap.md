@@ -23,7 +23,6 @@ One row per milestone. Change a row when its state changes; the step-by-step sta
 - PR #4's review items 6, 7, 10 and 12, until `raw_upload.py` or the R2 store is touched.
 
 **Open items with no milestone of their own:**
-- **By February:** map ESPN's `scheduleSettings.matchupPeriods` to scoring days before the All-Star break. Until then a period that started before this calendar week is flagged (`period_mismatch`), with no banked points or win probability.
 - **After two weeks of real mornings:** revisit the limits on how often Claude's drafts are rejected (ADR 0055).
 - **Before M7:** a domain, a custom email sender for Supabase Auth (the built-in one reaches only organization members, 2 emails an hour), the tenancy test extended to every new route, and a database role for the API that can't touch tables it doesn't serve.
 - **If the 60% database size alert fires:** the storage levers are in ADR 0021.
@@ -142,9 +141,9 @@ Apr–Sep 2027 ─ P12 Offseason: Yahoo, sign-up, pricing ─ fall 2027 launch
 - **Also built:**
   - the daily reconciliation check (ESPN season totals, Sleeper completed weeks)
   - mid-week win probability for daily-lineup leagues: points banked from our box scores and ESPN's lineup for each finished day, checked against ESPN's daily totals (exact on 2026-11-06)
+  - ESPN's two-week All-Star matchup (2026-12-25): matchup 18 is February 15 to 28, 2027, and later ones are numbered one below the calendar week (`domain/calendar.espn_calendar`)
 - **Left:**
   - a mid-week win probability for lock-in leagues (needs lock data, parked)
-  - ESPN matchup periods mapped to scoring days, before the All-Star break (until then a period that started in an earlier week is flagged, with no win probability)
   - categories-league valuation (P9)
   - a day-by-day weekly plan: the streaming planner is a whole-week batch (see "Direction: a smarter weekly planner")
 

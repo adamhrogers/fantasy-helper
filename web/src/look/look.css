@@ -883,6 +883,10 @@
   column-gap: 8px;
 }
 
+.lk-week-dated li {
+  grid-template-columns: 50px minmax(0, 1fr) 20px 22px 18px;
+}
+
 .lk-week-day {
   font-size: 15px;
   font-weight: 600;

@@ -33,10 +33,10 @@ function Confidence({ word }: { word: string }) {
 }
 
 /** Why, the case against and the numbers: only what was logged with the move. */
-function Reasons({ move, later }: { move: ScreenMove; later: boolean }) {
+function Reasons({ move, later, start }: { move: ScreenMove; later: boolean; start: string }) {
   const { games_added: added, add_days: days } = move;
   const games = `${added > 0 ? `+${added}` : added || 'No more'} ${added === 1 ? 'game' : 'games'} in a starting slot`;
-  const starts = days.length > 0 ? `${move.add.name} would start ${dayList(days)}.` : '';
+  const starts = days.length > 0 ? `${move.add.name} would start ${dayList(days, start)}.` : '';
   const why = move.why || starts;
   const word = move.confidence ?? '';
   const numbers = [
@@ -65,8 +65,9 @@ function Reasons({ move, later }: { move: ScreenMove; later: boolean }) {
   );
 }
 
-/** `later`: not the first in the list. Each gain was worked out as if the moves before it were made. */
-function Move({ move, later, espnIds }: { move: ScreenMove; later: boolean; espnIds: EspnIds }) {
+/** `later`: not the first in the list. Each gain was worked out as if the moves before it were made.
+ *  `start`: the matchup's first day. */
+function Move({ move, later, start, espnIds }: { move: ScreenMove; later: boolean; start: string; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
   const claude = move.source === 'claude';
   const who = claude ? 'Claude’s pick' : 'From the engine';
@@ -93,7 +94,7 @@ function Move({ move, later, espnIds }: { move: ScreenMove; later: boolean; espn
           <Icon name="chevron" />
         </span>
       </button>
-      {open && <Reasons move={move} later={later} />}
+      {open && <Reasons move={move} later={later} start={start} />}
     </li>
   );
 }
@@ -112,7 +113,7 @@ export function Moves({ screen, espnIds }: { screen: LeagueScreen; espnIds: Espn
       ) : (
         <ul className="lk-moves">
           {screen.moves.map((move, i) => (
-            <Move key={move.recommendation_id} move={move} later={i > 0} espnIds={espnIds} />
+            <Move key={move.recommendation_id} move={move} later={i > 0} start={screen.week_start} espnIds={espnIds} />
           ))}
         </ul>
       )}
