@@ -1,11 +1,14 @@
 """The app: routes, sign-in and one pooled database engine per process (ADR 0020, 0029)."""
 
+import json
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from typing import Annotated, Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import Engine
@@ -19,6 +22,7 @@ from fantasy_helper.config.settings import origins
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.league import LineupMode
 from fantasy_helper.domain.reports import ReportKind
+from fantasy_helper.domain.takes import SavedTake, Take
 from fantasy_helper.domain.users import User
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.db import make_engine
@@ -28,6 +32,7 @@ from fantasy_helper.storage.repositories import (
     leagues,
     push_subscriptions,
     reports,
+    takes,
     users,
 )
 
@@ -37,7 +42,9 @@ router = APIRouter()
 
 
 def get_session(request: Request) -> Iterator[Session]:
-    """One transaction per request: committed when the route returns, rolled back when it raises."""
+    """One transaction per request: committed when the route returns, rolled back when it raises.
+    Injected with `scope="function"`, so the commit comes before the answer is sent: a 200 means
+    it's saved."""
     with Session(request.app.state.engine) as session, session.begin():
         yield session
 
@@ -45,7 +52,7 @@ def get_session(request: Request) -> Iterator[Session]:
 def current_user(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
-    session: Annotated[Session, Depends(get_session)],
+    session: Annotated[Session, Depends(get_session, scope="function")],
 ) -> User:
     """The signed-in user, or 401 (no valid token) or 403 (a valid sign-in that isn't one of ours).
     The API never creates a user: they exist before they can sign in."""
@@ -74,7 +81,7 @@ def current_user(
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
-DbSession = Annotated[Session, Depends(get_session)]
+DbSession = Annotated[Session, Depends(get_session, scope="function")]
 
 
 @router.get("/livez", response_model=schemas.Health, tags=["ops"])
@@ -180,6 +187,76 @@ def remove_lock(body: schemas.LockIn, user: CurrentUser, session: DbSession) -> 
     game_locks.unlock(session, user.id, body.league_id, body.player_id, body.game_id)
 
 
+def _take_out(saved: SavedTake) -> schemas.TakeOut:
+    take = saved.take
+    return schemas.TakeOut(
+        id=take.id,
+        player_id=take.player_id,
+        player_name=saved.player_name,
+        direction=take.direction,
+        horizon_days=take.horizon,
+        conviction=take.conviction,
+        text=take.text,
+        created_at=take.created_at,
+        window_end=take.window_end,
+        supersedes_id=take.supersedes_id,
+        superseded_by_id=saved.superseded_by_id,
+    )
+
+
+@router.get("/v1/takes", response_model=schemas.TakesOut, tags=["takes"])
+def list_takes(user: CurrentUser, session: DbSession) -> schemas.TakesOut:
+    return schemas.TakesOut(
+        takes=[_take_out(saved) for saved in takes.list_for_user(session, user.id)]
+    )
+
+
+@router.put("/v1/takes/{take_id}", response_model=schemas.TakeOut, tags=["takes"])
+def save_take(
+    take_id: UUID, body: schemas.TakeIn, user: CurrentUser, session: DbSession
+) -> schemas.TakeOut:
+    """Save a take, or replace an earlier one with it (ADR 0013). The app makes the id, so a
+    double tap or a retry saves one take. A saved take is never edited: the same id with
+    different words is a 409."""
+    take = Take(
+        id=take_id,
+        user_id=user.id,
+        player_id=body.player_id,
+        created_at=utc_now(),
+        direction=body.direction,
+        horizon=body.horizon_days,
+        conviction=body.conviction,
+        text=body.text,
+        supersedes_id=body.supersedes_id,
+    )
+    try:
+        return _take_out(takes.save(session, take))
+    except takes.UnknownPlayerError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such player") from exc
+    except takes.UnknownTakeError as exc:  # someone else's take looks the same as none
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such take to replace") from exc
+    except takes.DifferentPlayerError as exc:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "that take is about another player"
+        ) from exc
+    except takes.AlreadyReplacedError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "that take was already replaced") from exc
+    except takes.TakeIdUsedError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "that id is already used") from exc
+
+
+def _invalid_request(_request: Request, exc: Exception) -> Response:
+    """FastAPI's own 422, without the caller's input repeated in it. Escaped to ASCII, because
+    a request can hold half an emoji, which can't be written as UTF-8 (a 500 instead)."""
+    assert isinstance(exc, RequestValidationError)  # noqa: S101 (what it's registered for)
+    problems = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return Response(
+        json.dumps({"detail": problems}),
+        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+        media_type="application/json",
+    )
+
+
 def create_app(
     settings: Settings,
     *,
@@ -228,5 +305,6 @@ def create_app(
         allow_credentials=False,  # tokens travel in a header, never a cookie
         max_age=600,
     )
+    app.add_exception_handler(RequestValidationError, _invalid_request)
     app.include_router(router)
     return app

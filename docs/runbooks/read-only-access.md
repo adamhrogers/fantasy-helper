@@ -4,7 +4,7 @@
 
 ## What this is
 
-A second database login, `fh_readonly`, that can **look** at the data tables and nothing else. It can't write, delete or create anything, and it can't see the table that holds the encrypted ESPN logins. `scripts/fh-sql.sh` runs one question through it. The owner's URL (the one that can do everything) is never used for looking.
+A second database login, `fh_readonly`, that can **look** at the data tables and nothing else. It can't write, delete or create anything, and it can't see the tables that hold the encrypted ESPN logins, the phones' push addresses or your takes. `scripts/fh-sql.sh` runs one question through it. The owner's URL (the one that can do everything) is never used for looking.
 
 ## Set it up (once, about 3 minutes)
 

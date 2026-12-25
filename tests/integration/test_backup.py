@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from fantasy_helper.adapters import _http
 from fantasy_helper.domain.league import Platform
 from fantasy_helper.domain.reports import CardKind
+from fantasy_helper.domain.takes import Direction, Horizon, Take
 from fantasy_helper.pipeline.daily import run_daily
 from fantasy_helper.pipeline.ingest import run_ingest
 from fantasy_helper.storage import migrate
@@ -33,7 +34,7 @@ from fantasy_helper.storage.backup import (
 )
 from fantasy_helper.storage.db import make_engine, normalize_url
 from fantasy_helper.storage.raw_store import LocalRawStore
-from fantasy_helper.storage.repositories import game_locks, leagues, users
+from fantasy_helper.storage.repositories import game_locks, leagues, takes, users
 from tests.integration.test_ingest import (
     KEY,
     NOW,
@@ -76,8 +77,8 @@ def target(database_url: str) -> Iterator[tuple[str, Engine]]:
 
 def populate(engine: Engine, tmp_path: Path) -> LocalRawStore:
     """A day's real pipeline run in the source database: users, leagues, credentials, players,
-    games, calls, fact sheets, reports, and one lock the user tapped. Returns the raw snapshots
-    it loaded, which a restore rebuilds the other tables from."""
+    games, calls, fact sheets, reports, one lock the user tapped and two takes. Returns
+    the raw snapshots it loaded, which a restore rebuilds the other tables from."""
     monkey_client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
     with Session(engine) as session, session.begin():
         owner = setup_owner(session)
@@ -98,6 +99,16 @@ def populate(engine: Engine, tmp_path: Path) -> LocalRawStore:
             session, owner.id, sleeper, UUID(str(card.data["player_id"])),
             UUID(str(card.data["game_id"])), at=NOW,
         )  # fmt: skip
+        # A take and its replacement, whose id sorts first: a restore loads it first too.
+        for take_id, supersedes_id in ((UUID(int=2), None), (UUID(int=1), UUID(int=2))):
+            takes.save(
+                session,
+                Take(
+                    id=take_id, user_id=owner.id, player_id=UUID(str(card.data["player_id"])),
+                    created_at=NOW, direction=Direction.BEAT, horizon=Horizon.DAYS_14,
+                    conviction=3, text="A made-up opinion", supersedes_id=supersedes_id,
+                ),
+            )  # fmt: skip
     return store
 
 
@@ -130,6 +141,7 @@ def test_a_backup_restores_into_an_empty_database_exactly(
         "recommendations",
         "reports",
         "game_locks",
+        "takes",
     ):  # fmt: skip  (fact sheets come from the weekly run; their JSON columns are reports' kind)
         assert by_name[name] > 0, name
     assert manifest.revision == migrate.head_revision()
@@ -244,7 +256,12 @@ def test_a_database_at_another_revision_is_refused(
 
 @pytest.mark.parametrize(
     ("revision", "no_table"),
-    [("0009", {"brain_attempts"}), ("0010", set[str]()), ("0011", set[str]())],
+    [
+        ("0009", {"brain_attempts", "takes"}),
+        ("0010", {"takes"}),
+        ("0011", {"takes"}),
+        ("0012", {"takes"}),
+    ],
 )
 def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
     source: tuple[str, Engine],
@@ -254,9 +271,9 @@ def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
     no_table: set[str],
 ) -> None:
     """Backups taken at revision 0009 have no `brain_attempts` file (migration 0010 added the
-    table), ones before 0011 have no `reports.screen`, and ones before 0012
-    have no rejections in `brain_attempts`. A database restored at that revision
-    doesn't have them either: an older backup must still work."""
+    table), ones before 0011 have no `reports.screen`, ones before 0012
+    have no rejections in `brain_attempts`, and ones before 0013 have no `takes`. A database
+    restored at that revision doesn't have them either: an older backup must still work."""
     src_url, src = source
     dst_url, dst = target
     migrate.upgrade(src_url)
