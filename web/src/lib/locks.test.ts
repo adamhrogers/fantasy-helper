@@ -78,3 +78,23 @@ describe('what is left to decide', () => {
     expect(lockReason({ ...decision, advice: { ...decision.advice!, near_tie: true } })).toMatch(/^A close call\. Locking/);
   });
 });
+
+describe('my earlier games that can still be marked as locked', () => {
+  const earlier = (made: ReturnType<typeof week>) => made.earlier.map(({ starter, games }) => [starter.name, games.map((g) => g.points)]);
+
+  it('are the ones with no button above, for players not locked yet', () => {
+    expect(earlier(week())).toEqual([['Mine High', [20]]]);
+    expect(earlier(week(taps([3, 2], [2, 4])))).toEqual([]);
+  });
+
+  it('include every game once his next one has started, when nothing can be locked any more', () => {
+    const mine = [lockStarter(6, 'Mine Playing', [[2, 30], [4, 18]])];
+    const made = lockWeek(LEAGUE_B.id, lockScreen({ locks: { mine, theirs: [] } }), taps(), THURSDAY)!;
+    expect(made.decisions).toEqual([]);
+    expect(earlier(made)).toEqual([['Mine Playing', [30, 18]]]);
+  });
+
+  it('leave out the game whose lock was just undone, which has its own button', () => {
+    expect(earlier(week(taps()))).toEqual([['Mine High', [20]], ['Mine Locked', [12]]]);
+  });
+});

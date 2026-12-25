@@ -19,7 +19,7 @@ from fantasy_helper.domain.reports import CardKind
 from fantasy_helper.domain.users import User
 from fantasy_helper.facts.lock_in import load_lock_in
 from fantasy_helper.facts.weekly import WeekPlayer, load_weekly
-from fantasy_helper.pipeline.daily import run_daily
+from fantasy_helper.pipeline.daily import open_decisions, run_daily
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.storage.repositories import game_locks, league_data, leagues, players
 from fantasy_helper.storage.tables import (
@@ -427,3 +427,30 @@ def test_the_week_loader_dates_each_played_game_and_the_locked_one(session: Sess
     assert got[a].locked_points == pytest.approx(38.0)
     assert got[d].locked_day is None
     assert len(got[d].played_days) == len(got[d].played_points)
+
+
+def test_a_late_tap_on_an_earlier_game_settles_a_player_who_has_played_again(
+    session: Session,
+) -> None:
+    """The user locked Monday's game on the platform and only says so after playing again (ADR 0034,
+    2026-12-25 update): Monday's score counts, and there is nothing left to decide for him."""
+    world = build_world(session, lock_in=True)
+    a = world.players["A"]
+    session.add(NbaGameRow(  # a game still to come, so there is something to decide
+        id=uuid4(), season=2027, espn_game_id=uuid4().hex, scoring_period=5,
+        tip_utc=datetime(2026, 11, 7, 0, 30, tzinfo=UTC), home_team="BOS", away_team="NYK",
+    ))  # fmt: skip
+    session.flush()
+    before = load_lock_in(session, world.league, now=RECAP_NOW).starters
+    asked = next(s for s in open_decisions(before) if s.player_id == a)  # about a later game
+    assert asked.latest is not None
+    assert asked.latest.game_id != world.game_ids[MON]
+    game_locks.lock(
+        session, world.league.user_id, world.league, a, world.game_ids[MON],
+        at=RECAP_NOW - timedelta(minutes=5),
+    )  # fmt: skip
+    starters = load_lock_in(session, world.league, now=RECAP_NOW).starters
+    locked = next(s for s in starters if s.player_id == a).locked
+    assert locked is not None
+    assert locked.game_id == world.game_ids[MON]
+    assert a not in {s.player_id for s in open_decisions(starters)}
