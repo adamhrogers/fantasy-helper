@@ -384,7 +384,7 @@ def _log_odds(
     user: User,
     now: datetime,
 ) -> tuple[WeekForecast, Recommendation | None, FailureKind | None]:
-    """Log the chance to win while a game is still ahead (`weekly.log_odds`): the forecast to
+    """Log the chance to win, or find the one logged earlier (`weekly.log_odds`): the forecast to
     show, the call as logged, and what broke. A failure drops only the call."""
     try:
         with session.begin_nested():
@@ -405,6 +405,8 @@ def _broken(out: LeagueDaily) -> list[str]:
         lines.append("Last night couldn't be worked out today.")
     if out.moves_failure is not None:
         lines.append("The engine's moves couldn't be worked out today.")
+    if out.odds_failure is not None:
+        lines.append("The chance to win couldn't be worked out today.")
     return lines
 
 
