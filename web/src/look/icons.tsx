@@ -16,6 +16,8 @@ export const ICONS = {
   claude: 'M5 5h14v11h-8l-4 4v-4H5z',
   engine: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
+  lock: 'M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  games: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   cards: 'M5 6h14v12H5zM5 10h14',
   refresh: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6',
   back: 'M19 12H5M11 6l-6 6 6 6',
@@ -30,6 +32,15 @@ export function Icon({ name, size = 18, weight = 2.4 }: { name: IconName; size?:
   return (
     <svg className="lk-icon" width={size} height={size} viewBox="0 0 24 24" strokeWidth={weight} aria-hidden="true">
       <path d={ICONS[name]} />
+    </svg>
+  );
+}
+
+/** Wait. A filled shape, unlike the rest: an hourglass drawn in thin lines doesn't read at 20 px. */
+export function Hourglass({ size = 18 }: { size?: number }) {
+  return (
+    <svg className="lk-hourglass" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M5 2h14v3h-1.3c0 3.7-2.3 5.4-4 7 1.7 1.6 4 3.3 4 7H19v3H5v-3h1.3c0-3.7 2.3-5.4 4-7-1.7-1.6-4-3.3-4-7H5zM8.4 5c.05.9.25 1.7.6 2.4h6c.35-.7.55-1.5.6-2.4zM12 13.6c-1.5 1.3-3 2.5-3.45 4.3L12 15.9l3.45 2c-.45-1.8-1.95-3-3.45-4.3z" />
     </svg>
   );
 }

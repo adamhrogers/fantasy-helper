@@ -3,7 +3,7 @@ import type { EspnIds } from '../lib/players';
 import { Icon, type IconName } from './icons';
 
 /** What the small badge on a photo says, and its color. */
-export type Badge = 'add' | 'drop' | 'above' | 'normal' | 'below' | 'star' | 'out';
+export type Badge = 'add' | 'drop' | 'above' | 'normal' | 'below' | 'star' | 'out' | 'lock';
 
 const BADGE_ICONS: Record<Badge, IconName> = {
   add: 'up',
@@ -13,12 +13,13 @@ const BADGE_ICONS: Record<Badge, IconName> = {
   below: 'below',
   star: 'star',
   out: 'close',
+  lock: 'lock',
 };
 
 interface FaceProps {
   player: { player_id: string; name: string };
   espnIds: EspnIds;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   badge?: Badge | null;
   dim?: boolean;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api, ApiError, ApiResult } from './api/client';
 import type { LockOut, LockTarget, LocksOut, Me, ReportsOut } from './api/types';
+import { reportLocks } from './lib/locks';
 
 /** What the screen has for one thing it asked the API for. After a failed refresh the data from
  *  before stays (with the error beside it), so a bad connection never hides a report you could read. */
@@ -34,8 +35,8 @@ function merge<T>(before: Resource<T>, result: ApiResult<T>): Resource<T> {
     : { data: before.data, error: result.error, at: before.at };
 }
 
-function withoutTarget(before: LocksOut | null, target: LockTarget): LockOut[] {
-  return (before?.locks ?? []).filter(
+function withoutTarget(before: LockOut[], target: LockTarget): LockOut[] {
+  return before.filter(
     (l) => !(l.league_id === target.league_id && l.player_id === target.player_id && l.game_id === target.game_id),
   );
 }
@@ -84,11 +85,11 @@ export function useDashboard(api: Api): Dashboard {
       const result = await api.lock(target);
       if (result.ok) {
         taps.current += 1;
-        setLocks((before) => ({ locks: [...withoutTarget(before, target), result.data] }));
+        setLocks((before) => ({ locks: [...withoutTarget(before?.locks ?? reportLocks(daily.data), target), result.data] }));
       }
       return result;
     },
-    [api],
+    [api, daily.data],
   );
 
   const unlock = useCallback(
@@ -96,11 +97,11 @@ export function useDashboard(api: Api): Dashboard {
       const result = await api.unlock(target);
       if (result.ok) {
         taps.current += 1;
-        setLocks((before) => ({ locks: withoutTarget(before, target) }));
+        setLocks((before) => ({ locks: withoutTarget(before?.locks ?? reportLocks(daily.data), target) }));
       }
       return result;
     },
-    [api],
+    [api, daily.data],
   );
 
   const reload = useCallback(() => {

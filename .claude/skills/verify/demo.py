@@ -18,6 +18,7 @@ import jwt
 import typer
 import uvicorn
 from cryptography.hazmat.primitives.asymmetric import ec
+from demo_formats import format_reports, lock_board, told
 from demo_points import points_reports
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,7 +47,7 @@ from fantasy_helper.reports.html import render
 from fantasy_helper.reports.weekly import weekly_report
 from fantasy_helper.storage import migrate
 from fantasy_helper.storage.db import make_engine, normalize_url
-from fantasy_helper.storage.repositories import league_data, leagues, users
+from fantasy_helper.storage.repositories import game_locks, league_data, leagues, users
 from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import NbaGameRow, PlayerExternalIdRow, PlayerRow
 
@@ -150,6 +151,7 @@ def seed(session: Session) -> None:
         session.add(nba_game(game_id, utc_now() - timedelta(days=1)))
     session.add(nba_game(uuid4(), utc_now()))  # so today has a first game
     seed_points_leagues(session, user.id)
+    seed_other_leagues(session, user.id)
 
 
 def seed_points_leagues(session: Session, user_id: UUID) -> None:
@@ -167,6 +169,38 @@ def seed_points_leagues(session: Session, user_id: UUID) -> None:
     today = utc_now().astimezone(NBA_TIMEZONE).date()
     for doc in points_reports(user_id, today, *made):
         saved_reports.save(session, doc)
+
+
+def seed_other_leagues(session: Session, user_id: UUID) -> None:
+    """The lock-in and categories leagues the new look is seen on (demo_formats.py)."""
+    lock, _ = leagues.upsert(
+        session,
+        League(user_id=user_id, platform=Platform.SLEEPER, external_id="demo-lock", season=2027,
+               name="Lock City Dynasty Association"),
+    )  # fmt: skip
+    cats, _ = leagues.upsert(
+        session,
+        League(user_id=user_id, platform=Platform.ESPN, external_id="demo-cats", season=2027,
+               name="Nine Cat Night Shift"),
+    )  # fmt: skip
+    for league, rules in (
+        (lock, sleeper.map_rules(recorded("sleeper_points/league.json"))),
+        (cats, espn.map_rules(recorded("espn_categories/settings.json"))),
+    ):
+        league_data.save_rules(session, league.id, rules, utc_now())
+    today = utc_now().astimezone(NBA_TIMEZONE).date()
+    for doc in format_reports(user_id, today, lock.id, cats.id):
+        saved_reports.save(session, doc)
+    board = lock_board(today)
+    for starter in (*board.mine, *board.theirs):
+        session.add(PlayerRow(id=starter.player_id, full_name=starter.name, nba_team="DEN",
+                              positions=["PG"]))  # fmt: skip
+        for game in starter.games:
+            tip = datetime(game.day.year, game.day.month, game.day.day, 20, tzinfo=NBA_TIMEZONE)
+            session.add(nba_game(game.game_id, tip))
+    session.flush()
+    for starter, game in told(today):
+        game_locks.lock(session, user_id, lock, starter.player_id, game.game_id, at=utc_now())
 
 
 def nba_game(game_id: UUID, tip: datetime) -> NbaGameRow:

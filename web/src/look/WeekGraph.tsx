@@ -13,7 +13,7 @@ import {
   type ChartData,
   type View,
 } from '../lib/chart';
-import { percent } from '../lib/screen';
+import { WinBar } from './WinBar';
 
 // The matchup at the top of a points league: both teams' points over the week, solid for the points
 // so far and dotted for the projection, with the chosen day's numbers above and the chance to win
@@ -150,19 +150,6 @@ function Graph({ data, opponent }: { data: ChartData; opponent: string }) {
       </div>
       {banked === 0 && <p className="lk-quiet">No points yet this week.</p>}
     </>
-  );
-}
-
-function WinBar({ chance }: { chance: number }) {
-  const text = percent(chance);
-  return (
-    <div className="lk-win" role="img" aria-label={`${text} chance to win`}>
-      <span className="lk-win-bar">
-        <span style={{ width: `${chance * 100}%` }} />
-      </span>
-      <b>{text}</b>
-      <span className="lk-muted">to win</span>
-    </div>
   );
 }
 

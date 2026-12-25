@@ -1,0 +1,315 @@
+import { useState } from 'react';
+import type { ApiResult } from '../api/client';
+import type { LeagueScreen, LockGame, LockStarter, LockTarget } from '../api/types';
+import type { LockActions } from '../components/LockControl';
+import { PhotoFace } from '../components/PlayerPhoto';
+import { weekday } from '../lib/chart';
+import { formatTime, todayIn } from '../lib/freshness';
+import { lockReason, type Decision, type LockWeek, type Locked, type LockScore } from '../lib/locks';
+import type { EspnIds } from '../lib/players';
+import { lastName, possessive, tenths } from '../lib/screen';
+import { Face } from './Face';
+import { Hourglass, Icon } from './icons';
+import { WinBar } from './WinBar';
+
+// A lock-in league's screen, in the order Adam set: the score from the locks tapped in the app,
+// the players who can still be locked, the ones already locked, and the opponent's locks. Every
+// tap goes to the same list as today's cards (PUT and DELETE /v1/locks), and the score follows it.
+
+/** "Wed 46.0". */
+const gameWords = (game: LockGame) => `${weekday(game.day)} ${tenths(game.points)}`;
+
+/** Sends one tap at a time, and keeps what went wrong until the next one. */
+function useTap(leagueId: string, starter: LockStarter) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const tap = async (send: (target: LockTarget) => Promise<ApiResult<unknown>>, game: LockGame) => {
+    setBusy(true);
+    setProblem(null);
+    const result = await send({ league_id: leagueId, player_id: starter.player_id, game_id: game.game_id });
+    if (!result.ok) setProblem(result.error.message);
+    setBusy(false);
+  };
+  return { busy, problem, tap };
+}
+
+function Problem({ text }: { text: string | null }) {
+  return text ? (
+    <p className="lk-problem" role="alert">
+      {text}
+    </p>
+  ) : null;
+}
+
+// ------------------------------------------------------------------------------------ the score
+
+function LockBar({ name, side, score, full }: { name: string; side: 'me' | 'them'; score: LockScore; full: number }) {
+  const { locked, starters } = score;
+  return (
+    <li className={`lk-lockbar lk-line-${side}`} role="img" aria-label={`${name}: ${locked.length} of ${starters} locked`}>
+      <span className="lk-lockbar-games">
+        {locked.map(({ starter, game }) => (
+          <span key={starter.player_id} style={{ width: `${(Math.max(game.points, 0) / full) * 100}%` }} />
+        ))}
+      </span>
+      <span className="lk-lockbar-count">
+        <Icon name="lock" size={15} /> {locked.length}/{starters}
+      </span>
+    </li>
+  );
+}
+
+function Score({ screen, week, opponent }: { screen: LeagueScreen; week: LockWeek; opponent: string }) {
+  const { mine, theirs, changed } = week;
+  const { matchup } = screen;
+  const chance = matchup?.win_probability;
+  const lead = theirs ? mine.points - theirs.points : 0;
+  // The bars fill toward the higher projected total, so they also show how much of the week is in.
+  const full = Math.max(1, mine.points, theirs?.points ?? 0, matchup?.my_points ?? 0, matchup?.their_points ?? 0);
+  return (
+    <section className="lk-flat" aria-label="Score">
+      <div className="lk-lock-score">
+        <div className="lk-side lk-side-me">
+          <span className="lk-side-name">You</span>
+          <span className="lk-lock-mine">
+            <b>{tenths(mine.points)}</b>
+            {lead !== 0 && (
+              <span className={lead > 0 ? 'lk-ahead' : 'lk-behind-by'}>
+                <Icon name={lead > 0 ? 'up' : 'down'} size={20} weight={3} />
+                {tenths(Math.abs(lead))}
+                <span className="sr-only"> {lead > 0 ? 'ahead' : 'behind'}</span>
+              </span>
+            )}
+          </span>
+        </div>
+        {theirs && (
+          <div className="lk-side lk-side-them">
+            <span className="lk-side-name">{opponent}</span>
+            <b>{tenths(theirs.points)}</b>
+          </div>
+        )}
+      </div>
+      <ul className="lk-lockbars">
+        <LockBar name="You" side="me" score={mine} full={full} />
+        {theirs && <LockBar name={opponent} side="them" score={theirs} full={full} />}
+      </ul>
+      {typeof chance === 'number' && <WinBar chance={chance} />}
+      {typeof chance === 'number' && changed && <p className="lk-muted">Your latest taps count in the chance to win from the next report.</p>}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------ lock or wait
+
+function LockOrWait({ decision, most, leagueId, actions, espnIds, timeZone }: { decision: Decision; most: number; leagueId: string; actions: LockActions; espnIds: EspnIds; timeZone: string }) {
+  const [open, setOpen] = useState(false);
+  const { starter, game, advice } = decision;
+  const { busy, problem, tap } = useTap(leagueId, starter);
+  const suggested = advice ? (advice.lock ? 'lock' : 'wait') : null;
+  const width = (points: number) => `${(Math.max(points, 0) / most) * 100}%`;
+  const by = advice && `${weekday(todayIn(timeZone, new Date(advice.decide_by)))} ${formatTime(advice.decide_by, timeZone)}`;
+  return (
+    <li className="lk-lock">
+      <div className="lk-lock-row">
+        <button
+          type="button"
+          className="lk-plain lk-lock-main"
+          aria-expanded={open}
+          aria-label={`${starter.name}, ${tenths(game.points)} on ${weekday(game.day, 'long')}. ${suggested ? `Suggested: ${suggested}` : 'No suggestion'}`}
+          onClick={() => setOpen(!open)}
+        >
+          <span className="lk-lock-photo" aria-hidden="true">
+            <PhotoFace name={starter.name} espnId={espnIds[starter.player_id]} />
+            {suggested && (
+              <span className={`lk-lock-badge lk-lock-badge-${suggested}`}>{suggested === 'lock' ? <Icon name="lock" size={21} weight={2.8} /> : <Hourglass size={23} />}</span>
+            )}
+          </span>
+          <span className="lk-lock-info">
+            <b className="lk-lock-name">{starter.name}</b>
+            <span className={`lk-lock-bars${suggested ? ` lk-lock-bars-${suggested}` : ''}`}>
+              <Icon name="lock" size={19} weight={2.6} />
+              <span className="lk-lock-bar lk-lock-bar-lock">
+                <span style={{ width: width(game.points) }} />
+              </span>
+              <b>{tenths(game.points)}</b>
+              {advice && (
+                <>
+                  <Hourglass size={19} />
+                  <span className="lk-lock-bar lk-lock-bar-wait">
+                    <span style={{ width: width(advice.waiting) }} />
+                  </span>
+                  <span className="lk-lock-waiting">{tenths(advice.waiting)}</span>
+                </>
+              )}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`lk-plain lk-lock-button${suggested === 'lock' ? ' lk-lock-button-yes' : ''}`}
+          aria-label={`I locked ${starter.name}`}
+          disabled={busy}
+          onClick={() => void tap(actions.lock, game)}
+        >
+          <Icon name="lock" size={27} weight={2.5} />
+        </button>
+      </div>
+      <Problem text={problem} />
+      {open && (
+        <div className="lk-note">
+          <p>{lockReason(decision)}</p>
+          {advice?.claude && (
+            <p className="lk-reason">
+              <Icon name="claude" weight={2} /> <span>{advice.claude}</span>
+            </p>
+          )}
+          {by && <p className="lk-muted">Decide before {by}.</p>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+// ------------------------------------------------------------------------------------ locked
+
+function LockedNote({ locked, leagueId, actions }: { locked: Locked; leagueId: string; actions: LockActions }) {
+  const { starter, game } = locked;
+  const { busy, problem, tap } = useTap(leagueId, starter);
+  return (
+    <div className="lk-note" role="status">
+      <p>
+        <b>{starter.name}</b>, locked {gameWords(game)}.{' '}
+        <button type="button" className="lk-plain lk-undo" disabled={busy} onClick={() => void tap(actions.unlock, game)}>
+          Undo
+        </button>
+      </p>
+      <Problem text={problem} />
+    </div>
+  );
+}
+
+/** The locked players, best first. A tap on one shows his game, with the undo. */
+function LockedList({ locked, leagueId, actions, espnIds }: { locked: Locked[]; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const open = locked.find(({ starter }) => starter.player_id === picked);
+  return (
+    <section className="lk-flat" aria-label="Locked">
+      <h2>Locked</h2>
+      {locked.length === 0 ? (
+        <p className="lk-quiet">Nobody yet this week. Tap a lock once you’ve locked him in Sleeper.</p>
+      ) : (
+        <ul className="lk-locked">
+          {locked.map(({ starter, game }) => (
+            <li key={starter.player_id}>
+              <button
+                type="button"
+                className="lk-plain lk-tile"
+                aria-pressed={starter.player_id === picked}
+                aria-label={`${starter.name}, ${gameWords(game)}`}
+                onClick={() => setPicked(starter.player_id === picked ? null : starter.player_id)}
+              >
+                <Face player={starter} espnIds={espnIds} size="lg" badge="lock" />
+                <span className="lk-cut">{lastName(starter.name)}</span>
+                <b>{tenths(game.points)}</b>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && <LockedNote key={open.starter.player_id} locked={open} leagueId={leagueId} actions={actions} />}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------ the opponent
+
+/** One of the opponent's starters: a tap per game he played. Not tapped means not known, so there
+ *  is no "didn't lock" (ADR 0037). */
+function OpponentRow({ starter, locked, leagueId, actions, espnIds }: { starter: LockStarter; locked: LockGame | null; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
+  const { busy, problem, tap } = useTap(leagueId, starter);
+  return (
+    <li>
+      <div className="lk-their-row">
+        <Face player={starter} espnIds={espnIds} size="sm" />
+        <span className="lk-their-name">{starter.name}</span>
+        <span className="lk-their-games" role="group" aria-label={`Which game ${starter.name} locked`}>
+          {locked ? (
+            <button type="button" className="lk-plain lk-chip lk-chip-on" disabled={busy} aria-label={`Undo the lock on ${starter.name}, ${gameWords(locked)}`} onClick={() => void tap(actions.unlock, locked)}>
+              <Icon name="lock" size={16} weight={2.8} /> {gameWords(locked)}
+            </button>
+          ) : (
+            starter.games.map((game) => (
+              <button key={game.game_id} type="button" className="lk-plain lk-chip" disabled={busy} onClick={() => void tap(actions.lock, game)}>
+                <span>{weekday(game.day)}</span> {tenths(game.points)}
+              </button>
+            ))
+          )}
+        </span>
+      </div>
+      <Problem text={problem} />
+    </li>
+  );
+}
+
+const FACES = 4;
+
+function OpponentLocks({ week, opponent, leagueId, actions, espnIds }: { week: LockWeek; opponent: string; leagueId: string; actions: LockActions; espnIds: EspnIds }) {
+  const [open, setOpen] = useState(false);
+  const untold = week.opponents.filter(({ locked }) => !locked);
+  if (week.opponents.length === 0) return null;
+  return (
+    <section className="lk-flat" aria-label={`${possessive(opponent)} locks`}>
+      <button type="button" className="lk-plain lk-their-top" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="lk-their-title">
+          <h2>{possessive(opponent)} locks</h2>
+          <span className="lk-muted">{untold.length > 0 ? `${untold.length} not known` : 'All known'}</span>
+        </span>
+        <span className="lk-stack" aria-hidden="true">
+          {untold.slice(0, FACES).map(({ starter }) => (
+            <Face key={starter.player_id} player={starter} espnIds={espnIds} size="xs" />
+          ))}
+        </span>
+        <span className="lk-chevron">
+          <Icon name="chevron" size={20} />
+        </span>
+      </button>
+      {open && (
+        <>
+          <p className="lk-muted">Tap the game each one locked, once you know it.</p>
+          <ul className="lk-theirs">
+            {week.opponents.map(({ starter, locked }) => (
+              <OpponentRow key={starter.player_id} starter={starter} locked={locked} leagueId={leagueId} actions={actions} espnIds={espnIds} />
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------------------------ the screen
+
+export function LockIn({ screen, week, leagueId, actions, espnIds, timeZone }: { screen: LeagueScreen; week: LockWeek; leagueId: string; actions: LockActions; espnIds: EspnIds; timeZone: string }) {
+  const opponent = screen.opponent ?? 'Opponent';
+  const { decisions } = week;
+  const most = Math.max(1, ...decisions.flatMap(({ game, advice }) => [game.points, advice?.waiting ?? 0]));
+  return (
+    <>
+      <Score screen={screen} week={week} opponent={opponent} />
+      <section className="lk-flat" aria-label="Lock or wait">
+        <h2>Lock or wait</h2>
+        {decisions.length === 0 ? (
+          <p className="lk-quiet">Nothing to decide right now.</p>
+        ) : (
+          <ul className="lk-locks">
+            {decisions.map((decision) => (
+              <LockOrWait key={decision.starter.player_id} decision={decision} most={most} leagueId={leagueId} actions={actions} espnIds={espnIds} timeZone={timeZone} />
+            ))}
+          </ul>
+        )}
+      </section>
+      <LockedList locked={week.mine.locked} leagueId={leagueId} actions={actions} espnIds={espnIds} />
+      <OpponentLocks week={week} opponent={opponent} leagueId={leagueId} actions={actions} espnIds={espnIds} />
+    </>
+  );
+}

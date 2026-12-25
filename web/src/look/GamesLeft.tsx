@@ -2,8 +2,9 @@ import type { GamesLeft as Games } from '../api/types';
 import { weekday } from '../lib/chart';
 
 /** The games each team can still start, day by day: a block per starting slot filled, the
- *  opponent's as a thin red line under it. Orange is games with no open slot. */
-export function GamesLeft({ games, opponent }: { games: Games; opponent: string }) {
+ *  opponent's as a thin red line under it. Orange is games with no open slot. In a lock-in league
+ *  they are the games of starters who hadn't locked when the report was built. */
+export function GamesLeft({ games, opponent, lockIn = false }: { games: Games; opponent: string; lockIn?: boolean }) {
   const { slots, days, mine, theirs } = games;
   // A day can never fill more slots than there are, but the drawing doesn't depend on it.
   const width = Math.max(slots, 1, ...days.map((day) => Math.max(day.mine, day.theirs ?? 0)));
@@ -34,7 +35,7 @@ export function GamesLeft({ games, opponent }: { games: Games; opponent: string 
               <span
                 className="lk-slots"
                 role="img"
-                aria-label={`You fill ${day.mine} of ${slots} slots${known ? `, ${opponent} ${day.theirs ?? 0}` : ''}`}
+                aria-label={`You ${lockIn ? `have ${day.mine}` : `fill ${day.mine} of ${slots} slots`}${known ? `, ${opponent} ${day.theirs ?? 0}` : ''}`}
                 style={{ gridTemplateColumns: `repeat(${width}, minmax(0, 1fr))` }}
               >
                 {Array.from({ length: width }, (_, i) => (
@@ -64,6 +65,7 @@ export function GamesLeft({ games, opponent }: { games: Games; opponent: string 
           ))}
         </ul>
       )}
+      {lockIn && <p className="lk-muted">Starters who hadn’t locked when this report was built.</p>}
       {stuck && (
         <p className="lk-key">
           <span className="lk-week-stuck">+1</span> A player with a game but no open slot

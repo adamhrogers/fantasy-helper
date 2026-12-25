@@ -2,8 +2,10 @@ import type { AuthClient } from './auth/types';
 import type { Api, ApiError } from './api/client';
 import type {
   Card,
+  CategoryBar,
   League,
   LeagueScreen,
+  LockStarter,
   LockTarget,
   Me,
   PlayerNight,
@@ -214,6 +216,80 @@ export function pointsScreen(overrides: Partial<LeagueScreen> = {}): LeagueScree
     warnings: [],
     summary: 'You lead and it is close.',
     recap: 'A good night.',
+    ...overrides,
+  };
+}
+
+/** One starter's lock-in week: `games` is [day of November, points] in order. Game ids say which. */
+export function lockStarter(n: number, name: string, games: [day: number, points: number][] = [], overrides: Partial<LockStarter> = {}): LockStarter {
+  return {
+    player_id: id(n),
+    name,
+    slot: 'UTIL',
+    games: games.map(([day, points]) => ({ game_id: gameId(n, day), day: `2026-11-0${day}`, points })),
+    days_left: [],
+    ...overrides,
+  };
+}
+
+export const gameId = (n: number, day: number) => id(n * 1000 + day);
+
+/** A lock-in league's screen on the same Thursday morning: one of mine locked, two to decide, one
+ *  with no games left and one who hasn't played; one of theirs locked and one not known. */
+export function lockScreen(overrides: Partial<LeagueScreen> = {}): LeagueScreen {
+  const advice = (n: number, lock: boolean, score: number, waiting: number) => ({
+    recommendation_id: id(700 + n),
+    lock,
+    score,
+    waiting,
+    near_tie: Math.abs(score - waiting) < 2,
+    ahead: 0.79,
+    decide_by: '2026-11-07T00:30:00Z', // 7:30 PM on Friday in New York
+    claude: `Claude on ${n}.`,
+  });
+  return {
+    ...pointsScreen({ totals: null, moves: [], adds: null }),
+    mode: 'lock_in',
+    matchup: { opponent: 'Rivals', my_points: 200, my_sd: 20, their_points: 180, their_sd: 20, win_probability: 0.58 },
+    locks: {
+      mine: [
+        lockStarter(1, 'Mine Low', [[4, 31.5]], { lockable_game_id: gameId(1, 4), days_left: ['2026-11-06', '2026-11-08'], advice: advice(1, false, 31.5, 38.6) }),
+        lockStarter(2, 'Mine High', [[2, 20], [4, 46]], { lockable_game_id: gameId(2, 4), days_left: ['2026-11-07'], advice: advice(2, true, 46, 39.8) }),
+        lockStarter(3, 'Mine Locked', [[2, 44.5], [4, 12]], { locked_game_id: gameId(3, 2), days_left: ['2026-11-06'] }),
+        lockStarter(4, 'Mine Done', [[3, 24.5]], { lockable_game_id: gameId(4, 3) }),
+        lockStarter(5, 'Mine Waiting', [], { days_left: ['2026-11-05'] }),
+      ],
+      theirs: [
+        lockStarter(11, 'Their Locked', [[3, 40]], { locked_game_id: gameId(11, 3) }),
+        lockStarter(12, 'Their Unknown', [[2, 38], [4, 44.5]]),
+        lockStarter(13, 'Their Fresh'),
+      ],
+    },
+    ...overrides,
+  };
+}
+
+export function bar(name: string, mine: number, theirs: number, lean: number, overrides: Partial<CategoryBar> = {}): CategoryBar {
+  return { name, mine, theirs, ratio: false, higher_is_better: true, standing: lean > 0 ? 'winning' : lean < 0 ? 'losing' : 'tied', lean, ...overrides };
+}
+
+export function categoryScreen(overrides: Partial<LeagueScreen> = {}): LeagueScreen {
+  return {
+    ...pointsScreen({ totals: null, moves: [], matchup: null }),
+    mode: 'categories',
+    categories: {
+      week: 3,
+      through: '2026-11-04',
+      final: false,
+      opponent: 'Rivals',
+      bars: [
+        bar('PTS', 1412, 1388, 0.35),
+        bar('AST', 96, 118, -0.85),
+        bar('STL', 24, 24, 0),
+        bar('FG%', 0.4812, 0.4623, 0.75, { ratio: true }),
+        bar('TO', 47, 55, 0.2, { higher_is_better: false }),
+      ],
+    },
     ...overrides,
   };
 }

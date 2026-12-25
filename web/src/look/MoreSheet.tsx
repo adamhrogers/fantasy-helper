@@ -4,6 +4,7 @@ import { ReportCards } from '../components/ReportsView';
 import type { EspnIds } from '../lib/players';
 import { formatDay } from '../lib/freshness';
 import { weekday } from '../lib/chart';
+import type { LockWeek } from '../lib/locks';
 import {
   againstUsual,
   lastName,
@@ -20,6 +21,7 @@ import {
   weekNotes,
 } from '../lib/screen';
 import { Face, type Badge } from './Face';
+import { GamesLeft } from './GamesLeft';
 import { Icon, type IconName } from './icons';
 
 const MARK_WORDS = { above: 'above usual', normal: 'normal', below: 'below usual' } as const;
@@ -33,6 +35,16 @@ function quietNight(night: LastNight | null | undefined): string | null {
   if (!night) return 'Last night’s recap couldn’t be built.';
   if (night.games === 0) return `No NBA games on ${formatDay(night.day)}.`;
   return null;
+}
+
+/** A night's value as its league counts it: points, or in a categories league how far above or below
+ *  an average game it was, which only makes sense with its sign. */
+function valueIn(mode: LeagueScreen['mode']): (value: number) => string {
+  return mode === 'categories' ? signed : tenths;
+}
+
+function ValueKey({ mode }: { mode: LeagueScreen['mode'] }) {
+  return mode === 'categories' ? <p className="lk-muted">Each number is a player’s night against an average game, which is 0.</p> : null;
 }
 
 // ------------------------------------------------------------------------------------ last night
@@ -52,13 +64,15 @@ function MarkKey() {
   );
 }
 
-function TeamNight({ name, side, points, players, espnIds }: { name: string; side: 'me' | 'them'; points: number | null | undefined; players: PlayerNight[]; espnIds: EspnIds }) {
+function TeamNight({ name, side, mode, points, players, espnIds }: { name: string; side: 'me' | 'them'; mode: LeagueScreen['mode']; points: number | null | undefined; players: PlayerNight[]; espnIds: EspnIds }) {
   const lineup = starters(players);
+  const show = valueIn(mode);
   return (
     <section className={`lk-team lk-team-${side}`} aria-label={`${name} last night`}>
       <header>
         <h3 className="lk-cut">{name}</h3>
-        <b className="lk-team-points">{typeof points === 'number' ? tenths(points) : '–'}</b>
+        {/* A categories league has no one number for a night. */}
+        {mode !== 'categories' && <b className="lk-team-points">{typeof points === 'number' ? tenths(points) : '–'}</b>}
         <span className="lk-counts">
           {(['above', 'normal', 'below'] as const).map((mark) => {
             const count = lineup.filter((player) => player.mark === mark).length;
@@ -80,7 +94,7 @@ function TeamNight({ name, side, points, players, espnIds }: { name: string; sid
             <Face player={player} espnIds={espnIds} badge={badgeOf(player)} />
             <span className="lk-night-player">
               <span className="lk-cut">{lastName(player.name)}</span>
-              {typeof player.value === 'number' ? <b>{tenths(player.value)}</b> : <b className="lk-out">{satOut(player) ? 'Sat out' : 'Out'}</b>}
+              {typeof player.value === 'number' ? <b>{show(player.value)}</b> : <b className="lk-out">{satOut(player) ? 'Sat out' : 'Out'}</b>}
               {player.mark && <span className="sr-only">, {MARK_WORDS[player.mark]}</span>}
             </span>
           </li>
@@ -105,9 +119,11 @@ function NightTab({ screen, report, stale, espnIds }: TabProps) {
       ) : (
         <>
           {stale && <p className="lk-muted">{formatDay(night.day)}</p>}
+          <ValueKey mode={screen.mode} />
+          {screen.mode === 'lock_in' && <p className="lk-muted">Every starter’s game that night, before locks. Only a locked game counts.</p>}
           <div className="lk-teams">
-            <TeamNight name="You" side="me" points={night.my_points} players={night.mine} espnIds={espnIds} />
-            {opponent && <TeamNight name={opponent} side="them" points={night.their_points} players={night.theirs} espnIds={espnIds} />}
+            <TeamNight name="You" side="me" mode={screen.mode} points={night.my_points} players={night.mine} espnIds={espnIds} />
+            {opponent && <TeamNight name={opponent} side="them" mode={screen.mode} points={night.their_points} players={night.theirs} espnIds={espnIds} />}
           </div>
           <MarkKey />
         </>
@@ -118,7 +134,7 @@ function NightTab({ screen, report, stale, espnIds }: TabProps) {
 
 // ------------------------------------------------------------------------------------ roster
 
-function NightRow({ player, night, at, espnIds }: { player: RosterPlayer; night: PlayerNight; at: (value: number) => number; espnIds: EspnIds }) {
+function NightRow({ player, night, at, show, notes, espnIds }: { player: RosterPlayer; night: PlayerNight; at: (value: number) => number; show: (value: number) => string; notes: string[]; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
   const { value, expected, low, high, mark } = night;
   const ranged = typeof value === 'number' && typeof expected === 'number' && typeof low === 'number' && typeof high === 'number';
@@ -130,7 +146,7 @@ function NightRow({ player, night, at, espnIds }: { player: RosterPlayer; night:
         type="button"
         className="lk-plain lk-roster-row"
         aria-expanded={open}
-        aria-label={`${player.name}, ${typeof value === 'number' ? tenths(value) : 'sat out'}${mark ? `, ${MARK_WORDS[mark]}` : ''}${bench ? ', on the bench' : ''}`}
+        aria-label={`${player.name}, ${typeof value === 'number' ? show(value) : 'sat out'}${mark ? `, ${MARK_WORDS[mark]}` : ''}${bench ? ', on the bench' : ''}`}
         onClick={() => setOpen(!open)}
       >
         <Face player={player} espnIds={espnIds} badge={badgeOf(night)} />
@@ -147,20 +163,26 @@ function NightRow({ player, night, at, espnIds }: { player: RosterPlayer; night:
             </span>
           )}
         </span>
-        <b className="lk-roster-value">{typeof value === 'number' ? tenths(value) : '–'}</b>
+        <b className="lk-roster-value">{typeof value === 'number' ? show(value) : '–'}</b>
       </button>
       {open && (
         <div className="lk-note">
           <p>{againstUsual(night)}</p>
           {stats && <p>{sentence(stats)}</p>}
-          <p className="lk-muted">{sentence(weekNotes(player).join('. '))}</p>
+          <p className="lk-muted">{sentence(notes.join('. '))}</p>
         </div>
       )}
     </li>
   );
 }
 
-function RosterTab({ screen, espnIds }: TabProps) {
+function RosterTab({ screen, locks, espnIds }: TabProps) {
+  // Once he is locked his other games don't count, so they aren't worth a line.
+  const locked = new Map((locks?.mine.locked ?? []).map(({ starter, game }) => [starter.player_id, `Locked ${weekday(game.day)}, ${tenths(game.points)}`]));
+  const notesOn = (player: RosterPlayer): string[] => {
+    const lock = locked.get(player.player_id);
+    return lock ? [lock] : weekNotes(player, screen.mode);
+  };
   const nights = new Map((screen.night?.mine ?? []).map((player) => [player.player_id, player]));
   const played = screen.roster.flatMap((player) => {
     const night = nights.get(player.player_id);
@@ -169,18 +191,19 @@ function RosterTab({ screen, espnIds }: TabProps) {
   // Last night's starters first, then the bench, each from the best game down.
   played.sort((a, b) => Number(a.night.started === false) - Number(b.night.started === false) || b.value - a.value);
   const rest = screen.roster.filter((player) => !played.some((row) => row.player.player_id === player.player_id));
-  const at = nightScale(played.map((row) => row.night));
+  const at = nightScale(played.map((row) => row.night), screen.mode === 'categories' ? 4 : 10);
   if (screen.roster.length === 0) return <p className="lk-quiet">Your roster couldn’t be loaded today.</p>;
   return (
     <>
       {played.length > 0 && (
         <>
+          <ValueKey mode={screen.mode} />
           <p className="lk-key">
             <span className="lk-range-key" /> His usual range. The dot is last night.
           </p>
           <ul className="lk-roster">
             {played.map((row) => (
-              <NightRow key={row.player.player_id} player={row.player} night={row.night} at={at} espnIds={espnIds} />
+              <NightRow key={row.player.player_id} player={row.player} night={row.night} at={at} show={valueIn(screen.mode)} notes={notesOn(row.player)} espnIds={espnIds} />
             ))}
           </ul>
         </>
@@ -195,7 +218,7 @@ function RosterTab({ screen, espnIds }: TabProps) {
                 <span className="lk-cut">{player.name}</span>
                 <span className="lk-roster-notes">
                   {night && satOut(night) && <b className="lk-out">Sat out</b>}
-                  {weekNotes(player).map((note) => (
+                  {notesOn(player).map((note) => (
                     <span key={note}>{note}</span>
                   ))}
                 </span>
@@ -210,7 +233,7 @@ function RosterTab({ screen, espnIds }: TabProps) {
 
 // ------------------------------------------------------------------------------------ the league
 
-function Strip({ title, players, top, espnIds }: { title: string; players: PlayerNight[]; top: boolean; espnIds: EspnIds }) {
+function Strip({ title, players, top, show, espnIds }: { title: string; players: PlayerNight[]; top: boolean; show: (value: number) => string; espnIds: EspnIds }) {
   const [picked, setPicked] = useState<string | null>(null);
   const player = players.find((p) => p.player_id === picked);
   return (
@@ -229,7 +252,7 @@ function Strip({ title, players, top, espnIds }: { title: string; players: Playe
               >
                 <Face player={p} espnIds={espnIds} size="lg" badge={top ? 'star' : badgeOf(p)} />
                 <span className="lk-cut">{lastName(p.name)}</span>
-                <b>{typeof p.value === 'number' ? tenths(p.value) : 'Out'}</b>
+                <b>{typeof p.value === 'number' ? show(p.value) : 'Out'}</b>
                 {gap && <span className="lk-muted">{gap}</span>}
               </button>
             </li>
@@ -260,7 +283,14 @@ function LeagueTab({ screen, espnIds }: TabProps) {
   if (quiet || !night) return <p className="lk-quiet">{quiet}</p>;
   const strips = leagueNights(night);
   if (strips.length === 0) return <p className="lk-quiet">A quiet night: no standouts, pickups or surprises.</p>;
-  return strips.map((strip) => <Strip key={strip.title} title={strip.title} players={strip.players} top={strip.players === night.top} espnIds={espnIds} />);
+  return (
+    <>
+      <ValueKey mode={screen.mode} />
+      {strips.map((strip) => (
+        <Strip key={strip.title} title={strip.title} players={strip.players} top={strip.players === night.top} show={valueIn(screen.mode)} espnIds={espnIds} />
+      ))}
+    </>
+  );
 }
 
 // ------------------------------------------------------------------------------------ the rest
@@ -279,6 +309,11 @@ function ClaudeTab({ screen }: TabProps) {
   );
 }
 
+function GamesTab({ screen }: TabProps) {
+  const { games_left: games, opponent, mode } = screen;
+  return games ? <GamesLeft games={games} opponent={opponent ?? 'Opponent'} lockIn={mode === 'lock_in'} /> : null;
+}
+
 function OtherTab({ screen, report, espnIds }: TabProps) {
   return <ReportCards report={report} cards={otherCards(report, screen)} espnIds={espnIds} />;
 }
@@ -288,6 +323,8 @@ interface TabProps {
   report: ReportDocument;
   /** The report isn't today's, so "last night" needs its date. */
   stale: boolean;
+  /** A lock-in league's locks as they stand now. */
+  locks: LockWeek | null;
   espnIds: EspnIds;
 }
 
@@ -295,6 +332,8 @@ const TABS: { id: string; name: string; icon: IconName; shown?: (props: TabProps
   { id: 'night', name: 'Last night', icon: 'moon', view: NightTab },
   { id: 'roster', name: 'Roster', icon: 'jersey', view: RosterTab },
   { id: 'league', name: 'League', icon: 'star', view: LeagueTab },
+  // On a points league's main screen already.
+  { id: 'games', name: 'Games', icon: 'games', shown: ({ screen }) => screen.mode !== 'points' && Boolean(screen.games_left), view: GamesTab },
   // Cards this version has no drawing for, so nothing in the report goes missing.
   { id: 'other', name: 'Other', icon: 'cards', shown: ({ report, screen }) => otherCards(report, screen).length > 0, view: OtherTab },
   // Hidden on a day Claude didn't write the report.
