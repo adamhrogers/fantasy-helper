@@ -16,9 +16,9 @@ scored by this league's rules and given a spread from the player's own box score
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -387,11 +387,12 @@ def _reported_through(
     return sum(reported_by_period[p] for p in periods)
 
 
-def matchup_add_limit(limits: AcquisitionLimits, days: int) -> int | None:
-    """Adds allowed in a matchup of `days` days: a per-day rate scales with its length (week 1
-    runs Tuesday to Sunday; some weeks are longer). None: no limit."""
+def matchup_add_limit(limits: AcquisitionLimits, game_days: int) -> int | None:
+    """Adds allowed in a matchup with `game_days` days that have an NBA game. ESPN's per-day rate
+    skips days without one: in the weeks of election day and Thanksgiving, no team in the points
+    league made more than 3 adds, against 4 in full weeks (checked 2026-12-25). None: no limit."""
     if limits.per_matchup_per_day is not None:
-        return round(limits.per_matchup_per_day * days)
+        return round(limits.per_matchup_per_day * game_days)
     return limits.per_matchup
 
 
@@ -420,14 +421,32 @@ def _lockable(
     return by_day[(player_id, latest)]
 
 
+def matchup_game_days(days: Iterable[date], week_start: date, week_end: date) -> list[date]:
+    """The days with an NBA game in the ESPN matchup that holds this calendar week. `days` must
+    cover the weeks on both sides. A break with no game on a Sunday or the Monday after it (only
+    the All-Star break) joins two weeks into one matchup: ESPN's 2026-27 season has 21 matchups
+    in 22 calendar weeks."""
+    played = set(days)
+    one, week = timedelta(days=1), timedelta(days=7)
+    if not played & {week_start - one, week_start}:
+        week_start -= week
+    if not played & {week_end, week_end + one}:
+        week_end += week
+    return sorted(d for d in played if week_start <= d <= week_end)
+
+
 def _add_budget(
     session: Session, league: League, rules: LeagueRules, week_start: date, week_end: date
 ) -> tuple[int | None, int | None]:
-    """(adds left, adds allowed) this matchup week; (None, None) when the league has no limit."""
-    allowed = matchup_add_limit(rules.acquisition_limits, (week_end - week_start).days + 1)
+    """(adds left, adds allowed) this matchup; (None, None) when the league has no limit."""
+    week = timedelta(days=7)
+    games = nba.games_between(session, league.season, week_start - week, week_end + week)
+    game_days = matchup_game_days((day for _, _, day, _, _ in games), week_start, week_end)
+    allowed = matchup_add_limit(rules.acquisition_limits, len(game_days))
     if allowed is None:
         return None, None
-    since = datetime.combine(week_start, time(0), NBA_TIMEZONE)
+    start = min([week_start, *game_days])  # earlier only when the matchup began the week before
+    since = datetime.combine(start, time(0), NBA_TIMEZONE)
     used = league_data.adds_since(session, league.id, league.my_team_external_id or "", since)
     return max(allowed - used, 0), allowed
 

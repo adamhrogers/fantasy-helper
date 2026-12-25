@@ -18,6 +18,8 @@ Sources (ESPN, Sleeper, projections) → Adapters → Data model (Postgres) → 
 - **Evidence over opinion.** Every recommendation is logged before the games and graded against a baseline.
 - **Any league.** Scoring and rules come from each league's settings; platforms plug in through adapters.
 
+Principles: [product](PRODUCT.md) · [design](DESIGN.md) · [security](SECURITY.md)
+
 Details: [architecture](docs/architecture.md) · [repository layout](docs/repo-structure.md) · [decision log](docs/decisions/README.md)
 
 ## First-time setup

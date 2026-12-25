@@ -12,7 +12,7 @@
 # into is the one it just made, and the prod database URL is never read.
 #
 # Needs: gcloud signed in (the same one you run scripts/fh-prod.sh with), uv, and Homebrew's
-# postgresql@17 (docs/session-handoff.md, section 6). PGBIN overrides where its binaries are.
+# postgresql@17 (docs/reference/engineering-notes.md). PGBIN overrides where its binaries are.
 set -euo pipefail
 
 PGBIN="${PGBIN:-/usr/local/opt/postgresql@17/bin}"

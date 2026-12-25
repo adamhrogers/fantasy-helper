@@ -1,6 +1,6 @@
 # M3, the rest: a phased plan
 
-**Written:** 2026-11-15. **Trimmed 2026-11-23**, when Phases 0 to 4 were done and merged and their detail moved to [archive/m3-plan-phases-0-4.md](archive/m3-plan-phases-0-4.md). **For:** whichever session picks M3 up next, on any model. **Read first:** [session-handoff.md](session-handoff.md) (how we work, what exists), then this. Read only the status table unless you are working on Phase 5.
+**Written:** 2026-11-15. **Trimmed 2026-11-23**, when Phases 0 to 4 were done and merged and their detail moved to [archive/m3-plan-phases-0-4.md](archive/m3-plan-phases-0-4.md). **For:** whichever session picks M3 up next, on any model. **Read first:** [CLAUDE.md](../CLAUDE.md) (how we work), then this. Read only the status table unless you are working on Phase 5.
 
 **M3 is done (2026-11-29).** The results are under [How M3 finished](#how-m3-finished-2026-11-29). Every design choice below was made on purpose and has its reason next to it. Don't re-decide them without a new fact; if a fact has changed, say so, change the plan in the same PR, and carry on.
 
@@ -23,10 +23,10 @@ Phases 2 to 5 are one branch and one PR each, merged by Adam, because the deploy
 ## How to use this plan
 
 1. **Check the status table against reality before trusting it.** `git log origin/main --oneline -10`, `gh pr list`, `scripts/gcp-setup.sh show`. A session can end between a merge and a doc update.
-2. **Start each phase by restating its plan to Adam in a few lines and waiting for "go".** He approves plans before code, and approves every installed job separately ([session-handoff.md](session-handoff.md), "How we work").
+2. **Start each phase by restating its plan to Adam in a few lines and waiting for "go".** He approves plans before code, and approves every installed job separately ([CLAUDE.md](../CLAUDE.md), "Working with Adam").
 3. **Check each outside fact the phase depends on before building on it.** The ones Phase 5 rests on are in [Outside facts](#outside-facts-checked-2026-11-15), read from the vendors' own docs. Vendor dashboards and flags change; a five-minute re-read is cheaper than a wrong build.
 4. **Stop and ask** when a step would touch prod data in a way this plan doesn't name, when a secret would have to pass through the chat, or when a "Decision for Adam" below is still open and the phase needs it.
-5. **End each phase** by updating the status table, the handoff's "Where things stand" and "What's next", the roadmap's M3 status and the runbook the phase touched, in the same PR as the code.
+5. **End each phase** by updating the status table, the roadmap's "Where things stand" and the runbook the phase touched, in the same PR as the code.
 
 **Every code phase (2 to 5) rolls out in the same order,** because the deployer can update what exists but never create it, and a merge that touches `src/` deploys within minutes:
 
