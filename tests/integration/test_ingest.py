@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters import _http
 from fantasy_helper.adapters.espn import mapper as espn_mapper
+from fantasy_helper.adapters.espn import public as espn_public
 from fantasy_helper.domain.league import League, LeagueFormat, Platform
 from fantasy_helper.domain.ports import Alert, AlertPriority
 from fantasy_helper.domain.runs import FailureKind, RunKind
@@ -23,6 +24,7 @@ from fantasy_helper.domain.users import EspnCredentials, Role, User
 from fantasy_helper.facts.weekly import BENCHED
 from fantasy_helper.identity.crosswalk import Resolver
 from fantasy_helper.observability.events import RunEvents
+from fantasy_helper.pipeline.fixtures import NEWS_FIXTURE, NEWS_PLAYER
 from fantasy_helper.pipeline.ingest import phone_summary, run_ingest
 from fantasy_helper.storage import crypto
 from fantasy_helper.storage.raw_store import LocalRawStore
@@ -137,6 +139,10 @@ def serve_fixtures(request: httpx.Request) -> httpx.Response:
         if dataset == "settings":
             return _named(RECORDED / folder / "settings.json", ESPN_NAMES[league.group(1)])
         return httpx.Response(200, content=(RECORDED / folder / f"{dataset}.json").read_bytes())
+    if url.startswith(espn_public.NEWS):  # one player's recorded feed; the others have none
+        if params["playerId"] == NEWS_PLAYER:
+            return httpx.Response(200, content=(RECORDED / NEWS_FIXTURE).read_bytes())
+        return httpx.Response(200, json={"resultsCount": 0, "feed": []})
     path = request.url.path
     for pattern, fixture in (
         (rf"/league/{SLEEPER_LEAGUE}$", "league"), (r"/users$", "users"), (r"/rosters$", "rosters"),

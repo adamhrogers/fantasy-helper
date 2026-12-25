@@ -14,6 +14,7 @@ from fantasy_helper.storage.tables import (
     NbaGameRow,
     PlayerExternalIdRow,
     PlayerGameStatRow,
+    PlayerNewsRow,
     PlayerRow,
     ProjectionValueRow,
     RosterEntryRow,
@@ -66,7 +67,13 @@ def insert_links(session: Session, links: list[tuple[UUID, PlayerKey, str]]) -> 
 
 def merge(session: Session, from_id: UUID, into_id: UUID, *, key: PlayerKey, method: str) -> None:
     """Fold a provisional canonical player into the one it turned out to be."""
-    for table in (RosterEntryRow, ProjectionValueRow, InjuryObservationRow, PlayerGameStatRow):
+    for table in (
+        RosterEntryRow,
+        ProjectionValueRow,
+        InjuryObservationRow,
+        PlayerNewsRow,
+        PlayerGameStatRow,
+    ):
         session.execute(update(table).where(table.player_id == from_id).values(player_id=into_id))
     # league_player_values is a cache (rebuilt every weekly run): drop his rows rather than move
     # them, which could collide with the real player's rows (same league, same player key).

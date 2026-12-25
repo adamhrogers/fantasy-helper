@@ -35,6 +35,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `observability/` | `logs.py` (structlog with secret redaction), `tracing.py` (LangSmith), `alerts.py` (ntfy). |
 | `domain/screens.py`, `pipeline/league_screen.py`, `pipeline/odds_calls.py` | What a league's main screen draws, built by the daily run and saved as `reports.screen`; the matchup-odds call daily and weekly share (ADR 0054). The app draws it. |
 | `pipeline/preflight.py`, `domain/holds.py`, `reports/held.py` (M4) | Whether a league's data is good enough to make calls from, in the daily and the weekly run; the reasons and their wording; the card (ADR 0057). |
+| `pipeline/news.py`, `storage/repositories/news.py` (M4) | The daily run's player news: who has a new note, the raw files, and the `player_news` table (ADR 0058). Not shown anywhere yet. |
 | `pipeline/brain_report.py`, `reports/ai.py` (M4, B2) | The daily run's AI step, after the engine's commit, and the cards it writes (ADR 0052). `pipeline/writer_runs.py` is shared with `fh brain preview`. |
 | `cli/` | `fh version | keygen | doctor | snapshot | league add/list | fixtures record | ingest | run daily | run weekly`. |
 | Empty, waiting | `brain`, `delivery`, `api`, `mcp_server` (docstring only). |
@@ -102,6 +103,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 - **0010:** `brain_attempts` (ADR 0047): one append-only row per model attempt (a trigger refuses UPDATE and DELETE), with an accepted draft as a JSON object; backed up, and `storage/backup.py:ADDED_AT` lets a backup from before 0010 still verify and restore.
 - **0011:** `reports.screen`, nullable JSONB (ADR 0054): what the main screen draws. `storage/backup.py:COLUMNS_ADDED_AT` lets a backup from before it still restore.
 - **0012:** `brain_attempts.rules_version` and `.rejections`, both nullable (ADR 0055): which guardrails judged an attempt, and its problems by kind. Older attempts stay NULL.
+- **0014:** `player_news`, one row for each RotoWire note about a player (ADR 0058). Rebuilt from the raw files, so not backed up.
 
 ## Raw store layout
 `<source>/<dataset>/<YYYY-MM-DD>/<HHMMSSffffff>Z.json.gz` plus a `.meta.json` sidecar, under `data/raw/` on the laptop and at the top of the R2 bucket `fantasy-helper-raw` (the same keys and bytes in both, ADR 0023). League data lives under the dataset `leagues/<league_id>/<name>`. A morning set that saved and passed in full also writes a small marker under `fh/snapshot_complete/` (ADR 0028). Never overwrite.

@@ -126,6 +126,7 @@ REBUILDABLE: dict[str, str] = {
     "projection_rows": "fh ingest, from the raw projection payloads, under the backed-up snapshots",
     "injury_observations": "fh ingest, from the raw projection payloads",
     "player_game_stats": "fh ingest, from the raw box scores",
+    "player_news": "the next daily run, from the raw news answers",
     "raw_loads": "fh ingest (it records what it loads)",
     "league_player_values": "the next weekly run (a cache of what the engine computes)",
 }

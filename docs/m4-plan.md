@@ -220,6 +220,7 @@ After the deploy that adds A6's table, you'll also need to rerun `scripts/readon
 - **The rest of lane B:** the remaining call types, follow detection, preflight checks and the news adapter. Follow detection counts an AI and engine pair once. Each piece gets its own brief. If one changes the calls in the report, finish it before starting the five-morning count. Planned 2026-12-25, in this order: the checks, saved news, news in the report, the five-morning count, and follow detection during it.
   - **Remaining call types:** nothing to build. Every move, lock and chance-to-win call shown is already logged, and a test now fails if one isn't.
   - **Preflight checks:** built 2026-12-25 (ADR 0057, no migration). `pipeline/preflight.py` holds a league's calls when its data fails; the `checkup` skill counts the good mornings.
+  - **Player news, saved:** built 2026-12-25 (ADR 0058, migration 0014). `pipeline/news.py` saves RotoWire's notes from ESPN's feed each morning. Nothing shows them yet: that is the next PR.
 
 **Work that can run in parallel, in separate worktrees**
 
