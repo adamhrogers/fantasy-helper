@@ -11,7 +11,7 @@ One row per milestone. Change a row when its state changes; the step-by-step sta
 | Milestone | State | Detail |
 |---|---|---|
 | M0 to M2 | Done | Below |
-| M3 Phone app and delivery | Done 2026-11-29. The daily backup is paused since that day, on purpose; the saved ones expire 35 days after they're made | [m3-plan.md](m3-plan.md), [runbooks/backups.md](runbooks/backups.md#paused-since-2026-11-29) |
+| M3 Phone app and delivery | Done 2026-11-29. The daily backup was paused from that day until 2026-12-25 | [m3-plan.md](m3-plan.md), [runbooks/backups.md](runbooks/backups.md#pausing-and-resuming) |
 | M4 Daily report and registry | **In progress.** Lane A is merged. In lane B, the engine's moves and Claude's words in the morning report are merged and deployed (2026-12-24). Adam saw Claude's words in the first cloud report on 2026-12-25. The checks before the calls are built (ADR 0057). Player news is saved each morning (ADR 0058). Next: show it in the report, then the five-morning count | [m4-plan.md](m4-plan.md) |
 | App redesign (beside M4) | One screen per league. All five steps are merged (PR #97 was the last, 2026-12-25) | ADRs 0054 and 0056 |
 | M4b Chat, the buddy | Next after M4. Its take storage is built (ADR 0013), with no screen yet | "The buddy" below |
@@ -23,7 +23,6 @@ One row per milestone. Change a row when its state changes; the step-by-step sta
 - PR #4's review items 6, 7, 10 and 12, until `raw_upload.py` or the R2 store is touched.
 
 **Open items with no milestone of their own:**
-- **By February:** map ESPN's `scheduleSettings.matchupPeriods` to scoring days before the All-Star break. Until then a period that started before this calendar week is flagged (`period_mismatch`), with no banked points or win probability.
 - **After two weeks of real mornings:** revisit the limits on how often Claude's drafts are rejected (ADR 0055).
 - **Before M7:** a domain, a custom email sender for Supabase Auth (the built-in one reaches only organization members, 2 emails an hour), the tenancy test extended to every new route, and a database role for the API that can't touch tables it doesn't serve.
 - **If the 60% database size alert fires:** the storage levers are in ADR 0021.
@@ -142,9 +141,9 @@ Apr–Sep 2027 ─ P12 Offseason: Yahoo, sign-up, pricing ─ fall 2027 launch
 - **Also built:**
   - the daily reconciliation check (ESPN season totals, Sleeper completed weeks)
   - mid-week win probability for daily-lineup leagues: points banked from our box scores and ESPN's lineup for each finished day, checked against ESPN's daily totals (exact on 2026-11-06)
+  - ESPN's two-week All-Star matchup (2026-12-25): matchup 18 is February 15 to 28, 2027, and later ones are numbered one below the calendar week (`domain/calendar.espn_calendar`)
 - **Left:**
   - a mid-week win probability for lock-in leagues (needs lock data, parked)
-  - ESPN matchup periods mapped to scoring days, before the All-Star break (until then a period that started in an earlier week is flagged, with no win probability)
   - categories-league valuation (P9)
   - a day-by-day weekly plan: the streaming planner is a whole-week batch (see "Direction: a smarter weekly planner")
 
@@ -182,7 +181,7 @@ These steps depend on each other, so they're ordered. B and C run in parallel at
 - **Part 2: merged 2026-11-15** (PR #16). Reports saved in a `reports` table; `migrate`, `daily` and `weekly` as Cloud Run jobs, with the morning a chain (snapshot, then daily, then weekly, each starting only when the one before is complete, ADR 0028); a run lock; the prod database migrated by the deploy; `scripts/fh-prod.sh`; Healthchecks schedules set by script. ADRs 0026, 0027 and 0028, [runbooks/prod-database.md](runbooks/prod-database.md). The deploy migrated prod to 0006 and wired the chain. **Rollout:** leagues, history and the first chained morning are still to do.
 - **The snapshot overlap ended 2026-11-16** (the Mac's schedule and GitHub's are removed; Cloud Run is the only timer). **Next:** part 3 (the API and sign-in), part 4 (the phone app) and part 5 (push, backups, the exit test). All of it, in order: [m3-plan.md](m3-plan.md).
 
-- **M3 is done (2026-11-29):** all five parts are merged and the exit test passed ([m3-plan.md](m3-plan.md), "How M3 finished"). The daily backup ran successfully twice and is **paused** (Adam's call; [runbooks/backups.md](runbooks/backups.md#paused-since-2026-11-29)). Lock-in v2's stage 3 is **tabled** and isn't part of M3. **M4 is next.** Its dates below, and those of later milestones, no longer drive the work (top of this page).
+- **M3 is done (2026-11-29):** all five parts are merged and the exit test passed ([m3-plan.md](m3-plan.md), "How M3 finished"). The daily backup ran successfully twice, then was paused until 2026-12-25 (Adam's call; [runbooks/backups.md](runbooks/backups.md#pausing-and-resuming)). Lock-in v2's stage 3 is **tabled** and isn't part of M3. **M4 is next.** Its dates below, and those of later milestones, no longer drive the work (top of this page).
 - **M4 lane A (2026-11-30):** A1, the Claude gateway, is merged (PR #56; ADRs 0038–0040). A5, saved daily sheets with scored moves, is built, not merged (ADR 0042). A2 is next. The plan, PR by PR: [m4-plan.md](m4-plan.md).
 
 The lanes as built and planned (the first version of this table had a magic link, Cloudflare Pages and GitHub cron workflows):
@@ -191,7 +190,7 @@ The lanes as built and planned (the first version of this table had a magic link
 |---|---|
 | A — API + auth | FastAPI on Cloud Run in **`us-east4`** with one pooled database engine per process, **Supabase Auth** (a password for Adam, who is user one, and a 6-digit email code for the beta; the API checks each token against Supabase's public keys), reports and push-subscription routes, Supabase prod project in **`us-east-1`** (ADR 0020) |
 | B — PWA | **The app is live (2026-11-22); push is live (merged 2026-11-23, PR #38; a real push reached his iPhone; ADR 0030).** Vite + React shell, sign-in, one screen per league (ADR 0056; until 2026-12-25, Today and This Week tabs of cards), Web Push (VAPID), hosted on Cloudflare Workers (static assets; Pages was ADR 0009's first plan), iOS Home Screen install |
-| C — Scheduling + ops | **Built:** timed jobs on Cloud Run, started by Cloud Scheduler and chained (ADRs 0025, 0028); the raw store on R2; **run events via ntfy**; the missed-run and late-report watchdog (Healthchecks); the database size warning; a **daily backup** of the tables that can't be rebuilt (ADR 0031; paused since 2026-11-29); a lock on the raw history; the exit test |
+| C — Scheduling + ops | **Built:** timed jobs on Cloud Run, started by Cloud Scheduler and chained (ADRs 0025, 0028); the raw store on R2; **run events via ntfy**; the missed-run and late-report watchdog (Healthchecks); the database size warning; a **daily backup** of the tables that can't be rebuilt (ADR 0031; paused 2026-11-29 to 2026-12-25); a lock on the raw history; the exit test |
 
 **Done when:**
 - A scheduled run, with the laptop closed, pushes the daily report and the weekly overview to Adam's phone, and they open after sign-in.
@@ -431,7 +430,7 @@ M1 snapshots + per-stat projections ─► M2 scoring ─► M3 phone path ─�
                                                      M4 lane A (the brain) ──┘ (parallel)
 ```
 
-**Not in use since 2026-11-29** (top of this page): the next two paragraphs were for hitting the old dates. The "never cut" list still holds, except that Adam has paused the daily backup for now.
+**Not in use since 2026-11-29** (top of this page): the next two paragraphs were for hitting the old dates. The "never cut" list still holds.
 
 **To pull the beta earlier** (v0.6 already assumes the first two, and a third lane for the chat, for the Dec 8 date): run M4's lane A beside M3's phone app (they share no files), start M5's take-entry form during M4's streak week, and accept the first cut below.
 

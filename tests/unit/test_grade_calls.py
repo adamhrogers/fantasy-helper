@@ -12,6 +12,7 @@ from uuid import UUID
 
 import pytest
 
+from fantasy_helper.domain.calendar import MatchupCalendar
 from fantasy_helper.domain.league import LeagueFormat  # noqa: F401  (documents the world)
 from fantasy_helper.domain.recommendations import CallType, ai_key
 from fantasy_helper.evaluation.metrics import (
@@ -627,7 +628,7 @@ def owld(
 ) -> CallContext:  # fmt: skip
     return CallContext(
         is_espn=espn,
-        opening_night=opening,
+        calendar=None if opening is None else MatchupCalendar(opening),
         matchup=Matchup(opponent, winner, side, mine, theirs) if found else None,
     )
 

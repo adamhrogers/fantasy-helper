@@ -35,8 +35,8 @@ def lock_or_pass_key(player_id: UUID, game_id: UUID) -> str:
 
 
 def stream_key(week: int, add: UUID, drop: UUID) -> str:
-    """The registry's dedupe key for the engine's streaming call: one key per league, week, add
-    and drop, whichever report logs it first (ADR 0041)."""
+    """The registry's dedupe key for the engine's streaming call: one key per league, calendar
+    week (`WeeklySheet.calendar_week`), add and drop, whichever report logs it first (ADR 0041)."""
     return f"stream:{week}:{add}:{drop}"
 
 

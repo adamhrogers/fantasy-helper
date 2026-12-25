@@ -318,7 +318,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
                 <WeekGraph screen={screen} />
               )}
               {(screen.mode === 'points' || screen.moves.length > 0) && <Moves screen={screen} espnIds={espnIds} />}
-              {screen.mode === 'points' && screen.games_left && <GamesLeft games={screen.games_left} opponent={opponent} />}
+              {screen.mode === 'points' && screen.games_left && <GamesLeft games={screen.games_left} start={screen.week_start} opponent={opponent} />}
             </div>
           )}
         </main>

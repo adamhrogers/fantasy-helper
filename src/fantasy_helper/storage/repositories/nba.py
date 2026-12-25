@@ -11,7 +11,14 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from fantasy_helper.domain.calendar import NBA_TIMEZONE, nba_game_date
+from fantasy_helper.domain.calendar import (
+    ALL_STAR_MONTHS,
+    NBA_TIMEZONE,
+    MatchupCalendar,
+    espn_calendar,
+    nba_game_date,
+)
+from fantasy_helper.domain.league import Platform
 from fantasy_helper.domain.projections import InjuryStatus, ProjectionScope, Provider
 from fantasy_helper.domain.records import (
     GameLogRecord,
@@ -228,6 +235,17 @@ def season_start(session: Session, season: int) -> date | None:
     """Opening night: the first game's date in Eastern time."""
     tip = session.scalar(select(func.min(NbaGameRow.tip_utc)).where(NbaGameRow.season == season))
     return nba_game_date(tip) if tip is not None else None
+
+
+def matchup_calendar(session: Session, season: int, platform: Platform) -> MatchupCalendar | None:
+    """The platform's matchup weeks. None before the schedule is loaded."""
+    opening = season_start(session, season)
+    if opening is None or platform is not Platform.ESPN:
+        return None if opening is None else MatchupCalendar(opening)
+    start = date(season, ALL_STAR_MONTHS[0], 1)
+    end = date(season, ALL_STAR_MONTHS[-1], 31)
+    games = games_between(session, season, start, end)
+    return espn_calendar(opening, (day for _, _, day, _, _ in games))
 
 
 def _tip_window(first: date, last: date) -> tuple[datetime, datetime]:

@@ -36,7 +36,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters.espn.mapper import scoring_period_of
-from fantasy_helper.domain.calendar import NBA_TIMEZONE, matchup_week_bounds, matchup_week_of
+from fantasy_helper.domain.calendar import NBA_TIMEZONE, sleeper_week_of
 from fantasy_helper.domain.league import (
     NON_STARTING_SLOTS,
     League,
@@ -167,15 +167,16 @@ def load_daily(
 ) -> DailySheet:
     """`box_scores` lets a run load the season's box scores once for every league."""
     rules_row = league_data.latest_rules(session, league.id)
-    opening = nba.season_start(session, league.season)
-    if rules_row is None or opening is None or league.my_team_external_id is None:
+    calendar = nba.matchup_calendar(session, league.season, league.platform)
+    if rules_row is None or calendar is None or league.my_team_external_id is None:
         raise MissingFactsError("settings, schedule or my team aren't loaded yet")
     settings_version, rules = rules_row
     my_team = league.my_team_external_id
     today = now.astimezone(NBA_TIMEZONE).date()
     game_day = today - timedelta(days=1)
-    week = matchup_week_of(opening, game_day)
-    week_start, week_end = matchup_week_bounds(opening, week)
+    opening = calendar.opening
+    week = calendar.week_of(game_day)
+    week_start, week_end = calendar.bounds(week)
     names = league_data.team_names(session, league.id)
 
     rows = box_scores if box_scores is not None else nba.box_scores(session, league.season)
@@ -196,7 +197,7 @@ def load_daily(
         night = [r for r in rows if r.game_date == game_day]
         ids = [r.player_id for r in night]
         first_tip = min(tip for _, tip, _, _, _ in games)
-        snapshots = snapshots_as_of(session, week, first_tip)
+        snapshots = snapshots_as_of(session, sleeper_week_of(opening, game_day), first_tip)
         snapshot_ids = tuple(s for s in snapshots.values() if s)
         book = ProjectionBook(session, snapshots, ids, sitting(session, ids, as_of=first_tip))
         profiles = players.profiles(session, ids)
@@ -360,8 +361,8 @@ def _matchup(
     if opponent is None:  # a bye, or the matchup isn't loaded
         return None
     if league.platform is Platform.ESPN:
-        # A matchup that began before this calendar week (the All-Star break's long period)
-        # can't be read by calendar week: skip it, as the weekly overview does.
+        # ESPN's matchup began before the first day we think it has: skip it, as the weekly
+        # overview does.
         by_period = league_data.reported_team_points(session, league.id, week, me)
         if period_started_before(by_period, scoring_period_of(week_start, opening)):
             return None

@@ -49,6 +49,8 @@ describe('names and days', () => {
     expect(dayList(['2026-11-05'])).toBe('Thu');
     expect(dayList(['2026-11-05', '2026-11-06', '2026-11-08'])).toBe('Thu, Fri and Sun');
     expect(dayList([])).toBe('');
+    // ESPN's All-Star matchup is two weeks, so the second week's days carry their date.
+    expect(dayList(['2027-02-17', '2027-02-21', '2027-02-22', '2027-02-25'], '2027-02-15')).toBe('Wed, Sun, Mon 22 and Thu 25');
   });
 });
 

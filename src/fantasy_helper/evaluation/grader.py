@@ -3,12 +3,13 @@ headline call to `metrics.grade_call`. Reads only, saves nothing, makes no model
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import ValidationError
 from sqlalchemy.orm import Session
 
+from fantasy_helper.domain.calendar import MatchupCalendar
 from fantasy_helper.domain.league import League, LeagueRules, Platform, ScoringType
 from fantasy_helper.domain.recommendations import CallType
 from fantasy_helper.engine.scoring import game_points
@@ -121,14 +122,17 @@ def grade_calls(
             for row in nba.box_scores(session, season, sorted(wanted, key=str)):
                 by_player[row.player_id].append(row)
         rows_by_season[season] = by_player
-    openings = {s: nba.season_start(session, s) for s in rows_by_season}
+    calendars = {
+        (lg.season, lg.platform): nba.matchup_calendar(session, lg.season, lg.platform)
+        for lg in {leagues[c.league_id].id: leagues[c.league_id] for c in heads}.values()
+    }
     matchups = _load_matchups(session, heads, leagues)
 
     grades: list[CallGrade] = []
     shown: dict[UUID, Matchup | None] = {}
     for call in heads:
         league = leagues[call.league_id]
-        ctx = _context(call, league, rules, set(names), rows_by_season, openings, matchups)
+        ctx = _context(call, league, rules, set(names), rows_by_season, calendars, matchups)
         if call.call_type == CallType.MATCHUP_ODDS.value:
             shown[call.id] = ctx.matchup
         grades.append(metrics.grade_call(call, ctx, now))
@@ -172,7 +176,7 @@ def _context(
     rules: dict[tuple[UUID, int], LeagueRules | None],
     existing: set[UUID],
     rows_by_season: dict[int, dict[UUID, list[PlayerGameStatRow]]],
-    openings: dict[int, date | None],
+    calendars: dict[tuple[int, Platform], MatchupCalendar | None],
     matchups: dict[tuple[UUID, int], list[MatchupRow]],
 ) -> CallContext:
     version = metrics.settings_version_of(call)
@@ -205,5 +209,5 @@ def _context(
         boxes=boxes,
         is_espn=league.platform is Platform.ESPN,
         matchup=_matchup(found, league.my_team_external_id),
-        opening_night=openings.get(league.season),
+        calendar=calendars.get((league.season, league.platform)),
     )

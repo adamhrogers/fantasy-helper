@@ -1,13 +1,15 @@
 import type { GamesLeft as Games } from '../api/types';
-import { weekday } from '../lib/chart';
+import { matchupDay } from '../lib/chart';
 
 /** The games each team can still start, day by day: a block per starting slot filled, the
  *  opponent's as a thin red line under it. Orange is games with no open slot. In a lock-in league
- *  they are the games of starters who hadn't locked when the report was built. */
-export function GamesLeft({ games, opponent, lockIn = false }: { games: Games; opponent: string; lockIn?: boolean }) {
+ *  they are the games of starters who hadn't locked when the report was built. `start` is the
+ *  matchup's first day. */
+export function GamesLeft({ games, start, opponent, lockIn = false }: { games: Games; start: string; opponent: string; lockIn?: boolean }) {
   const { slots, days, mine, theirs } = games;
   // A day can never fill more slots than there are, but the drawing doesn't depend on it.
   const width = Math.max(slots, 1, ...days.map((day) => Math.max(day.mine, day.theirs ?? 0)));
+  const dated = days.some((day) => matchupDay(day.day, start).length > 3); // "Thu 25" needs more room
   const known = typeof theirs === 'number';
   const stuck = days.some((day) => day.my_bench > 0);
   return (
@@ -28,10 +30,10 @@ export function GamesLeft({ games, opponent, lockIn = false }: { games: Games; o
       {mine === 0 && !theirs ? (
         <p className="lk-quiet">No games left this week.</p>
       ) : (
-        <ul className="lk-week">
+        <ul className={dated ? 'lk-week lk-week-dated' : 'lk-week'}>
           {days.map((day) => (
             <li key={day.day}>
-              <span className="lk-week-day">{weekday(day.day)}</span>
+              <span className="lk-week-day">{matchupDay(day.day, start)}</span>
               <span
                 className="lk-slots"
                 role="img"

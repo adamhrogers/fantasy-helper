@@ -74,11 +74,14 @@ def log_ai_moves(
     source: AiSource,
     owner: CallOwner,
     window: OutcomeWindow,
+    calendar_week: int,
     now: datetime,
     lineups: Mapping[str, JsonValue] | None = None,
 ) -> list[Recommendation]:
     """One call per move the AI kept, in its order, as the registry holds them: a row already
     logged under the same key comes back with its own values, never this draft's.
+
+    `calendar_week` is the weekly sheet's, so the key holds the engine's own key for the move.
 
     At or after tip-off nothing new is logged, whether the draft is new or reused: a move whose
     row already exists comes back as saved, and any other is left out. `lineups`, by move id,
@@ -97,7 +100,7 @@ def log_ai_moves(
     out: list[Recommendation] = []
     for rank, (move_id, gain) in enumerate(zip(draft.moves, gains, strict=True), start=1):
         move = by_id[move_id]
-        engine_key = stream_key(sheet.week, move.add, move.drop)
+        engine_key = stream_key(calendar_week, move.add, move.drop)
         key = ai_key(source.setup, sheet.for_date, engine_key)
         if not before_tip:
             saved = recommendations.by_key(session, sheet.league_id, key)

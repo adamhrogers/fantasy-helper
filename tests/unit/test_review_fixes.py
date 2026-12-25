@@ -1,6 +1,6 @@
 """Fixes from the PR #3 review: each test names the failure it guards against."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from uuid import uuid4
 
 import pytest
@@ -16,7 +16,6 @@ from fantasy_helper.facts.weekly import (
     WeekPlayer,
     _lockable,
     matchup_add_limit,
-    matchup_game_days,
     period_started_before,
 )
 from fantasy_helper.pipeline.reconcile import unsettled_teams
@@ -55,18 +54,6 @@ def test_the_add_budget_follows_the_matchups_game_days() -> None:
     assert matchup_add_limit(rate, 5) == 3  # the NBA Cup week of 2026-12-07: teams made 3
     assert matchup_add_limit(AcquisitionLimits(per_matchup=5), 6) == 5
     assert matchup_add_limit(AcquisitionLimits(), 7) is None
-
-
-def test_the_all_star_break_joins_two_weeks_into_one_matchup() -> None:
-    break_days = {date(2027, 2, d) for d in range(19, 25)}
-    season = [date(2027, 2, 8) + timedelta(days=n) for n in range(28)]  # February 8 to March 7
-    played = [d for d in season if d not in break_days]
-    joined = [d for d in played if date(2027, 2, 15) <= d <= date(2027, 2, 28)]
-    assert len(joined) == 8
-    assert matchup_game_days(played, date(2027, 2, 15), date(2027, 2, 21)) == joined
-    assert matchup_game_days(played, date(2027, 2, 22), date(2027, 2, 28)) == joined
-    before = matchup_game_days(played, date(2027, 2, 8), date(2027, 2, 14))
-    assert before == [date(2027, 2, d) for d in range(8, 15)]
 
 
 def test_a_matchup_that_started_in_an_earlier_week_is_flagged() -> None:

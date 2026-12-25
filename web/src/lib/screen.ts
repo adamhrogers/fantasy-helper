@@ -1,7 +1,7 @@
 // The numbers behind each league's screen. Every one was computed by the server and saved with
 // the morning's report (ADR 0054); this file only reads, words and places them, with no drawing.
 import type { Card, CategoryBar, CategoryBoard, LastNight, LeagueScreen, PlayerNight, ReportDocument, RosterPlayer } from '../api/types';
-import { formatPoints, weekday } from './chart';
+import { formatPoints, matchupDay, weekday } from './chart';
 
 // ------------------------------------------------------------------------------------ numbers
 
@@ -60,9 +60,10 @@ export function sentence(text: string): string {
   return /[.!?…]$/.test(text) ? text : `${text}.`;
 }
 
-/** "Thu", "Thu and Sat", "Thu, Fri and Sat". */
-export function dayList(days: string[]): string {
-  const names = days.map((day) => weekday(day));
+/** "Thu", "Thu and Sat", "Thu, Fri and Sat". `start` is the matchup's first day, where the matchup
+ *  can run past a week. */
+export function dayList(days: string[], start?: string): string {
+  const names = days.map((day) => (start ? matchupDay(day, start) : weekday(day)));
   const last = names.pop();
   if (last === undefined) return '';
   return names.length > 0 ? `${names.join(', ')} and ${last}` : last;
@@ -197,14 +198,14 @@ export function nightScale(players: PlayerNight[], least = 10): (value: number) 
 
 /** What to know about one of my players for the rest of the week, one short line each. In a lock-in
  *  league a game is missed by sitting on the bench, not for want of a slot. */
-export function weekNotes(player: RosterPlayer, mode: LeagueScreen['mode'] = 'points'): string[] {
+export function weekNotes(player: RosterPlayer, mode: LeagueScreen['mode'] = 'points', start?: string): string[] {
   const on = (status: string) => player.days.filter((day) => day.status === status).map((day) => day.day);
   const notes = [
     ['starts', 'Plays'],
     ['bench', mode === 'lock_in' ? 'On your bench' : 'No open slot'],
     ['out', 'Out'],
     ['no_projection', 'No projection'],
-  ].flatMap(([status = '', words]) => (on(status).length > 0 ? [`${words} ${dayList(on(status))}`] : []));
+  ].flatMap(([status = '', words]) => (on(status).length > 0 ? [`${words} ${dayList(on(status), start)}`] : []));
   if (player.days.length === 0) notes.push('No games left this week');
   const over = player.over_replacement;
   if (typeof over === 'number' && over < 0) notes.push(`${tenths(-over)} a game below free agents`);

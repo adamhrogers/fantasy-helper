@@ -413,7 +413,7 @@ def _warnings(parts: ScreenParts) -> tuple[str, ...]:
         platform = PLATFORM_NAMES[ws.league.platform]
         lines.append(f"Our points so far don't match {platform}'s, so treat them with care.")
     if ws is not None and ws.period_mismatch:
-        lines.append("This matchup covers more than one week, so there is no chance to win yet.")
+        lines.append("This matchup's dates don't match ESPN's, so there is no chance to win yet.")
     matchup = None if parts.forecast is None else parts.forecast.matchup
     if ws is not None and matchup is not None and matchup.win_probability is None:
         # The score so far is only counted day by day (`facts.weekly`), so a league that sets one

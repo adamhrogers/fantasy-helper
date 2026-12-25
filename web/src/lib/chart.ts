@@ -81,6 +81,13 @@ export function weekday(day: string, style: 'short' | 'long' = 'short'): string 
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { weekday: style, timeZone: 'UTC' });
 }
 
+/** "Thu", or "Thu 25" from the second week of a matchup that began on `start`: ESPN's All-Star
+ *  matchup is two weeks, so a weekday alone could be either one. */
+export function matchupDay(day: string, start: string, style: 'short' | 'long' = 'short'): string {
+  const later = (Date.parse(day) - Date.parse(start)) / 86_400_000 >= 7;
+  return later ? `${weekday(day, style)} ${Number(day.slice(8))}` : weekday(day, style);
+}
+
 // ------------------------------------------------------------------------------------ geometry
 
 /** The drawing's own units; the SVG scales to the card's width. Room on the left for the point
