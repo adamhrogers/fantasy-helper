@@ -24,15 +24,13 @@ describe('freshness', () => {
     expect(freshness('2026-11-16', '2026-11-16')).toEqual({ state: 'current' });
   });
 
-  it('is stale, and says by how many days, for an older report', () => {
-    expect(freshness('2026-11-15', '2026-11-16')).toEqual({ state: 'stale', forDate: '2026-11-15', daysBehind: 1 });
-    expect(freshness('2026-11-13', '2026-11-16')).toEqual({ state: 'stale', forDate: '2026-11-13', daysBehind: 3 });
+  it('is stale, and says from which day, for an older report', () => {
+    expect(freshness('2026-11-15', '2026-11-16')).toEqual({ state: 'stale', forDate: '2026-11-15' });
   });
 
-  it('counts days across a month and a year, and the clock change', () => {
-    expect(freshness('2026-10-31', '2026-11-02')).toMatchObject({ daysBehind: 2 });
-    expect(freshness('2026-12-31', '2027-01-01')).toMatchObject({ daysBehind: 1 });
-    expect(freshness('2026-11-01', '2026-11-02')).toMatchObject({ daysBehind: 1 }); // US clocks go back
+  it('is stale across a month and a year too', () => {
+    expect(freshness('2026-10-31', '2026-11-02')).toMatchObject({ state: 'stale' });
+    expect(freshness('2026-12-31', '2027-01-01')).toMatchObject({ state: 'stale' });
   });
 
   it('is not stale for a report dated in the future', () => {

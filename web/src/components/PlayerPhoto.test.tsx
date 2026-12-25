@@ -1,9 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Card, League } from '../api/types';
-import { LEAGUE_A, LEAGUE_B, ME, NOW, card, report, reports } from '../test-fixtures';
+import { LEAGUE_A, card, report } from '../test-fixtures';
 import { PlayerPhoto } from './PlayerPhoto';
-import { ReportsView } from './ReportsView';
+import { ReportCards } from './ReportCards';
 
 const player = { name: 'Nikola Jokic' };
 
@@ -35,10 +34,10 @@ describe('PlayerPhoto', () => {
 
 describe('photos in a report', () => {
   const move = card({ kind: 'move', data: { add: 'a', add_name: 'In Player', drop: 'b', drop_name: 'Out Player' } });
-  const day = (cards: Card[]) => reports('2026-11-16', [report(LEAGUE_A, { cards })]);
+  const view = (espnIds: Record<string, string>) => render(<ReportCards report={report(LEAGUE_A)} cards={[move]} espnIds={espnIds} />);
 
   it('puts both players of a move beside its title, the add marked up and the drop marked down', () => {
-    const { container } = render(<ReportsView reports={{ ...day([move]), espn_ids: { a: '1' } }} me={ME} now={NOW} />);
+    const { container } = view({ a: '1' });
     const photos = Array.from(container.querySelectorAll('.photo'));
     expect(photos.map((photo) => photo.textContent)).toEqual(['IP', 'OP']);
     expect(photos.map((photo) => photo.querySelector('img') !== null)).toEqual([true, false]);
@@ -47,26 +46,9 @@ describe('photos in a report', () => {
     expect(screen.getByRole('heading', { level: 3 })).toHaveTextContent('Add a player, drop another');
   });
 
-  it('shows initials when an older API sends no numbers at all', () => {
-    const older = day([move]);
-    delete older.espn_ids;
-    const { container } = render(<ReportsView reports={older} me={ME} now={NOW} />);
+  it('shows initials when there are no numbers at all', () => {
+    const { container } = view({});
     expect(container.querySelectorAll('.photo')).toHaveLength(2);
     expect(container.querySelector('img')).toBeNull();
   });
-});
-
-describe('the league type under its name', () => {
-  const typed = (league: League) => {
-    render(<ReportsView reports={reports('2026-11-16', [report(league)])} me={{ ...ME, leagues: [league] }} now={NOW} />);
-    return screen.getByRole('region', { name: league.name }).querySelector('.muted')?.textContent;
-  };
-
-  it.each([
-    [LEAGUE_A, /^ESPN Points · Built/],
-    [{ ...LEAGUE_A, format: 'categories' } as League, /^ESPN Categories · Built/],
-    [LEAGUE_B, /^Sleeper Lock-In · Built/],
-    [{ ...LEAGUE_B, format: null } as League, /^Sleeper · Built/],
-    [{ ...LEAGUE_B, format: 'brand_new' } as unknown as League, /^Sleeper · Built/],
-  ])('case %#', (league, expected) => expect(typed(league)).toMatch(expected));
 });

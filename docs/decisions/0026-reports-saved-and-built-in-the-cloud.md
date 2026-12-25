@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-15 · builds on ADR 0025 (the same scheduler and jobs). **Superseded in part by [ADR 0028](0028-the-morning-is-a-chain.md):** `daily` and `weekly` aren't on their own clocks, they start when the job before them finishes, and a complete snapshot (not just box scores) is what they wait for.
 
+**Update, 2026-12-25 (ADR 0056):** the app has no "This Week" tab any more. The weekly overview is still built every morning, for Claude's tools.
+
 ## Decision
 - **A `reports` table** (migration 0006) holds each report the scheduled runs build: one row per league, kind (`daily` or `weekly`) and date, with the `ReportDocument`'s cards as JSON. A repeat run **replaces** that day's row but keeps its first id, so feedback that refers to a report (M5) survives a rerun. Deleting a league or user deletes their reports: a beta friend's data has to stay deletable, and a report is rebuildable from the registry anyway. The table has row-level security on, like every table.
 - **`daily` and `weekly` are Cloud Run jobs**, every morning, one after the other: the 06:17 snapshot starts `daily`, which starts `weekly` (ADR 0028; this decision first put them on their own Cloud Scheduler entries at 06:45 and 07:00). Same pattern as ADR 0025: one job per task, a fixed command, no retries at the job level (the run retries inside itself), watched by Healthchecks. `scripts/jobs.conf` is the one table of jobs, times and grace periods.

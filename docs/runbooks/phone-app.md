@@ -191,7 +191,7 @@ You sign in with a password. Friends can't be given a password you made for them
 
 ## Part 3: notifications (Phase 4). About 15 minutes of your time
 
-Every morning, a few minutes after 06:17 Eastern, your phone says **Today's report is ready**; on Mondays it also says **This week's overview is ready**. A tap opens the app on that tab. The report jobs send it (after the report is saved, once a day), the app only asks for permission and says where to send it. Design and the reasons: [ADR 0030](../decisions/0030-push-the-report-jobs-tell-the-phone.md).
+Every morning, a few minutes after 06:17 Eastern, your phone says **Today's report is ready**. A tap opens the app. The daily job sends it (after the report is saved, once a day), the app only asks for permission and says where to send it. Design and the reasons: [ADR 0030](../decisions/0030-push-the-report-jobs-tell-the-phone.md).
 
 **It needs an iPhone on iOS 16.4 or later, with the app on the Home Screen** (Part 2, step 5). Safari's own tabs can't get notifications, and the app shows a hint instead of a button when it isn't running from the Home Screen.
 
@@ -256,7 +256,7 @@ This runs the `daily` job with its command replaced, so it has the same key and 
 **Right looks like:** the command ends with "Execution ... has successfully completed" and your phone shows **Test notification** within a few seconds. The answer also arrives as an ops notification on your phone ("Push test: sent"), with a line per device. If it fails, the same notification says why ("Push test: not delivered"); "No notification came" below has the meanings.
 
 ### 8. Wait for a real morning
-Leave it. The next morning, a few minutes after 06:17 Eastern, **Today's report is ready** arrives (the chain finishes around 06:20), and a tap opens Today. A rerun the same day stays quiet. **Right looks like:** one notification, a tap that lands on Today, and no second one. On a Monday there is a second, for the weekly overview, with a tap that lands on This Week.
+Leave it. The next morning, a few minutes after 06:17 Eastern, **Today's report is ready** arrives (the chain finishes around 06:20), and a tap opens the app. A rerun the same day stays quiet. **Right looks like:** one notification, a tap that opens the app, and no second one.
 
 To see whether a report was announced (the `notified_at` column is empty when it wasn't):
 
@@ -289,15 +289,11 @@ gcloud logging read 'resource.type="cloud_run_job" AND resource.labels.job_name=
 | `gone HTTP 410` (or 404) | The phone's subscription is dead (the icon was removed, or notifications were withdrawn). The job deleted it. Open the app and tap Enable notifications again. |
 | `failed … couldn't be reached or is having trouble` (the reason may be `timed out`, `out of time` or `TooManyRedirects`) | A push service outage, a timeout, or a push service that answered with a redirect (never followed). Each send has 8 seconds and the whole push 30, so a slow service can't hold the morning up. Run the test again in a minute. A morning run that hit this left the report unannounced, so a rerun of that run announces it. |
 | The push test passes but the phone shows nothing | The phone is hiding it. iPhone Settings → Notifications → **Fantasy**: Allow Notifications on, with Lock Screen and Banners ticked; check Focus and Do Not Disturb. |
-| The morning report was built but nothing came, and no warning | Check `notified_at` (step 8). **Empty** and no warning means no phone had notifications on at 06:20 (the app's button, step 6). **Set** means a push was accepted: look at the phone's settings (the row above). On a day that isn't Monday the weekly overview is never announced, on purpose. |
+| The morning report was built but nothing came, and no warning | Check `notified_at` (step 8). **Empty** and no warning means no phone had notifications on at 06:20 (the app's button, step 6). **Set** means a push was accepted: look at the phone's settings (the row above). The weekly overview is never announced, on purpose (ADR 0056). |
 | Two notifications at the same time | One per phone that has notifications on. A phone and a laptop each get one. |
-| A tap opens the app, but not on Today | Tell Claude: the tap's path is one of two fixed ones, and a test pins it. |
 
 ## Turning notifications off
-In the app, **Turn off** at the bottom of Today: the phone drops its subscription and the server forgets it. (Removing the Home Screen icon does the same, one push later: the push service answers "gone" and the job deletes the device.)
-
-## Which days the weekly overview notifies
-Mondays, in your time zone. The weekday is one number, `WEEKLY_NOTIFY_WEEKDAY` in `src/fantasy_helper/pipeline/notify.py` (0 is Monday, 6 is Sunday). It is yours to change: tell Claude, or change it and merge. The daily report notifies every morning.
+In the app, open the league menu at the top and tap **Turn off** beside notifications: the phone drops its subscription and the server forgets it. (Removing the Home Screen icon does the same, one push later: the push service answers "gone" and the job deletes the device.)
 
 ## Changing the keys
 Almost never needed, and it costs you a few taps: **a new pair stops every phone that has notifications on from getting them,** until each is turned off and on again in the app. Do it only if the private key may have leaked, or the table above sends you here.

@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-22 · builds on ADR 0026 (reports saved in the cloud), 0027 (secrets per process), 0028 (the morning is a chain) and 0029 (the API)
 
+**Update, 2026-12-25 (ADR 0056):** the Monday notification for the weekly overview is gone, so there is one notification a day and one address (`/today`), and only the `daily` job is given the private key. The parts below about Mondays, `/week` and the `weekly` job's key are history.
+
 ## Decision
 - **The report jobs send the push, not the API.** `daily` and `weekly` call `pipeline/notify.py` after their reports are committed. The API only hands the app the *public* key (`GET /v1/push/public-key`) and stores a device's subscription; it can't notify anyone.
 - **The private key is readable by `fh-reports` only.** `fh-vapid-private-key` is mounted on the `daily` and `weekly` jobs and nowhere else: not the snapshot jobs, not the migration job, not the API (which gets `fh-vapid-public-key`). Workflow tests pin who gets which secret, the same way they pin the encryption key.

@@ -35,7 +35,7 @@ export function Notifications({ api, platform, device }: NotificationsProps) {
         <>
           <p className="muted">
             {state === 'on'
-              ? 'Notifications are on. You’ll get a message when each report is ready.'
+              ? 'Notifications are on. You’ll get a message when each morning’s report is ready.'
               : 'Get a message when each morning’s report is ready.'}
           </p>
           {state === 'on' ? (

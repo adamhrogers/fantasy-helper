@@ -138,7 +138,8 @@ JSON
     quiet gcloud secrets add-iam-policy-binding "$secret" \
       --member "serviceAccount:$SA_JOBS" --role roles/secretmanager.secretAccessor
   done
-  # The report jobs sign pushes: the private key, and the app's address (the VAPID subject).
+  # The daily job signs pushes (its account is the report jobs' one): the private key, and the
+  # app's address (the VAPID subject). Only the daily job is given them (deploy.yml).
   for secret in "${PUSH_SECRETS[@]}" fh-app-origins; do
     quiet gcloud secrets add-iam-policy-binding "$secret" \
       --member "serviceAccount:$SA_REPORTS" --role roles/secretmanager.secretAccessor

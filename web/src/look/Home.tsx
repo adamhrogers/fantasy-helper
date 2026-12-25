@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from '../api/client';
 import type { GameDay, LocksOut, Me, ReportDocument, ReportsOut } from '../api/types';
 import type { LockActions } from '../components/LockControl';
+import { InstallHelp } from '../components/InstallHelp';
 import { LoadProblem } from '../components/Notices';
 import { Notifications, type NotificationsProps } from '../components/Notifications';
-import { leagueType, ReportCards } from '../components/ReportsView';
+import { leagueType, ReportCards } from '../components/ReportCards';
 import { UpdateBar } from '../components/UpdateBar';
 import { formatPoints, weekday } from '../lib/chart';
 import { formatDay, formatTime, freshness, todayIn, type Freshness } from '../lib/freshness';
@@ -13,7 +14,7 @@ import type { EspnIds } from '../lib/players';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
 import type { Resource } from '../useDashboard';
 import { Categories } from './Categories';
-import { LEAGUE_KEY, remember, remembered, useTheme } from './device';
+import { LEAGUE_KEY, remember, remembered, type Theme } from './device';
 import { GamesLeft } from './GamesLeft';
 import { Icon } from './icons';
 import { LockIn } from './LockIn';
@@ -22,17 +23,17 @@ import { Moves } from './Moves';
 import { WeekGraph } from './WeekGraph';
 import './look.css';
 
-export interface NewLookProps {
+export interface HomeProps {
   api: Api;
   me: Me;
   daily: Resource<ReportsOut>;
   now: Date;
+  theme: Theme;
+  onFlipTheme: () => void;
   lockActions: LockActions;
   refreshing: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
-  /** Back to the app as it is today. */
-  onLeave: () => void;
   push?: Pick<NotificationsProps, 'platform' | 'device'>;
 }
 
@@ -40,7 +41,7 @@ interface Entry {
   id: string;
   name: string;
   type: string;
-    report: ReportDocument | null;
+  report: ReportDocument | null;
 }
 
 /** The user's leagues, each with its report, and any report whose league isn't in the list, so
@@ -189,28 +190,28 @@ function Menu({ entries, current, stale, locks, now, onPick, onClose, children }
 
 // ------------------------------------------------------------------------------------ the screen
 
-/** The report's cards, when it has no screen this version can draw. */
+/** The report's cards, when it has no screen this version can draw. The lock buttons come with
+ *  them, so a lock can still be recorded that day. */
 function CardsMeanwhile({ entry, espnIds, lockActions }: { entry: Entry & { report: ReportDocument }; espnIds: EspnIds; lockActions: LockActions }) {
   return (
     <div className="lk-cards">
       <p className="lk-quiet">
         {entry.report.screen
-          ? 'The new screen couldn’t be built today, so here are today’s cards.'
-          : 'The new screen fills in with the next morning report. Until then, here are today’s cards.'}
+          ? 'This league’s screen couldn’t be built today, so here is the report as cards.'
+          : 'This league’s screen fills in with the next morning report. Until then, here is the report as cards.'}
       </p>
       <ReportCards report={entry.report} cards={entry.report.cards} espnIds={espnIds} lockActions={lockActions} />
     </div>
   );
 }
 
-/** The redesigned app (the "Combined design" Adam approved on 2026-12-24): one screen per league,
- *  drawn from what the morning run saved with the report. It opens from "Try the new look" while it
- *  is being tried out, and today's app stays the default. */
-export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefresh, onSignOut, onLeave, push }: NewLookProps) {
-  const [theme, flipTheme] = useTheme();
+/** The app (the "Combined design" Adam approved on 2026-12-24, ADR 0056): one screen per league,
+ *  drawn from what the morning run saved with the report. */
+export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, refreshing, onRefresh, onSignOut, push }: HomeProps) {
   const [chosen, setChosen] = useState(() => remembered(LEAGUE_KEY));
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
+  const [installDismissed, setInstallDismissed] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);
   const closeMore = useCallback(() => setMore(false), []);
@@ -263,7 +264,7 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
             <span>{screen ? `Week ${screen.week}, ${weekday(day)}` : formatDay(day)}</span>
             {first && <span>{first}</span>}
           </p>
-          <button type="button" className="lk-plain lk-round" onClick={flipTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+          <button type="button" className="lk-plain lk-round" onClick={onFlipTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
             <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={21} weight={2} />
           </button>
           {menu && (
@@ -272,15 +273,12 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
                 <button type="button" className="lk-plain lk-setting" onClick={onRefresh} disabled={refreshing}>
                   <Icon name="refresh" weight={2.2} /> {refreshing ? 'Refreshing…' : 'Refresh'}
                 </button>
-                <button type="button" className="lk-plain lk-setting" onClick={onLeave}>
-                  <Icon name="back" weight={2.2} /> Back to the current look
-                </button>
                 <button type="button" className="lk-plain lk-setting" onClick={onSignOut}>
                   <Icon name="out" weight={2.2} /> Sign out
                 </button>
                 <Notifications api={api} {...push} />
                 <p className="lk-muted">
-                  Signed in as {me.name} · build {__APP_BUILD__}
+                  {report && `Report built ${formatTime(report.generated_at, me.timezone)} · `}Signed in as {me.name} · build {__APP_BUILD__}
                 </p>
               </div>
             </Menu>
@@ -288,6 +286,7 @@ export function NewLook({ api, me, daily, now, lockActions, refreshing, onRefres
         </header>
         <Warnings key={entry?.id} lines={warningsOf(daily, state, report, me.timezone)} report={report} />
         <main className="lk-main">
+          {!installDismissed && <InstallHelp onDismiss={() => setInstallDismissed(true)} />}
           {!reports ? (
             daily.error ? (
               <LoadProblem error={daily.error} onRetry={onRefresh} />

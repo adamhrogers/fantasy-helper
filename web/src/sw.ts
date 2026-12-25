@@ -6,7 +6,7 @@ import { clientsClaim } from 'workbox-core';
 import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
 import type { PrecacheEntry } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
-import { describeNotification, safePath, type NotificationPath } from './notification';
+import { describeNotification, NOTIFICATION_PATH } from './notification';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: Array<PrecacheEntry | string> };
 
@@ -18,7 +18,7 @@ self.addEventListener('message', (event) => {
 cleanupOutdatedCaches();
 precacheAndRoute(self.__WB_MANIFEST);
 
-// Opening /today or /week (or anything that isn't a file) serves the cached shell.
+// Opening any address that isn't a file serves the cached shell.
 registerRoute(
   new NavigationRoute(createHandlerBoundToURL('/index.html'), {
     denylist: [/\/[^/?]+\.[^/]+$/], // real files (manifest, icons, sw.js) are never the shell
@@ -33,7 +33,6 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(shown.title, {
       body: shown.body,
       icon: '/icon-192.png',
-      data: { path: shown.path },
       ...(shown.tag ? { tag: shown.tag } : {}),
     }),
   );
@@ -47,23 +46,22 @@ function textOf(event: PushEvent): string | null {
   }
 }
 
-// A tap opens the app on the tab the message named: the window that is already open if there is
-// one (it is told, and refreshes), else a new one.
+// A tap opens the app: the window that is already open if there is one (it is told, and refreshes),
+// else a new one. Nothing in the message chooses the address.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const path = safePath((event.notification.data as { path?: unknown } | null)?.path);
-  event.waitUntil(open(path));
+  event.waitUntil(open());
 });
 
-async function open(path: NotificationPath): Promise<void> {
+async function open(): Promise<void> {
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const existing = windows[0];
   if (existing) {
-    existing.postMessage({ type: 'OPEN', path });
+    existing.postMessage({ type: 'OPEN', path: NOTIFICATION_PATH });
     await existing.focus();
     return;
   }
-  await self.clients.openWindow(path);
+  await self.clients.openWindow(NOTIFICATION_PATH);
 }
 
 clientsClaim();

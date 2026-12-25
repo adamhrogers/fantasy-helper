@@ -10,7 +10,7 @@ const THURSDAY = new Date('2026-11-05T14:00:00Z');
 const DAY = '2026-11-05';
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   window.localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'], now: THURSDAY });
 });
@@ -21,7 +21,7 @@ afterEach(() => {
 
 const thursday = (league: typeof LEAGUE_A, overrides: Partial<ReportDocument> = {}) => report(league, { for_date: DAY, ...overrides });
 
-/** Opens the new look on made-up reports: a points league with a screen, and a lock-in league. */
+/** Opens the app on made-up reports: a points league with a screen, and a lock-in league. */
 async function open(overrides: Partial<LeagueScreen> = {}, { doc = {}, out = {} }: { doc?: Partial<ReportDocument>; out?: Partial<ReportsOut> } = {}) {
   const documents = [thursday(LEAGUE_A, { cards: [], screen: pointsScreen(overrides), ...doc }), thursday(LEAGUE_B)];
   const api = fakeApi({ reports: vi.fn(async () => ok({ ...reports(DAY, documents), ...out })) });
@@ -38,27 +38,6 @@ const openMore = async (user: ReturnType<typeof userEvent.setup>, tab?: string) 
   if (tab) await user.click(within(sheet).getByRole('button', { name: tab }));
   return sheet;
 };
-
-describe('getting there and back', () => {
-  it('opens from a link on today’s app, which stays the default', async () => {
-    window.history.replaceState(null, '', '/');
-    const user = userEvent.setup();
-    render(<App auth={fakeAuth(true)} api={fakeApi()} codeSignIn={false} />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
-    expect(document.documentElement).not.toHaveAttribute('data-look');
-
-    await user.click(screen.getByRole('link', { name: 'Try the new look' }));
-    expect(window.location.pathname).toBe('/new');
-    expect(screen.getByRole('heading', { level: 1, name: LEAGUE_A.name })).toBeInTheDocument();
-    expect(document.documentElement).toHaveAttribute('data-look', 'dark');
-
-    await user.click(screen.getByRole('button', { name: /Test League A/ }));
-    await user.click(screen.getByRole('button', { name: 'Back to the current look' }));
-    expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/today');
-    expect(document.documentElement).not.toHaveAttribute('data-look');
-  });
-});
 
 describe('the top of the screen', () => {
   it('leads with the league’s own name, its type, the week and when today’s games start', async () => {
@@ -147,7 +126,7 @@ describe('the yellow line', () => {
     let calls = 0;
     const user = userEvent.setup();
     const doc = thursday(LEAGUE_A, { screen: pointsScreen() });
-    const api = fakeApi({ reports: vi.fn(async () => (++calls <= 2 ? ok(reports(DAY, [doc])) : fail('network'))) });
+    const api = fakeApi({ reports: vi.fn(async () => (++calls === 1 ? ok(reports(DAY, [doc])) : fail('network'))) });
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
     await user.click(await screen.findByRole('button', { name: /Test League A/ }));
     await user.click(await screen.findByRole('button', { name: 'Refresh' }));
@@ -366,19 +345,30 @@ describe('a refresh while More is open', () => {
   });
 });
 
-describe('when there is no new screen to draw', () => {
-  it('shows today’s cards, lock buttons included, for a league whose screen couldn’t be built', async () => {
+describe('on an iPhone, outside the installed app', () => {
+  it('says how to install it, until dismissed', async () => {
+    const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1');
+    const { user } = await open();
+    const help = screen.getByRole('complementary', { name: 'Install on your iPhone' });
+    await user.click(within(help).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+    agent.mockRestore();
+  });
+});
+
+describe('when there is no screen to draw', () => {
+  it('shows the report’s cards, lock buttons included, for a league whose screen couldn’t be built', async () => {
     const lock = card({ id: 'lock-1', kind: 'lock_or_pass', title: 'Lock A Player: 52.0', data: { player_id: night(1, 'A').player_id, game_id: night(2, 'B').player_id } });
     window.localStorage.setItem('fh-look-league', LEAGUE_B.id);
     const api = fakeApi({ reports: vi.fn(async () => ok(reports(DAY, [thursday(LEAGUE_A), thursday(LEAGUE_B, { cards: [lock], screen: pointsScreen({ mode: 'lock_in' }) })]))) });
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    expect(await screen.findByText(/The new screen couldn’t be built today/)).toBeInTheDocument();
+    expect(await screen.findByText(/This league’s screen couldn’t be built today/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'I locked this' }));
     expect(api.lock).toHaveBeenCalledWith(expect.objectContaining({ league_id: LEAGUE_B.id }));
     expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
   });
 
-  it('shows today’s cards for a points league whose report was saved before screens were', async () => {
+  it('shows the report’s cards for a points league whose report was saved before screens were', async () => {
     const api = fakeApi({ reports: vi.fn(async () => ok(reports(DAY, [thursday(LEAGUE_A)]))) });
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
     expect(await screen.findByText(/fills in with the next morning report/)).toBeInTheDocument();

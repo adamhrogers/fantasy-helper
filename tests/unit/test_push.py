@@ -416,13 +416,8 @@ def test_a_report_message_is_counts_a_path_and_a_tag_and_nothing_about_a_league(
         "/today",
     )
     assert daily.tag == "daily-2026-11-20"
-    weekly = report_ready(ReportKind.WEEKLY, date(2026, 11, 23), reports=3, cards=1)
-    assert (weekly.title, weekly.body, weekly.path) == (
-        "This week's overview is ready",
-        "1 card in 3 leagues.",
-        "/week",
-    )
-    assert weekly.tag == "weekly-2026-11-23"
+    with pytest.raises(ValueError, match="weekly"):  # the app doesn't show it (ADR 0056)
+        report_ready(ReportKind.WEEKLY, date(2026, 11, 23), reports=3, cards=1)
     with pytest.raises(ValueError, match="scorecard"):
         report_ready(ReportKind.SCORECARD, date(2026, 11, 20), reports=1, cards=1)
 
@@ -434,7 +429,7 @@ def test_a_payload_is_compact_json_well_under_the_limit() -> None:
     assert len(text.encode()) < 300 < MAX_PAYLOAD_BYTES
 
 
-def test_a_message_can_only_send_a_tap_to_one_of_the_apps_tabs() -> None:
+def test_a_message_can_only_send_a_tap_to_the_app() -> None:
     with pytest.raises(ValidationError):
         PushMessage(title="t", body="b", path="/anything", tag="x")  # type: ignore[arg-type]
     with pytest.raises(ValidationError):

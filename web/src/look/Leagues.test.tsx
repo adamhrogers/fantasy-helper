@@ -5,14 +5,14 @@ import type { LeagueScreen, LockTarget, LocksOut } from '../api/types';
 import { App } from '../App';
 import { card, categoryScreen, fail, fakeApi, fakeAuth, gameId, LEAGUE_A, LEAGUE_B, lockScreen, lockStarter, ME, move, night, ok, report, reports } from '../test-fixtures';
 
-// The lock-in and categories leagues in the new look, through the whole app: the taps go through
-// the same dashboard state as today's cards.
+// The lock-in and categories leagues, through the whole app: the taps go through the
+// same dashboard state as the cards'.
 
 const DAY = '2026-11-05'; // a Thursday
 const CATS = { ...LEAGUE_A, name: 'Test Cats', format: 'categories' as const };
 
 beforeEach(() => {
-  window.history.replaceState(null, '', '/new');
+  window.history.replaceState(null, '', '/');
   window.localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-05T14:00:00Z') });
 });

@@ -19,6 +19,7 @@ import { FakeBrowser, IPHONE_APP } from './test-push-fixtures';
 
 beforeEach(() => {
   window.history.replaceState(null, '', '/');
+  window.localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
 });
 
@@ -26,12 +27,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const openMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+  const top = await screen.findByRole('banner');
+  await user.click(within(top).getByRole('button', { name: /Test League/, expanded: false }));
+};
+/** Refresh from the menu, which stays open: its button says when the load is done. */
+const refreshed = () => waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+
 describe('signed out', () => {
   it('shows the sign-in screen and nothing else, and asks the API for nothing', async () => {
     const api = fakeApi();
     render(<App auth={fakeAuth(false)} api={api} codeSignIn={false} />);
     expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument();
-    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('banner')).toBeNull();
     expect(screen.queryByText('Card for Test League A')).toBeNull();
     expect(api.me).not.toHaveBeenCalled();
     expect(api.reports).not.toHaveBeenCalled();
@@ -48,56 +56,36 @@ describe('signed out', () => {
 });
 
 describe('signed in', () => {
-  it('opens on Today, with one section per league', async () => {
+  it.each(['/', '/today', '/week', '/new'])('opens on the first league’s screen from %s, with no tabs', async (path) => {
+    window.history.replaceState(null, '', path); // the old addresses: a bookmark, or a notification
     const api = fakeApi();
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
-    expect(await screen.findByRole('region', { name: 'Test League A' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Test League B' })).toBeInTheDocument();
-    expect(api.reports).toHaveBeenCalledWith('daily');
-    expect(window.location.pathname).toBe('/today');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test League A' })).toBeInTheDocument();
+    expect(await screen.findByText('Card for Test League A')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(api.reports.mock.calls).toEqual([['daily']]); // the weekly report isn't shown, so it isn't asked for
   });
 
-  it('switches to This Week, which shows the weekly report', async () => {
-    const api = fakeApi({
-      reports: vi.fn(async (kind: string) =>
-        ok(
-          reports('2026-11-16', [
-            report(LEAGUE_A, { kind: kind as 'daily', cards: [{ id: 'x', kind: 'move', title: `The ${kind} card`, body: 'b', items: [] }] }),
-          ]),
-        ),
-      ),
-    });
+  it('has its own colors before and after the sign-in, dark until the person switches', async () => {
+    const auth = fakeAuth(false);
     const user = userEvent.setup();
-    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    expect(await screen.findByText('The daily card')).toBeInTheDocument();
-    await user.click(within(screen.getByRole('navigation')).getByRole('link', { name: 'This Week' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'This Week' })).toBeInTheDocument();
-    expect(screen.getByText('The weekly card')).toBeInTheDocument();
-    expect(screen.queryByText('The daily card')).toBeNull();
-    expect(window.location.pathname).toBe('/week');
-    expect(screen.getByRole('link', { name: 'This Week' })).toHaveAttribute('aria-current', 'page');
-  });
-
-  it('opens straight on This Week from /week', async () => {
-    window.history.replaceState(null, '', '/week');
-    render(<App auth={fakeAuth(true)} api={fakeApi()} codeSignIn={false} />);
-    expect(await screen.findByRole('heading', { level: 1, name: 'This Week' })).toBeInTheDocument();
-  });
-
-  it('says so, above the cards, when the latest report is from yesterday', async () => {
-    const api = fakeApi({
-      reports: vi.fn(async () => ok(reports('2026-11-15', [report(LEAGUE_A, { for_date: '2026-11-15' })]))),
-    });
-    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    expect(await screen.findByRole('status')).toHaveTextContent('This report is from yesterday (Sun, Nov 15)');
+    render(<App auth={auth} api={fakeApi()} codeSignIn={false} />);
+    await screen.findByRole('form', { name: 'Sign in' });
+    expect(document.documentElement).toHaveAttribute('data-look', 'dark');
+    auth.emit(true);
+    await user.click(await screen.findByRole('button', { name: 'Switch to light mode' }));
+    auth.emit(false);
+    await screen.findByRole('form', { name: 'Sign in' });
+    expect(document.documentElement).toHaveAttribute('data-look', 'light');
   });
 
   it('shows who is signed in and signs out on request', async () => {
     const auth = fakeAuth(true);
     const user = userEvent.setup();
     render(<App auth={auth} api={fakeApi()} codeSignIn={false} />);
-    expect(await screen.findByText(/Signed in as Test User/)).toBeInTheDocument();
+    await screen.findByText('Card for Test League A');
+    await openMenu(user);
+    expect(screen.getByText(/Report built 6:19\sAM · Signed in as Test User/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Sign out' }));
     expect(auth.signOut).toHaveBeenCalled();
   });
@@ -106,8 +94,8 @@ describe('signed in', () => {
     const api = fakeApi();
     const user = userEvent.setup();
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    await screen.findByRole('region', { name: 'Test League A' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+    await openMenu(user);
+    await refreshed();
     expect(api.me).toHaveBeenCalledTimes(1);
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
@@ -141,37 +129,39 @@ describe('when something is wrong', () => {
     render(<App auth={fakeAuth(true)} api={fakeApi({ me })} codeSignIn={false} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t reach the server.');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByRole('region', { name: 'Test League A' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Test League A' })).toBeInTheDocument();
   });
 
-  it('keeps showing the reports it has when a refresh fails, and says so', async () => {
-    // Each report loads once, then every later request fails (the connection dropped).
-    const seen = new Set<string>();
+  it('keeps showing the report it has when a refresh fails, and says so', async () => {
+    // The report loads once, then every later request fails (the connection dropped).
+    let loaded = false;
     const api = fakeApi({
-      reports: vi.fn(async (kind: string) => {
-        if (seen.has(kind)) return fail('network');
-        seen.add(kind);
+      reports: vi.fn(async () => {
+        if (loaded) return fail('network');
+        loaded = true;
         return ok(reports('2026-11-16', [report(LEAGUE_A), report(LEAGUE_B)]));
       }),
     });
     const user = userEvent.setup();
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
     await screen.findByText('Card for Test League A');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+    await openMenu(user);
+    await refreshed();
     await user.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByText(/Couldn.t refresh\. Showing what loaded at 10:00\sAM\./)).toBeInTheDocument();
     expect(screen.getByText('Card for Test League A')).toBeInTheDocument();
   });
 
-  it('offers a retry on a tab whose report could not load, while the other tab still works', async () => {
-    const api = fakeApi({
-      reports: vi.fn(async (kind: string) => (kind === 'daily' ? fail('server', 'The server had a problem (status 500).') : ok(reports('2026-11-16', [report(LEAGUE_A)])))),
-    });
+  it('offers a retry when the report could not load, and the menu still works', async () => {
+    const api = fakeApi();
+    api.reports.mockResolvedValueOnce(fail('server', 'The server had a problem (status 500).'));
     const user = userEvent.setup();
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('status 500');
-    await user.click(screen.getByRole('link', { name: 'This Week' }));
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Card for Test League A')).toBeInTheDocument();
+    await openMenu(user);
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   });
 });
 
@@ -187,10 +177,11 @@ describe('notifications', () => {
     Reflect.deleteProperty(navigator, 'serviceWorker');
   });
 
-  it('shows the control below the report, and turns them on from a tap', async () => {
+  it('shows the control in the menu, and turns them on from a tap', async () => {
     const user = userEvent.setup();
     const push = { platform: new FakeBrowser(), device: IPHONE_APP };
     render(<App auth={fakeAuth(true)} api={fakeApi()} codeSignIn={false} push={push} />);
+    await openMenu(user);
     await user.click(await screen.findByRole('button', { name: 'Enable notifications' }));
     expect(await screen.findByRole('button', { name: 'Turn off' })).toBeInTheDocument();
   });
@@ -205,47 +196,32 @@ describe('notifications', () => {
     expect(push.platform.subscription).not.toHaveBeenCalled();
   });
 
-  it('goes to the tab a tapped notification names, and loads the latest reports', async () => {
+  it.each(['/today', '/week'])('loads the latest report when one is tapped (%s, from an older server too)', async (path) => {
     const send = serviceWorker();
     const api = fakeApi();
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    await screen.findByRole('region', { name: 'Test League A' });
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+    await screen.findByText('Card for Test League A');
     expect(api.me).toHaveBeenCalledTimes(1);
-    send({ type: 'OPEN', path: '/week' });
-    expect(await screen.findByRole('heading', { level: 1, name: 'This Week' })).toBeInTheDocument();
-    expect(window.location.pathname).toBe('/week');
-    await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2)); // the report it announced is fetched
-  });
-
-  it('stays on the new look for the daily report it already shows, and loads the latest', async () => {
-    window.history.replaceState(null, '', '/new');
-    const send = serviceWorker();
-    const api = fakeApi();
-    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    await screen.findByRole('heading', { level: 1, name: 'Test League A' });
-    send({ type: 'OPEN', path: '/today' });
+    send({ type: 'OPEN', path });
     await waitFor(() => expect(api.me).toHaveBeenCalledTimes(2));
-    expect(window.location.pathname).toBe('/new');
-    send({ type: 'OPEN', path: '/week' });
-    expect(await screen.findByRole('heading', { level: 1, name: 'This Week' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Test League A' })).toBeInTheDocument();
   });
 
   it('ignores any other message from the service worker', async () => {
     const send = serviceWorker();
     const api = fakeApi();
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    await screen.findByRole('region', { name: 'Test League A' });
-    send({ type: 'SOMETHING_ELSE', path: '/week' });
-    send('/week');
+    await screen.findByText('Card for Test League A');
+    send({ type: 'SOMETHING_ELSE', path: '/today' });
+    send('/today');
     send(null);
-    send({ type: 'OPEN' });
-    expect(screen.getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
     expect(api.me).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('locking a player from a card', () => {
+describe('locking a player from a card, on a day its screen couldn’t be built', () => {
+  beforeEach(() => window.localStorage.setItem('fh-look-league', LEAGUE_B.id));
+
   const PLAYER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
   const GAME = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
   const lockReport = () =>
@@ -257,7 +233,8 @@ describe('locking a player from a card', () => {
   it('shows the answer after a tap, and undoes it', async () => {
     const api = fakeApi({ reports: vi.fn(async () => daily()) });
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    const section = await screen.findByRole('region', { name: 'Test League B' });
+    await screen.findByText('Lock A Player: 52.0');
+    const section = screen.getByRole('main');
     await userEvent.click(within(section).getByRole('button', { name: 'I locked this' }));
     expect(api.lock).toHaveBeenCalledWith({ league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME });
     expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
@@ -273,7 +250,8 @@ describe('locking a player from a card', () => {
       locks: vi.fn(async () => ok({ locks: [{ league_id: LEAGUE_B.id, player_id: PLAYER, game_id: GAME, locked_at: '2026-11-16T14:00:00Z' }] })),
     });
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    const section = await screen.findByRole('region', { name: 'Test League B' });
+    await screen.findByText('Lock A Player: 52.0');
+    const section = screen.getByRole('main');
     expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
     expect(within(section).queryByRole('button', { name: 'I locked this' })).toBeNull();
   });
@@ -281,9 +259,9 @@ describe('locking a player from a card', () => {
   it('still shows the button when the locks could not be loaded, and never hides the reports', async () => {
     const api = fakeApi({ reports: vi.fn(async () => daily()), locks: vi.fn(async () => fail('server', 'The server had a problem (status 500).')) });
     render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    const section = await screen.findByRole('region', { name: 'Test League B' });
+    await screen.findByText('Lock A Player: 52.0');
+    const section = screen.getByRole('main');
     expect(within(section).getByRole('button', { name: 'I locked this' })).toBeInTheDocument();
-    expect(await screen.findByText('Card for Test League A')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -297,8 +275,10 @@ describe('locking a player from a card', () => {
 
     async function openThenRefresh(api: ReturnType<typeof fakeApi>) {
       render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-      const section = await screen.findByRole('region', { name: 'Test League B' });
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+      await screen.findByText('Lock A Player: 52.0');
+    const section = screen.getByRole('main');
+      await openMenu(userEvent.setup());
+      await refreshed();
       return section;
     }
 
@@ -308,11 +288,8 @@ describe('locking a player from a card', () => {
         reports: vi.fn(async () => daily()),
         locks: vi.fn(async () => ok({ locks: [] })), // the server answered before the tap
       });
-      // Each load asks daily then weekly: the refresh's daily is the third call, held until the tap is done.
-      api.reports.mockImplementation(async (kind: string) => {
-        if (api.reports.mock.calls.length === 3 && kind === 'daily') return pending.promise;
-        return daily();
-      });
+      // The refresh's report is the second call, held until the tap is done.
+      api.reports.mockImplementation(async () => (api.reports.mock.calls.length === 2 ? pending.promise : daily()));
       const section = await openThenRefresh(api);
       await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await waitFor(() => expect(api.locks).toHaveBeenCalledTimes(2));
@@ -320,7 +297,7 @@ describe('locking a player from a card', () => {
       await userEvent.click(within(section).getByRole('button', { name: 'I locked this' }));
       expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
       await act(async () => pending.resolve(daily()));
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+      await refreshed();
       expect(within(section).getByText(/Locked\./)).toBeInTheDocument(); // the old answer didn't undo the tap
 
       // A refresh that starts after the tap does apply what the server says.
@@ -335,10 +312,7 @@ describe('locking a player from a card', () => {
         reports: vi.fn(async () => daily()),
         locks: vi.fn(async () => ok({ locks: [SAVED] })), // the server answered before the undo
       });
-      api.reports.mockImplementation(async (kind: string) => {
-        if (api.reports.mock.calls.length === 3 && kind === 'daily') return pending.promise;
-        return daily();
-      });
+      api.reports.mockImplementation(async () => (api.reports.mock.calls.length === 2 ? pending.promise : daily()));
       const section = await openThenRefresh(api);
       expect(within(section).getByText(/Locked\./)).toBeInTheDocument();
       await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -347,21 +321,12 @@ describe('locking a player from a card', () => {
       await userEvent.click(within(section).getByRole('button', { name: 'Undo' }));
       expect(await within(section).findByRole('button', { name: 'I locked this' })).toBeInTheDocument();
       await act(async () => pending.resolve(daily()));
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled());
+      await refreshed();
       expect(within(section).getByRole('button', { name: 'I locked this' })).toBeInTheDocument();
 
       await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
       await waitFor(() => expect(api.locks).toHaveBeenCalledTimes(3));
       expect(await within(section).findByText(/Locked\./)).toBeInTheDocument();
     });
-  });
-
-  it('has no lock buttons on This Week', async () => {
-    const api = fakeApi({ reports: vi.fn(async () => daily()) });
-    render(<App auth={fakeAuth(true)} api={api} codeSignIn={false} />);
-    await screen.findByRole('button', { name: 'I locked this' });
-    await userEvent.click(screen.getByRole('link', { name: 'This Week' }));
-    expect(await screen.findByRole('heading', { level: 1, name: 'This Week' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'I locked this' })).toBeNull();
   });
 });

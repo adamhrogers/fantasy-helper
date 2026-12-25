@@ -27,22 +27,16 @@ export function todayIn(timeZone: string, now: Date): string {
   }).format(now);
 }
 
-function dayNumber(day: string): number {
-  const [year, month, date] = day.split('-').map(Number);
-  return Math.round(Date.UTC(year ?? 0, (month ?? 1) - 1, date ?? 1) / 86_400_000);
-}
-
 export type Freshness =
   | { state: 'empty' }
   | { state: 'current' }
-  | { state: 'stale'; forDate: string; daysBehind: number };
+  | { state: 'stale'; forDate: string };
 
 /** `forDate` is the report's date, `today` is today in the user's zone. A report dated in the
  *  future (a clock or zone mismatch) is not stale; it is simply the newest there is. */
 export function freshness(forDate: string | null, today: string): Freshness {
   if (forDate === null || !DAY.test(forDate) || !DAY.test(today)) return { state: 'empty' };
-  const daysBehind = dayNumber(today) - dayNumber(forDate);
-  return daysBehind > 0 ? { state: 'stale', forDate, daysBehind } : { state: 'current' };
+  return forDate < today ? { state: 'stale', forDate } : { state: 'current' }; // ISO dates sort as text
 }
 
 /** "Mon, Nov 16" for a YYYY-MM-DD date (a calendar date: no zone involved). */
@@ -56,14 +50,13 @@ export function formatDay(day: string): string {
   }).format(new Date(`${day}T12:00:00Z`));
 }
 
-/** "6:19 AM" in the user's zone; "6:19 AM EST" with `zoneName`. */
-export function formatTime(iso: string, timeZone: string, { zoneName = false } = {}): string {
+/** "6:19 AM" in the user's zone. */
+export function formatTime(iso: string, timeZone: string): string {
   const moment = new Date(iso);
   if (Number.isNaN(moment.getTime())) return '';
   return new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: zoneOrDevice(timeZone),
-    ...(zoneName ? { timeZoneName: 'short' as const } : {}),
   }).format(moment);
 }

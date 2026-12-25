@@ -15,9 +15,8 @@ export interface Resource<T> {
 export interface Dashboard {
   me: Resource<Me>;
   daily: Resource<ReportsOut>;
-  weekly: Resource<ReportsOut>;
-  /** The user's recent locks (null until loaded, or when they couldn't be: the cards then show
-   *  their button and the answer is only known after a tap). */
+  /** The user's recent locks (null until loaded, or when they couldn't be: the locks the report
+   *  knew then stand in, and a tap goes on top of those). */
   locks: LocksOut | null;
   /** Record or undo a tap, and keep what is shown in step with the answer. */
   lock: (target: LockTarget) => Promise<ApiResult<LockOut>>;
@@ -42,15 +41,14 @@ function withoutTarget(before: LockOut[], target: LockTarget): LockOut[] {
 }
 
 function fetchAll(api: Api) {
-  return Promise.all([api.me(), api.reports('daily'), api.reports('weekly'), api.locks()]);
+  return Promise.all([api.me(), api.reports('daily'), api.locks()]);
 }
 
-/** Loads who the user is and both reports when the app opens, again on request, and again when the
+/** Loads who the user is, the morning's report and the locks when the app opens, again on request, and again when the
  *  app returns to the foreground after sitting for a few minutes (a phone app is rarely closed). */
 export function useDashboard(api: Api): Dashboard {
   const [me, setMe] = useState<Resource<Me>>(EMPTY);
   const [daily, setDaily] = useState<Resource<ReportsOut>>(EMPTY);
-  const [weekly, setWeekly] = useState<Resource<ReportsOut>>(EMPTY);
   const [locks, setLocks] = useState<LocksOut | null>(null);
   const [refreshing, setRefreshing] = useState(true); // the first load starts as the app opens
   const generation = useRef(0);
@@ -59,15 +57,14 @@ export function useDashboard(api: Api): Dashboard {
   // may have read the locks before a tap: its locks answer is old, and the tap is newer.
   const taps = useRef(0);
 
-  const keep = useCallback(([meResult, dailyResult, weeklyResult, locksResult]: Awaited<ReturnType<typeof fetchAll>>, locksAreCurrent: boolean) => {
+  const keep = useCallback(([meResult, dailyResult, locksResult]: Awaited<ReturnType<typeof fetchAll>>, locksAreCurrent: boolean) => {
     setMe((before) => merge(before, meResult));
     setDaily((before) => merge(before, dailyResult));
-    setWeekly((before) => merge(before, weeklyResult));
     // The locks only decide whether a card shows "Locked": a load that fails keeps what was known.
     if (locksResult.ok && locksAreCurrent) setLocks(locksResult.data);
     // Only a load that fully worked counts as fresh: after a failed one, coming back to the app
     // tries again at once.
-    if ([meResult, dailyResult, weeklyResult].every((result) => result.ok)) lastLoad.current = Date.now();
+    if (meResult.ok && dailyResult.ok) lastLoad.current = Date.now();
     setRefreshing(false);
   }, []);
 
@@ -123,5 +120,5 @@ export function useDashboard(api: Api): Dashboard {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [reload]);
 
-  return { me, daily, weekly, locks, lock, unlock, refreshing, refresh: reload };
+  return { me, daily, locks, lock, unlock, refreshing, refresh: reload };
 }

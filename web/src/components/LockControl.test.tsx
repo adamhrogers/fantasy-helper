@@ -1,10 +1,10 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { LockTarget, LocksOut } from '../api/types';
-import { LEAGUE_B, ME, NOW, card, fail, ok, report, reports } from '../test-fixtures';
+import { LEAGUE_B, ME, card, fail, ok, report } from '../test-fixtures';
 import { LockControl, isLocked, lockTargetOf, type LockActions } from './LockControl';
-import { ReportsView } from './ReportsView';
+import { ReportCards } from './ReportCards';
 
 const PLAYER = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const GAME = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -22,9 +22,8 @@ function actions(overrides: Partial<LockActions> = {}): LockActions {
   };
 }
 
-function view(a: LockActions | undefined, cards = [lockCard()]) {
-  render(<ReportsView reports={reports('2026-11-16', [report(LEAGUE_B, { cards })])} me={ME} now={NOW} lockActions={a} />);
-}
+const cardsOf = (a: LockActions | undefined, cards = [lockCard()]) => <ReportCards report={report(LEAGUE_B, { cards })} cards={cards} espnIds={{}} lockActions={a} />;
+const view = (a: LockActions | undefined, cards = [lockCard()]) => render(cardsOf(a, cards));
 
 describe('which cards get the button', () => {
   it('reads the player and game from a lock-or-pass card, and sends them with the card’s league', () => {
@@ -53,24 +52,21 @@ describe('which cards get the button', () => {
 describe('the lock button on a card', () => {
   it('is “I locked this”, and there is no pass button: not tapping is the pass', () => {
     view(actions());
-    const section = screen.getByRole('region', { name: 'Test League B' });
-    expect(within(section).getByRole('button', { name: 'I locked this' })).toBeInTheDocument();
-    expect(within(section).getAllByRole('button')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'I locked this' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
     expect(screen.queryByText(/pass/i, { selector: 'button' })).toBeNull();
   });
 
   it('sends the tap, then says it was recorded and offers to undo', async () => {
     const a = actions();
-    const { rerender } = render(
-      <ReportsView reports={reports('2026-11-16', [report(LEAGUE_B, { cards: [lockCard()] })])} me={ME} now={NOW} lockActions={a} />,
-    );
+    const { rerender } = view(a);
     await userEvent.click(screen.getByRole('button', { name: 'I locked this' }));
     expect(a.lock).toHaveBeenCalledWith(target());
     expect(a.lock).toHaveBeenCalledTimes(1);
 
     // The screen's lock list now holds it (the dashboard keeps it), so the card shows it.
     const locked = actions({ locks: { locks: [{ ...target(), locked_at: '2026-11-16T15:00:00Z' }] } });
-    rerender(<ReportsView reports={reports('2026-11-16', [report(LEAGUE_B, { cards: [lockCard()] })])} me={ME} now={NOW} lockActions={locked} />);
+    rerender(cardsOf(locked));
     expect(screen.getByText(/Locked\. You won.t get a card for him again this week\./)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'I locked this' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }));

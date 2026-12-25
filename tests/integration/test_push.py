@@ -25,7 +25,6 @@ pytestmark = pytest.mark.db
 
 DAY = date(2026, 11, 20)  # a Friday
 FRIDAY = datetime(2026, 11, 20, 11, 20, tzinfo=UTC)
-MONDAY = datetime(2026, 11, 23, 11, 20, tzinfo=UTC)
 
 
 @pytest.fixture
@@ -162,34 +161,22 @@ def test_a_league_that_arrives_on_the_rerun_doesnt_start_a_second_push(session: 
     assert len(sender.sent) == 1
 
 
-def test_each_kind_and_each_date_is_announced_on_its_own(session: Session) -> None:
+def test_each_date_is_announced_on_its_own_and_the_weekly_overview_changes_nothing(
+    session: Session,
+) -> None:
     owner = setup_owner(session)
     subscribe(session, owner, "phone")
     sender = Sender()
+    save_report(session, owner, kind=ReportKind.WEEKLY, day=DAY, cards=7)
     save_report(session, owner, kind=ReportKind.DAILY, day=DAY)
     save_report(session, owner, kind=ReportKind.DAILY, day=date(2026, 11, 21))
-    save_report(session, owner, kind=ReportKind.WEEKLY, day=date(2026, 11, 23))
     assert notify(session, owner, sender, day=DAY).delivered == 1
     assert notify(session, owner, sender, day=date(2026, 11, 21)).delivered == 1  # the next day
-    weekly = notify(
-        session, owner, sender, kind=ReportKind.WEEKLY, day=date(2026, 11, 23), now=MONDAY
-    )
-    assert weekly.delivered == 1
-    assert [m.tag for _e, m in sender.sent] == [
-        "daily-2026-11-20", "daily-2026-11-21", "weekly-2026-11-23",
-    ]  # fmt: skip
-
-
-def test_the_weekly_overview_is_announced_on_mondays_only(session: Session) -> None:
-    owner = setup_owner(session)
-    subscribe(session, owner, "phone")
-    save_report(session, owner, kind=ReportKind.WEEKLY, day=date(2026, 11, 20))
-    sender = Sender()
-    friday = notify(session, owner, sender, kind=ReportKind.WEEKLY, now=FRIDAY)
-    assert friday.skipped is not None
-    assert sender.sent == []
-    assert notified_at(session, owner, ReportKind.WEEKLY) == [None]  # still unannounced, quietly
-    assert notify(session, owner, sender, kind=ReportKind.WEEKLY, now=MONDAY).delivered == 1
+    assert [(m.tag, m.body) for _e, m in sender.sent] == [
+        ("daily-2026-11-20", "3 cards in 1 league."),
+        ("daily-2026-11-21", "3 cards in 1 league."),
+    ]
+    assert notified_at(session, owner, ReportKind.WEEKLY) == [None]
 
 
 def test_no_devices_means_no_push_no_warning_and_nothing_marked(session: Session) -> None:

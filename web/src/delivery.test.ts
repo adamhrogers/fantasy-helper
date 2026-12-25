@@ -26,12 +26,12 @@ describe('the service worker', () => {
     expect(worker).not.toContain('userVisibleOnly: false');
   });
 
-  it('opens the app on a tap, only on its own two tabs', () => {
+  it('opens the app on a tap, at its own address whatever the message says', () => {
     const handler = /addEventListener\('notificationclick'[\s\S]*?\n\}\);/.exec(worker)?.[0] ?? '';
     expect(handler).toContain('event.notification.close()');
-    expect(handler).toContain('safePath('); // a path from the message is never opened as it came
-    expect(worker).toContain('clients.openWindow(path)');
-    expect(worker).not.toMatch(/openWindow\((?!path\))/);
+    expect(handler).not.toContain('notification.data'); // nothing from the message is opened
+    expect(worker).toContain('clients.openWindow(NOTIFICATION_PATH)');
+    expect(worker).not.toMatch(/openWindow\((?!NOTIFICATION_PATH\))/);
   });
 
   it('is registered by the page, which decides when an update takes over', () => {

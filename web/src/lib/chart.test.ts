@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { runningTotals } from '../test-fixtures';
-import { apart, dayLabel, formatPoints, lastBanked, linePath, makeScale, niceTicks, readChart, valueOn, VIEW, weekday } from './chart';
+import { apart, formatPoints, lastBanked, linePath, makeScale, niceTicks, readChart, valueOn, VIEW, weekday } from './chart';
 
 describe('readChart', () => {
   it('reads the API’s series into two lines on the same days', () => {
@@ -85,7 +85,6 @@ describe('formatting', () => {
   it('names a calendar date’s weekday without a time zone moving it', () => {
     expect(weekday('2026-11-02')).toBe('Mon');
     expect(weekday('2026-11-01', 'long')).toBe('Sunday');
-    expect(dayLabel('2026-11-02')).toBe('Mon, Nov 2');
   });
 });
 
