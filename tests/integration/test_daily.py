@@ -7,7 +7,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -127,7 +127,13 @@ def test_the_daily_run_logs_each_call_once(session: Session, tmp_path: Path) -> 
     assert (
         daily.calls > 0
     )  # the recorded week has open decisions, so the rerun check means something
-    assert daily.new_calls == daily.calls == count(session, RecommendationRow.id)
+    assert daily.new_calls == daily.calls == logged(session, CallType.LOCK_OR_PASS)
+    # And each points league's chance to win, once; a categories league has none (ADR 0054).
+    with_odds = [lg for lg in result.leagues if lg.odds is not None]
+    assert daily in with_odds
+    assert logged(session, CallType.MATCHUP_ODDS) == len(with_odds) == 2
+    every_call = count(session, RecommendationRow.id)
+    assert every_call == daily.calls + 2
     assert [lg.calls for lg in result.leagues if not lg.lock_in] == [0, 0]
 
     # The lock cards are what they were: one per logged call, first, then the lock-in recap; the
@@ -162,7 +168,7 @@ def test_the_daily_run_logs_each_call_once(session: Session, tmp_path: Path) -> 
     (daily_again,) = [lg for lg in again.leagues if lg.lock_in]
     assert daily_again.new_calls == 0  # a rerun logs nothing new
     assert daily_again.calls == daily.calls
-    assert count(session, RecommendationRow.id) == daily.calls
+    assert count(session, RecommendationRow.id) == every_call
     # A rerun replaces the day's report: still one row per league, still the first ids, and the
     # report the run hands on (to the push, the summary) carries that stored id, not a new one.
     assert count(session, ReportRow.id) == 3
@@ -285,6 +291,11 @@ def test_a_failed_lineup_fetch_never_fails_the_league(session: Session, tmp_path
     assert all(lg.failure is None for lg in report.leagues)
 
 
+def logged(session: Session, call_type: CallType) -> int:
+    rows = select(func.count()).select_from(RecommendationRow)
+    return session.scalar(rows.where(RecommendationRow.call_type == call_type.value)) or 0
+
+
 def run_all(session: Session, tmp_path: Path) -> daily_pipeline.DailyResult:
     owner = setup_owner(session)
     for lg in leagues.list_for_user(session, owner.id):
@@ -323,7 +334,7 @@ def test_a_broken_recap_never_costs_the_lock_calls(
     kinds = [c.kind for c in lock.report.cards]
     assert kinds.count(CardKind.LOCK_OR_PASS) == lock.calls  # the lock cards are all there
     assert not any(c.id.startswith("daily-") for c in lock.report.cards)  # and no recap
-    assert count(session, RecommendationRow.id) == lock.calls
+    assert logged(session, CallType.LOCK_OR_PASS) == lock.calls
     assert result.retryable_failures() == 1  # a retry could build the recap
     assert own_problems(result, attempts=3) == [
         "recap cards failed for 1 Sleeper league (the lock calls are saved): couldn't connect, "
@@ -349,7 +360,9 @@ def test_a_broken_lock_part_still_gives_the_recap_and_says_the_locks_are_missing
     ids = [c.id for c in lock.report.cards]
     assert ids[0] == "lock-in-unavailable"  # never mistaken for "nothing to decide"
     assert any(i.startswith("daily-") for i in ids[1:])
-    assert count(session, RecommendationRow.id) == 0
+    assert logged(session, CallType.LOCK_OR_PASS) == 0
+    assert lock.odds is None  # its week was never loaded: the weekly run logs its chance to win
+    assert lock.report.screen is None  # and the app shows the cards, which say what broke
     (problem,) = own_problems(result, attempts=1)
     assert problem.startswith("lock-in calls failed for 1 Sleeper league: a bug in our code")
 

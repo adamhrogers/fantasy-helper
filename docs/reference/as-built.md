@@ -33,6 +33,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `storage/` | SQLAlchemy 2.1, Alembic `0001` + `0002`, `crypto.py` (AES-GCM bound to the owner), `raw_store.py` (append-only), repositories: users, leagues, credentials, players, league_data, nba, runs. |
 | `pipeline/` | `snapshot.py`, `onboarding.py` (`fh league add`), `fixtures.py` (`fh fixtures record`), `ingest.py`. |
 | `observability/` | `logs.py` (structlog with secret redaction), `tracing.py` (LangSmith), `alerts.py` (ntfy). |
+| `domain/screens.py`, `pipeline/league_screen.py`, `pipeline/odds_calls.py` | What a league's main screen draws, built by the daily run and saved as `reports.screen`; the matchup-odds call daily and weekly share (ADR 0054). The app doesn't draw it yet. |
 | `pipeline/brain_report.py`, `reports/ai.py` (M4, B2) | The daily run's AI step, after the engine's commit, and the cards it writes (ADR 0052). `pipeline/writer_runs.py` is shared with `fh brain preview`. |
 | `cli/` | `fh version | keygen | doctor | snapshot | league add/list | fixtures record | ingest | run daily | run weekly`. |
 | Empty, waiting | `brain`, `delivery`, `api`, `mcp_server` (docstring only). |
@@ -97,6 +98,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 - **0008:** `reports.notified_at`, nullable (ADR 0030): the push has been sent for this report. Prod has it.
 - **0009:** `game_locks` (ADR 0034): the games the user says they locked in a lock-in league, from the app's one-tap button. User-made data, kept apart from the registry; the lock-button PR merged 2026-11-28, and the deploy migrates prod first. Lock-in v2 (ADR 0037) stores the opponent's locks here too.
 - **0010:** `brain_attempts` (ADR 0047): one append-only row per model attempt (a trigger refuses UPDATE and DELETE), with an accepted draft as a JSON object; backed up, and `storage/backup.py:ADDED_AT` lets a backup from before 0010 still verify and restore.
+- **0011:** `reports.screen`, nullable JSONB (ADR 0054): what the main screen draws. `storage/backup.py:COLUMNS_ADDED_AT` lets a backup from before it still restore.
 
 ## Raw store layout
 `<source>/<dataset>/<YYYY-MM-DD>/<HHMMSSffffff>Z.json.gz` plus a `.meta.json` sidecar, under `data/raw/` on the laptop and at the top of the R2 bucket `fantasy-helper-raw` (the same keys and bytes in both, ADR 0023). League data lives under the dataset `leagues/<league_id>/<name>`. A morning set that saved and passed in full also writes a small marker under `fh/snapshot_complete/` (ADR 0028). Never overwrite.

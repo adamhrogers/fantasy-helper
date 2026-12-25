@@ -10,15 +10,15 @@ Per league, for the rest of the matchup week:
 - the FactSheet (append-only) and the league's player values (replaced), ADR 0020
 
 The moves and the matchup forecast are calls: logged in the registry before tip-off (ADR 0005).
-The daily run usually logs the same moves first (`pipeline.stream_calls`, ADR 0048): a move it
-already logged is found by its key and shown as logged, never added twice.
+The daily run usually logs both first (`pipeline.stream_calls`, ADR 0048; `pipeline.odds_calls`,
+ADR 0054): a call it already logged is found by its key and shown as logged, never added twice.
 """
 
 import math
 import statistics
 from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from uuid import UUID
 
@@ -44,11 +44,7 @@ from fantasy_helper.domain.facts import (
 )
 from fantasy_helper.domain.league import League, LineupMode
 from fantasy_helper.domain.ports import Clock, SystemClock
-from fantasy_helper.domain.recommendations import (
-    CallType,
-    Claim,
-    Recommendation,
-)
+from fantasy_helper.domain.recommendations import Recommendation
 from fantasy_helper.domain.reports import ReportDocument
 from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.domain.totals import RunningTotals, TeamTotals
@@ -71,13 +67,19 @@ from fantasy_helper.facts.weekly import (
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, IngestReport, phone_summary, run_ingest
+from fantasy_helper.pipeline.odds_calls import logged_forecast, odds_call, odds_key
 from fantasy_helper.pipeline.retry import classify_exception, outcome
-from fantasy_helper.pipeline.stream_calls import call_base, fact_moves, stream_calls
-from fantasy_helper.pipeline.stream_setup import StreamSetup, by_player_id, stream_setup
+from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
+from fantasy_helper.pipeline.stream_setup import (
+    StreamSetup,
+    by_player_id,
+    stream_setup,
+    team_by_player_id,
+)
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.weekly import weekly_report
 from fantasy_helper.storage.raw_store import RawStore
-from fantasy_helper.storage.repositories import leagues, nba, read_models
+from fantasy_helper.storage.repositories import leagues, nba, read_models, recommendations
 from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import PlayerGameStatRow
 
@@ -253,7 +255,7 @@ def _running_totals(
     )
 
 
-def _banked_checks(ws: WeeklySheet) -> tuple[FactTotalCheck, ...]:
+def banked_checks(ws: WeeklySheet) -> tuple[FactTotalCheck, ...]:
     """Each team's banked points next to ESPN's own, where both are known."""
     platform = PLATFORM_NAMES[ws.league.platform]
     checks = []
@@ -315,15 +317,66 @@ def _days(
     )  # fmt: skip
 
 
-def matchup_forecast(ws: WeeklySheet) -> FactMatchup | None:
-    """Both teams' projected week and my chance to win, as the weekly overview works it out.
-    The daily run uses it for a lock-in league's opponent card (ADR 0037). None for a categories
-    league or a week with no opponent stored."""
-    if not ws.rules.scoring.weights or ws.opponent is None:
-        return None
-    mine = _project(ws, ws.mine, True)
-    theirs = _project(ws, ws.opponent, True, opponent=True)
-    return _matchup(ws, ws.opponent, mine, theirs)
+@dataclass(frozen=True)
+class WeekForecast:
+    """The rest of the week as the engine projects it, for both teams."""
+
+    mine: WeekProjection
+    theirs: WeekProjection | None  # None: no opponent stored
+    matchup: FactMatchup | None  # my chance to win; None in a categories league too
+    totals: RunningTotals | None  # the graph (daily-lineup points leagues)
+
+
+def week_forecast(ws: WeeklySheet) -> WeekForecast:
+    """Both teams' projected week, my chance to win and the graph. The daily run builds the main
+    screen (ADR 0054) and a lock-in league's opponent card (ADR 0037) from it, and the weekly run
+    its overview, so the two can't work the same week out differently. Both teams are sorted by
+    player id first: database row order isn't fixed, and could decide who starts in a tie."""
+    points = bool(ws.rules.scoring.weights)
+    mine = _project(ws, team_by_player_id(ws.mine), points)
+    theirs = (
+        _project(ws, team_by_player_id(ws.opponent), points, opponent=True) if ws.opponent else None
+    )
+    return WeekForecast(
+        mine=mine,
+        theirs=theirs,
+        matchup=(
+            _matchup(ws, ws.opponent, mine, theirs)
+            if points and theirs is not None and ws.opponent is not None
+            else None
+        ),
+        totals=_running_totals(ws, mine, theirs) if points else None,
+    )
+
+
+@dataclass(frozen=True)
+class LoggedOdds:
+    key: str
+    call: Recommendation  # as logged: the first run's, whichever run this is
+    created: bool
+    forecast: WeekForecast  # with the logged call's own matchup and graph
+
+
+def log_odds(
+    session: Session, ws: WeeklySheet, forecast: WeekForecast, *, user: User, now: datetime
+) -> LoggedOdds | None:
+    """Log the chance to win under the key both runs use, or find the one already logged, and
+    give back the forecast to show: the logged one, so the number shown is the number graded
+    (ADR 0054). Once the next game has tipped nothing new is logged, but a call logged before it
+    is still found. None: there is no logged call."""
+    key, created = odds_key(ws), False
+    if ws.first_tip_utc is None or ws.first_tip_utc <= now:
+        row = recommendations.by_key(session, ws.league.id, key)
+        if row is None:
+            return None
+        call = recommendations.to_domain(row)
+    else:
+        odds = odds_call(ws, forecast.matchup, forecast.totals, user=user, now=now)
+        if odds is None:
+            return None
+        call, created = log_call(session, odds[1], key, now=now)
+    matchup, totals = logged_forecast(call, forecast.totals)
+    return LoggedOdds(key, call, created, replace(forecast, matchup=matchup, totals=totals))
 
 
 def head_to_head(ws: WeeklySheet) -> FactHeadToHead | None:
@@ -460,15 +513,12 @@ def _league_week(
     ordered = by_player_id(ws)
     setup = stream_setup(ordered)
     points, lock_in, slots, vor = setup.points, setup.lock_in, setup.slots, setup.vor
-    mine = _project(ws, ws.mine, points)
-    theirs = _project(ws, ws.opponent, points, opponent=True) if ws.opponent else None
+    forecast = week_forecast(ws)
+    odds = log_odds(session, ws, forecast, user=user, now=now)
+    if odds is not None:
+        forecast = odds.forecast
+    mine, theirs = forecast.mine, forecast.theirs
     moves = setup.moves
-
-    matchup = (
-        _matchup(ws, ws.opponent, mine, theirs)
-        if points and theirs is not None and ws.opponent is not None
-        else None
-    )
     fact_sheet = FactSheet(
         league_id=league.id, kind=SheetKind.WEEKLY, week=ws.week, from_day=ws.from_day,
         as_of=now, settings_version=ws.settings_version,
@@ -479,10 +529,10 @@ def _league_week(
             FactNoGames(name=p.name, nba_team=p.nba_team)
             for p in ws.mine.active if p.team_games_this_week == 0
         ),
-        matchup=matchup,
+        matchup=forecast.matchup,
         head_to_head=_head_to_head_or_none(ws, league),
-        running_totals=_running_totals(ws, mine, theirs) if points else None,
-        banked_checks=_banked_checks(ws),
+        running_totals=forecast.totals,
+        banked_checks=banked_checks(ws),
         adds=(
             FactAdds(allowed=ws.adds_allowed, left=ws.adds_left)
             if ws.adds_allowed is not None and ws.adds_left is not None
@@ -513,10 +563,10 @@ def _league_week(
         session, league.id, _player_values(ws, mine, vor, now, rivals=rivals, setup=setup)
     )
 
-    logged: list[tuple[str, Recommendation]] = []
-    new = 0
+    logged = [] if odds is None else [(odds.key, odds.call)]
+    new = 0 if odds is None else int(odds.created)
     if ws.first_tip_utc is not None and ws.first_tip_utc > now:
-        for key, rec in _calls(ordered, fact_sheet, user, now):
+        for key, rec in stream_calls(ordered, fact_sheet.moves, user=user, now=now):
             stored, created = log_call(session, rec, key, now=now)
             logged.append((key, stored))
             new += int(created)
@@ -567,33 +617,6 @@ def _player_values(
             "per_game": round(fa.per_game, 2), "value_over_replacement": None,
         })  # fmt: skip
     return rows
-
-
-def _calls(
-    ws: WeeklySheet, sheet: FactSheet, user: User, now: datetime
-) -> list[tuple[str, Recommendation]]:
-    """The matchup forecast, then the streaming moves. `ws` is the sorted copy the moves came
-    from (`by_player_id`): the daily run logs the same moves from the same copy (ADR 0048)."""
-    base = call_base(ws, user, now)
-    calls: list[tuple[str, Recommendation]] = []
-    if sheet.matchup is not None and sheet.matchup.win_probability is not None:
-        m = sheet.matchup
-        p_win = m.win_probability
-        claim = Claim(
-            text=f"{p_win:.0%} to beat {m.opponent} "
-            f"(projected {m.my_points:.0f} to {m.their_points:.0f})"
-        )
-        calls.append((
-            f"matchup_odds:{ws.week}:{ws.from_day.isoformat()}",
-            Recommendation.model_validate(base | {
-                "call_type": CallType.MATCHUP_ODDS, "claim": claim,
-                "expected_value": round(m.my_points - m.their_points, 1),
-                "confidence": p_win,
-                "baseline_call": Claim(text="A coin flip: 50%"),
-                "detail": m.model_dump(mode="json") | {"week": ws.week},
-            }),
-        ))  # fmt: skip
-    return calls + stream_calls(ws, sheet.moves, user=user, now=now)
 
 
 def weekly_summary(result: WeeklyResult, attempts: int) -> tuple[str, list[str]]:

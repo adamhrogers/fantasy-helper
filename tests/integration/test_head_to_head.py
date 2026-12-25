@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters import _http
 from fantasy_helper.domain.league import Platform
+from fantasy_helper.domain.recommendations import CallType
 from fantasy_helper.domain.reports import Card, CardKind
 from fantasy_helper.domain.users import User
 from fantasy_helper.facts.weekly import load_weekly
@@ -141,6 +142,10 @@ def test_the_card_sits_between_the_recap_and_the_opponent_locks(
     assert opponent_chance(cards) is not None
 
 
+def lock_calls(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [c for c in calls if c["call_type"] == CallType.LOCK_OR_PASS.value]
+
+
 def registry(session: Session) -> list[dict[str, Any]]:
     """Every logged call, whole, without the fields that always differ between two runs (the
     generated id and the time it was logged). Two leagues can use the same key, so the league
@@ -190,7 +195,7 @@ def test_a_failure_drops_only_what_depends_on_it(
     elif broken == "card":
         monkeypatch.setattr(daily_module, "head_to_head_card", boom)
     elif broken == "forecast":
-        monkeypatch.setattr(daily_module, "matchup_forecast", boom)
+        monkeypatch.setattr(daily_module, "week_forecast", boom)
     else:
         monkeypatch.setattr(daily_module, "load_weekly", boom)
 
@@ -198,7 +203,9 @@ def test_a_failure_drops_only_what_depends_on_it(
     assert out.report is not None
     cards = list(out.report.cards)
     # What never goes: the lock calls (logged the same), the recap, the opponent-locks card.
-    assert registry(session) == base.calls
+    # The chance to win needs the forecast (ADR 0054), so it goes with it, and only with it.
+    assert lock_calls(registry(session)) == lock_calls(base.calls)
+    assert (registry(session) == base.calls) == (broken in ("facts", "card"))
     assert [i for i in base.cards if i != "head-to-head"] == [
         i for i in ids(cards) if i != "head-to-head"
     ]
@@ -323,16 +330,19 @@ def test_a_daily_failure_warns_with_the_platform_and_the_kind_only(
     target = {
         "facts": "head_to_head",
         "card": "head_to_head_card",
-        "forecast": "matchup_forecast",
+        "forecast": "week_forecast",
         "load": "load_weekly",
     }[broken]
     monkeypatch.setattr(daily_module, target, boom)
     run.daily()
     got = warned(log)
     sheets = [w for w in got if w["event"] == "daily_sheet_failed"]
-    assert [w for w in got if w not in sheets] == [
-        {"event": e, "platform": SLEEPER, "kind": "bug"} for e in events
-    ]
+    # The other two leagues have a forecast too, for their main screens (ADR 0054).
+    platforms = [SLEEPER, "espn", "espn"] if broken == "forecast" else [SLEEPER]
+    others = [w for w in got if w not in sheets]
+    assert sorted(others, key=str) == sorted(
+        ({"event": e, "platform": p, "kind": "bug"} for e in events for p in platforms), key=str
+    )
     # A broken weekly load also costs each other league's daily sheet (ADR 0042), never the report.
     sheet_failed = {
         "event": "daily_sheet_failed",

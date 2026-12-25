@@ -20,7 +20,7 @@ from fantasy_helper.engine.lock_in import week_value
 from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.facts.lock_in import GameScore, LockInSheet, OpponentStarter, OpponentWeek
 from fantasy_helper.facts.weekly import TeamWeek, WeekPlayer
-from fantasy_helper.pipeline.weekly import _project, lock_in_value, matchup_forecast
+from fantasy_helper.pipeline.weekly import _project, lock_in_value, week_forecast
 from fantasy_helper.reports.daily import lock_in_cards, opponent_locks_card
 from fantasy_helper.reports.weekly import weekly_report
 from tests.contract.conftest import recorded
@@ -105,7 +105,7 @@ def test_the_lock_in_matchup_has_a_win_chance_and_counts_the_untold() -> None:
         player("Not Yet", SAT),  # no game played: nothing to tap
         player("Benched", slot="BENCH", played=(60.0,)),  # not a starter
     )
-    m = matchup_forecast(weekly(mine, theirs))  # type: ignore[arg-type]
+    m = week_forecast(weekly(mine, theirs)).matchup  # type: ignore[arg-type]
     assert m is not None
     assert m.win_probability is not None
     assert m.my_banked is None  # nothing banked in lock-in
@@ -115,7 +115,7 @@ def test_the_lock_in_matchup_has_a_win_chance_and_counts_the_untold() -> None:
 
 
 def test_no_opponent_no_forecast() -> None:
-    assert matchup_forecast(weekly(team("Me", player("Mine", SAT)), None)) is None  # type: ignore[arg-type]
+    assert week_forecast(weekly(team("Me", player("Mine", SAT)), None)).matchup is None  # type: ignore[arg-type]
 
 
 def weekly_card_for(matchup: FactMatchup) -> tuple[str, tuple[str, ...]]:

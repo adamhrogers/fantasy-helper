@@ -242,26 +242,37 @@ def test_a_database_at_another_revision_is_refused(
         restore_backup(dst, store, prefix)
 
 
-def test_a_backup_from_before_the_attempt_log_still_verifies_and_restores(
-    source: tuple[str, Engine], target: tuple[str, Engine], tmp_path: Path
+@pytest.mark.parametrize(
+    ("revision", "no_table"), [("0009", {"brain_attempts"}), ("0010", set[str]())]
+)
+def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
+    source: tuple[str, Engine],
+    target: tuple[str, Engine],
+    tmp_path: Path,
+    revision: str,
+    no_table: set[str],
 ) -> None:
     """Backups taken at revision 0009 have no `brain_attempts` file (migration 0010 added the
-    table), and a database restored at 0009 has no such table: both must still work."""
+    table), and ones before 0011 have no `reports.screen`. A database restored at that revision
+    doesn't have them either: an older backup must still work."""
     src_url, src = source
     dst_url, dst = target
-    migrate.upgrade(src_url, "0009")
-    migrate.upgrade(dst_url, "0009")
-    populate(src, tmp_path)
+    migrate.upgrade(src_url)
+    populate(src, tmp_path)  # today's code needs today's schema
+    migrate.downgrade(src_url, revision)
+    migrate.upgrade(dst_url, revision)
     store = LocalBackupStore(tmp_path / "backups")
     prefix, manifest = create_backup(src, store, now=NOW, app_version="test")
-    assert manifest.revision == "0009"
-    assert {t.name for t in manifest.tables} == BACKED_UP - {"brain_attempts"}
+    assert manifest.revision == revision
+    assert {t.name for t in manifest.tables} == BACKED_UP - no_table
     assert verify_backup(store, prefix)[1] == []
     restore_backup(dst, store, prefix)
     assert compare_database(dst, manifest) == []
     migrate.upgrade(dst_url)  # and the restored database moves on to head as usual
     with dst.connect() as connection:
         assert connection.execute(text("select count(*) from brain_attempts")).scalar_one() == 0
+        assert connection.execute(text("select count(*) from reports")).scalar_one() > 0
+        assert connection.execute(text("select count(screen) from reports")).scalar_one() == 0
 
 
 def test_the_commands_back_up_verify_and_restore_what_the_job_will(

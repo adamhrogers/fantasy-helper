@@ -14,6 +14,7 @@ from uuid import UUID
 from pydantic import Field, JsonValue, StringConstraints, model_validator
 
 from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id
+from fantasy_helper.domain.screens import LeagueScreen
 from fantasy_helper.domain.totals import RunningTotals
 
 
@@ -93,6 +94,9 @@ class ReportDocument(DomainModel):
     generated_at: UtcDatetime
     cards: tuple[Card, ...]
     engine_only: bool = False  # the brain failed, so this shipped with code-computed numbers only
+    # Daily reports: what the league's main screen draws (ADR 0054). None in a weekly report, in
+    # every report saved before it existed, and when it couldn't be built: the app shows the cards.
+    screen: LeagueScreen | None = None
 
     @model_validator(mode="after")
     def _unique_card_ids(self) -> Self:

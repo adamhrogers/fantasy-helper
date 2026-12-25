@@ -7,6 +7,7 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
+from pydantic import ValidationError
 from sqlalchemy import DateTime, ScalarSelect, Select, Uuid, and_, cast, func, select, text, update
 from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -14,14 +15,20 @@ from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.reports import GameDay, ReportDocument, ReportKind
+from fantasy_helper.domain.screens import LeagueScreen
+from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.tables import LeagueRow, NbaGameRow, PlayerExternalIdRow, ReportRow
+
+log = get_logger(__name__)
 
 
 def save(session: Session, report: ReportDocument) -> UUID:
     """Store a report, or replace the one already saved for the same league, kind and date.
-    The saved row keeps its first id (feedback will refer to it), and takes the new cards.
+    The saved row keeps its first id (feedback will refer to it), and takes the new cards and
+    screen.
     Returns that id."""
     cards = [card.model_dump(mode="json") for card in report.cards]
+    screen = None if report.screen is None else report.screen.model_dump(mode="json")
     stmt = (
         pg_insert(ReportRow)
         .values(
@@ -33,6 +40,7 @@ def save(session: Session, report: ReportDocument) -> UUID:
             generated_at=report.generated_at,
             engine_only=report.engine_only,
             cards=cards,
+            screen=screen,
         )
         .on_conflict_do_update(
             index_elements=["league_id", "kind", "for_date"],
@@ -40,6 +48,7 @@ def save(session: Session, report: ReportDocument) -> UUID:
                 "generated_at": report.generated_at,
                 "engine_only": report.engine_only,
                 "cards": cards,
+                "screen": screen,
             },
         )
         .returning(ReportRow.id)
@@ -71,7 +80,7 @@ class PhoneReports:
 
     reports: list[ReportDocument]
     games: GameDay | None  # daily reports only; None when there are none
-    espn_ids: dict[UUID, str]  # the players in the cards -> ESPN's number for them (photos)
+    espn_ids: dict[UUID, str]  # the players the reports name -> ESPN's number for them (photos)
 
 
 def for_phone(
@@ -102,14 +111,16 @@ def for_phone(
     )
 
 
-# Every UUID anywhere in a report's cards. The cards name players under several keys (`player_id`,
-# `add`, `drop`), so this looks at the values; the ones that aren't players match nobody.
+# Every UUID anywhere in a report's cards and screen. They name players under several keys
+# (`player_id`, `add`, `drop`), so this looks at the values; the ones that aren't players match
+# nobody.
 _UUIDS = 'strict $.** ? (@.type() == "string" && @ like_regex "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")'  # noqa: E501
 
 
 def _espn_ids() -> ScalarSelect[Any]:
-    """{player: ESPN id} for the players in one report's cards, or null when it has none."""
-    found = func.jsonb_path_query(ReportRow.cards, cast(_UUIDS, JSONPATH)).column_valued("found")
+    """{player: ESPN id} for the players one report names, or null when it names none."""
+    whole = func.jsonb_build_array(ReportRow.cards, ReportRow.screen)
+    found = func.jsonb_path_query(whole, cast(_UUIDS, JSONPATH)).column_valued("found")
     mentioned = select(cast(found.op("#>>")(text("'{}'")), Uuid)).correlate(ReportRow)
     return (
         select(
@@ -139,12 +150,25 @@ def _reports(user_id: UUID, kind: ReportKind, for_date: date | None, *columns: A
     )
 
 
+def _screen(row: ReportRow) -> LeagueScreen | None:
+    """The saved screen, or None when this version of the code can't read it. The API and the jobs
+    update separately, and the cards say the same things, so a screen is never worth losing the
+    report over."""
+    if row.screen is None:
+        return None
+    try:
+        return LeagueScreen.model_validate(row.screen)
+    except ValidationError as exc:
+        log.warning("saved_screen_unreadable", report_id=str(row.id), errors=exc.error_count())
+        return None
+
+
 def to_domain(row: ReportRow) -> ReportDocument:
     return ReportDocument.model_validate(
         {
             "id": row.id, "user_id": row.user_id, "league_id": row.league_id,
             "kind": row.kind, "for_date": row.for_date, "generated_at": row.generated_at,
-            "cards": row.cards, "engine_only": row.engine_only,
+            "cards": row.cards, "engine_only": row.engine_only, "screen": _screen(row),
         }
     )  # fmt: skip
 

@@ -7,10 +7,12 @@ can be told apart from them.
 """
 
 from collections.abc import Sequence
+from datetime import date
 
 from fantasy_helper.domain.facts import FactAdds
 from fantasy_helper.domain.recommendations import Recommendation
 from fantasy_helper.domain.reports import Card, CardKind, bullets
+from fantasy_helper.domain.screens import MoveSource, ScreenMove, ScreenPlayer
 
 ENGINE_PLAN = "Engine plan"
 
@@ -53,3 +55,28 @@ def daily_move_cards(calls: Sequence[Recommendation], adds: FactAdds | None) -> 
             parts.append(adds_left(adds).capitalize())
         cards.append(move_card(i, rec, prefix="daily", body=". ".join(parts) + "."))
     return cards
+
+
+def engine_screen_move(rec: Recommendation) -> ScreenMove:
+    """The same logged move for the main screen (ADR 0054), with its numbers on their own."""
+    add, drop = rec.claim.moves[0].player_id, rec.claim.moves[1].player_id
+    d = rec.detail
+    return ScreenMove(
+        source=MoveSource.ENGINE,
+        recommendation_id=rec.id,
+        add=ScreenPlayer(player_id=add, name=str(d["add_name"])),
+        drop=ScreenPlayer(player_id=drop, name=str(d["drop_name"])),
+        gain=round(float(d["gain"]), 1),  # type: ignore[arg-type]
+        games_added=int(d["games_added"]),  # type: ignore[arg-type]
+        add_days=add_days(rec),
+        ahead=rec.confidence,
+    )
+
+
+def add_days(rec: Recommendation) -> tuple[date, ...]:
+    """The days the added player starts in the lineup the call was logged with. Empty for a call
+    logged without lineups."""
+    lineups = rec.detail.get("lineups")
+    chosen = lineups.get("engine") if isinstance(lineups, dict) else None
+    days = chosen.get(str(rec.claim.moves[0].player_id)) if isinstance(chosen, dict) else None
+    return tuple(date.fromisoformat(str(d)) for d in days) if isinstance(days, list) else ()

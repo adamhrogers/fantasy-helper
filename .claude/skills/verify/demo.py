@@ -36,7 +36,9 @@ from fantasy_helper.domain.league import League, Platform
 from fantasy_helper.domain.reports import ReportDocument
 from fantasy_helper.domain.users import Role, User
 from fantasy_helper.engine.lock_in import decide
-from fantasy_helper.pipeline.lock_calls import lock_or_pass_call
+from fantasy_helper.pipeline.daily_sheet import LoggedLockCall
+from fantasy_helper.pipeline.league_screen import ScreenParts, build_screen
+from fantasy_helper.pipeline.lock_calls import dedupe_key, lock_or_pass_call
 from fantasy_helper.reports.daily import lock_in_report
 from fantasy_helper.reports.html import render
 from fantasy_helper.reports.weekly import weekly_report
@@ -78,8 +80,12 @@ def build(
     week_sheet = weekly.sheet(weekly.NOW.date(), 0.74).model_copy(
         update={"league_id": league.id, "running_totals": weekly.totals()}
     )
+    # What the main screen draws (ADR 0054). Today's app ignores it.
+    logged = [LoggedLockCall(dedupe_key=dedupe_key(s), call=call) for s, call in calls]
+    screen = build_screen(ScreenParts(locks=lock_sheet, lock_calls=logged))
+    daily_doc = lock_in_report(lock_sheet, calls, user_id=user_id, generated_at=utc_now())
     reports = [
-        lock_in_report(lock_sheet, calls, user_id=user_id, generated_at=utc_now()),
+        daily_doc.model_copy(update={"screen": screen}),
         weekly_report(week_sheet, [], user_id=user_id, generated_at=utc_now()),
     ]
     return [r.model_copy(update={"for_date": today}) for r in reports], players

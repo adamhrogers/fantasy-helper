@@ -10,8 +10,12 @@
 4. For every league, of any format: the "what happened" cards for last night in that league's own
    scoring (facts.daily, reports.recap): the matchup, his team, the league's standouts, pickups
    and what was expected against what wasn't. Our day totals are checked against the platform's.
-5. One daily ReportDocument per league: lock cards or move cards first, then the recap. Saved
-   (a rerun replaces the same day's report, ADR 0026).
+5. The chance to win the matchup, logged under the weekly overview's key too
+   (`pipeline.odds_calls`, ADR 0054), and each league's main screen (`pipeline.league_screen`):
+   the numbers behind the cards, for the app to draw.
+   One daily ReportDocument per league: lock cards or move cards first, then the recap, and the
+   screen. Saved (a rerun replaces the same day's report, ADR 0026). A screen that fails is a
+   warning: the report ships without it.
 6. One daily FactSheet per league for the writer (pipeline.daily_sheet, ADR 0042): the recap's
    facts, the logged calls and today's scored streaming moves. Saved by its hash, so an
    unchanged rerun reuses the row. A sheet that fails is a warning: never the report's failure.
@@ -30,12 +34,13 @@ import httpx
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
-from fantasy_helper.domain.facts import DailyFactSheet, FactAdds, FactMatchup
+from fantasy_helper.domain.facts import DailyFactSheet, FactAdds
 from fantasy_helper.domain.league import League, LineupMode
 from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.recommendations import Recommendation
 from fantasy_helper.domain.reports import Card, ReportDocument
 from fantasy_helper.domain.runs import FailureKind
+from fantasy_helper.domain.screens import LeagueScreen
 from fantasy_helper.domain.users import User
 from fantasy_helper.engine.lock_in import decide
 from fantasy_helper.engine.reconcile import Agreement
@@ -51,12 +56,13 @@ from fantasy_helper.pipeline.ingest import (
     phone_summary,
     run_ingest,
 )
+from fantasy_helper.pipeline.league_screen import ScreenParts, build_screen
 from fantasy_helper.pipeline.lock_calls import dedupe_key, lock_or_pass_call
 from fantasy_helper.pipeline.reconcile import LeagueCheck, reconcile
 from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
-from fantasy_helper.pipeline.weekly import head_to_head, matchup_forecast
+from fantasy_helper.pipeline.weekly import WeekForecast, head_to_head, log_odds, week_forecast
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.daily import daily_report, lock_in_cards, lock_in_unavailable
 from fantasy_helper.reports.head_to_head import head_to_head_card
@@ -100,6 +106,11 @@ class LeagueDaily:
     moves: int = 0
     new_moves: int = 0
     moves_failure: FailureKind | None = None
+    # The chance to win, as logged, and the main screen (ADR 0054). Each failure is a warning (and
+    # a retry if a retry can help): the calls, cards and report never depend on them.
+    odds: Recommendation | None = None
+    odds_failure: FailureKind | None = None
+    screen_failure: FailureKind | None = None
     # The week the sheet's moves were scored from, sorted by player ID (None in lock-in leagues):
     # the AI step works out the lineups its picks are graded against from it (ADR 0052).
     week: WeeklySheet | None = None
@@ -122,6 +133,8 @@ class DailyResult:
             + [lg.recap_failure for lg in self.leagues]
             + [lg.sheet_failure for lg in self.leagues]
             + [lg.moves_failure for lg in self.leagues]
+            + [lg.odds_failure for lg in self.leagues]
+            + [lg.screen_failure for lg in self.leagues]
         )
         return sum(1 for f in parts if f is not None and f.retryable)
 
@@ -207,10 +220,22 @@ def _league_daily(
             )
             cards.append(lock_in_unavailable())
     week = _Week()
+    moves: list[Recommendation] = []
+    forecast: WeekForecast | None = None
+    ahead: WeeklySheet | None = None  # the week ahead, however the league's format loaded it
     if not lock_in:
         week = _load_week(session, league, now, box_scores)
-        if week.sheet is not None:
-            cards += _engine_moves(session, out, week.sheet, user, now)
+        ahead = week.sheet
+        if ahead is not None:
+            move_cards, moves = _engine_moves(session, out, ahead, user, now)
+            cards += move_cards
+            forecast = _forecast(out, ahead)
+            if forecast is not None:
+                logged = _log_odds(session, league, ahead, forecast, user, now)
+                forecast, out.odds, out.odds_failure = logged
+    elif locked is not None:
+        ahead, forecast = locked.weekly, locked.forecast
+        out.odds, out.odds_failure = locked.odds, locked.forecast_failure
     # Lock cards or move cards still make a report when the recap can't be built.
     decisions = lock_in or out.moves > 0
     sheet = None
@@ -238,6 +263,19 @@ def _league_daily(
         # Lock-call and recap errors are already counted: no sheet then, rather than one
         # missing what broke.
         _save_sheet(session, out, now=now, recap=sheet, locked=locked, week=week)
+    screen = _screen(
+        out,
+        ScreenParts(
+            weekly=ahead,
+            forecast=forecast,
+            odds=out.odds,
+            recap=sheet,
+            locks=None if locked is None else locked.sheet,
+            lock_calls=() if locked is None else locked.calls,
+            moves=moves,
+            broken=_broken(out),
+        ),
+    )
     if not cards or (out.failure is not None and out.recap_cards == 0):
         return out  # nothing worth saving: no calls and no recap (it failed, or was skipped)
     try:
@@ -248,6 +286,7 @@ def _league_daily(
                 for_date=now.astimezone(NBA_TIMEZONE).date(),
                 generated_at=now,
                 cards=cards,
+                screen=screen,
             )
             # A rerun keeps the first saved id, so the report handed on (to the push, the run
             # summary) carries the id that's actually stored.
@@ -282,14 +321,14 @@ def _load_week(
 
 def _engine_moves(
     session: Session, out: LeagueDaily, ws: WeeklySheet, user: User, now: datetime
-) -> list[Card]:
-    """Log the engine's streaming plan for the rest of the week and return its cards. Nothing
+) -> tuple[list[Card], list[Recommendation]]:
+    """Log the engine's streaming plan for the rest of the week; return its cards and calls. Nothing
     when moves aren't planned here (lock-in, categories, no add limit or none left), none clear
     the minimum gain, or no game is left before which to log them. The calls are built exactly
     as the weekly run builds them, under the same keys (`pipeline.stream_calls`): whichever run
     logs a move first, the other finds its row, and every card shows the row as logged."""
     if ws.first_tip_utc is None or ws.first_tip_utc <= now:
-        return []
+        return [], []
     platform = out.league.platform.value
     logged: list[Recommendation] = []
     new = 0
@@ -306,7 +345,7 @@ def _engine_moves(
     except Exception as exc:
         out.moves_failure = classify_exception(exc)
         log.error("engine_moves_failed", platform=platform, kind=out.moves_failure.value)
-        return []
+        return [], []
     out.moves, out.new_moves = len(logged), new
     adds = (
         FactAdds(allowed=ws.adds_allowed, left=ws.adds_left)
@@ -315,11 +354,77 @@ def _engine_moves(
     )
     # Our own code on calls already logged: a failure here is a bug, and the calls stand.
     try:
-        return daily_move_cards(logged, adds)
+        return daily_move_cards(logged, adds), logged
     except Exception:
         out.moves_failure = FailureKind.BUG
         log.error("engine_move_cards_failed", platform=platform)
-        return []
+        return [], logged
+
+
+def _forecast(out: LeagueDaily, ws: WeeklySheet) -> WeekForecast | None:
+    """The rest of the week for both teams. Our own code on facts already loaded, so a failure is
+    a bug: the screen goes without the graph and the odds, and nothing else notices."""
+    try:
+        return week_forecast(ws)
+    except Exception:
+        out.odds_failure = FailureKind.BUG
+        log.warning(
+            "matchup_forecast_failed",
+            platform=out.league.platform.value,
+            kind=out.odds_failure.value,
+        )
+        return None
+
+
+def _log_odds(
+    session: Session,
+    league: League,
+    ws: WeeklySheet,
+    forecast: WeekForecast,
+    user: User,
+    now: datetime,
+) -> tuple[WeekForecast, Recommendation | None, FailureKind | None]:
+    """Log the chance to win, or find the one logged earlier (`weekly.log_odds`): the forecast to
+    show, the call as logged, and what broke. A failure drops only the call."""
+    try:
+        with session.begin_nested():
+            logged = log_odds(session, ws, forecast, user=user, now=now)
+    except Exception as exc:
+        kind = classify_exception(exc)
+        log.error("matchup_odds_failed", platform=league.platform.value, kind=kind.value)
+        return forecast, None, kind
+    if logged is None:
+        return forecast, None, None
+    return logged.forecast, logged.call, None
+
+
+def _broken(out: LeagueDaily) -> list[str]:
+    """The parts of this league's report that are missing today, for the screen's warnings."""
+    lines = []
+    if out.recap_failure is not None or out.recap_skipped:
+        lines.append("Last night couldn't be worked out today.")
+    if out.moves_failure is not None:
+        lines.append("The engine's moves couldn't be worked out today.")
+    if out.odds_failure is not None:
+        lines.append("The chance to win couldn't be worked out today.")
+    return lines
+
+
+def _screen(out: LeagueDaily, parts: ScreenParts) -> LeagueScreen | None:
+    """The league's main screen, from what this run already has. No screen when the league's report
+    failed: the cards say what broke. Our own code on loaded facts, so a failure is a bug."""
+    if out.failure is not None:
+        return None
+    try:
+        return build_screen(parts)
+    except Exception as exc:
+        out.screen_failure = FailureKind.BUG
+        log.error(
+            "league_screen_failed",
+            platform=out.league.platform.value,
+            error_type=type(exc).__name__,
+        )
+        return None
 
 
 def _save_sheet(
@@ -413,6 +518,10 @@ class _LockIn:
     sheet: LockInSheet
     calls: list[LoggedLockCall]  # as logged: a rerun hands back the first call, never a new one
     new: int  # calls logged by this run
+    weekly: WeeklySheet | None = None  # the week ahead (None: it couldn't be loaded)
+    forecast: WeekForecast | None = None
+    odds: Recommendation | None = None  # the chance to win, as logged
+    forecast_failure: FailureKind | None = None  # the forecast or its call broke
 
 
 def _lock_in_cards(
@@ -442,44 +551,62 @@ def _lock_in_cards(
         calls.append((starter, logged))
         logged_calls.append(LoggedLockCall(dedupe_key=key, call=logged))
         new += int(created)
-    forecast, h2h = (
-        _weekly_views(session, league, now, box_scores)
-        if sheet.opponent is not None
-        else (None, None)
+    views = _weekly_views(session, league, now, box_scores)
+    forecast, odds, failure = views.forecast, None, views.failure
+    if views.sheet is not None and forecast is not None:
+        forecast, odds, failure = _log_odds(session, league, views.sheet, forecast, user, now)
+    # The opponent card keeps this run's own chance: it says how many of his starters are untold,
+    # and a tap since the call was logged changes that (ADR 0037). The screen shows the logged one.
+    matchup = None if views.forecast is None else views.forecast.matchup
+    return _LockIn(
+        cards=lock_in_cards(sheet, calls, matchup, views.head_to_head),
+        sheet=sheet,
+        calls=logged_calls,
+        new=new,
+        weekly=views.sheet,
+        forecast=forecast,
+        odds=odds,
+        forecast_failure=failure,
     )
-    return _LockIn(lock_in_cards(sheet, calls, forecast, h2h), sheet, logged_calls, new)
+
+
+@dataclass(frozen=True)
+class _Views:
+    sheet: WeeklySheet | None = None  # the week ahead
+    forecast: WeekForecast | None = None
+    head_to_head: Card | None = None
+    failure: FailureKind | None = None  # the load or the forecast broke
 
 
 def _weekly_views(
     session: Session, league: League, now: datetime, box_scores: Sequence[PlayerGameStatRow]
-) -> tuple[FactMatchup | None, Card | None]:
-    """The weekly overview's matchup forecast (the opponent card's chance to win, ADR 0037) and
-    the head-to-head card, from one `load_weekly`. The load runs in its own savepoint; the
-    forecast and the card then fail independently: a failure in either drops only that one, a
-    load failure drops both, and never the calls, the recap or the opponent card."""
+) -> _Views:
+    """The week ahead, its forecast (the opponent card's chance to win, ADR 0037, and the main
+    screen's) and the head-to-head card, from one `load_weekly`. The load runs in its own
+    savepoint; the forecast and the card then fail independently: a failure in either drops only
+    that one, a load failure drops both, and never the calls, the recap or the opponent card."""
     platform = league.platform.value
     try:
         with session.begin_nested():
             weekly = load_weekly(session, league, now=now, box_scores=box_scores)
     except Exception as exc:
-        log.warning(
-            "matchup_forecast_failed", platform=platform, kind=classify_exception(exc).value
-        )
-        return None, None
-    forecast: FactMatchup | None = None
+        kind = classify_exception(exc)
+        log.warning("matchup_forecast_failed", platform=platform, kind=kind.value)
+        return _Views(failure=kind)
+    forecast: WeekForecast | None = None
+    failure: FailureKind | None = None
     try:
-        forecast = matchup_forecast(weekly)
+        forecast = week_forecast(weekly)
     except Exception as exc:
-        log.warning(
-            "matchup_forecast_failed", platform=platform, kind=classify_exception(exc).value
-        )
+        failure = classify_exception(exc)
+        log.warning("matchup_forecast_failed", platform=platform, kind=failure.value)
     card: Card | None = None
     try:
         facts = head_to_head(weekly)
         card = head_to_head_card(facts, daily=True) if facts is not None else None
     except Exception as exc:
         log.warning("head_to_head_failed", platform=platform, kind=classify_exception(exc).value)
-    return forecast, card
+    return _Views(weekly, forecast, card, failure)
 
 
 def check_summary(checks: list[LeagueCheck]) -> str:
@@ -566,6 +693,22 @@ def daily_summary(result: DailyResult, attempts: int) -> tuple[str, list[str]]:
             f"the engine's moves failed for {n} {platform} league{'s' if n > 1 else ''} (the "
             f"recap is unaffected): {outcome(kind, attempts)}"
         )
+    for part, failures in (
+        ("the matchup forecast or its call failed", [lg.odds_failure for lg in result.leagues]),
+        ("the main screen's data failed", [lg.screen_failure for lg in result.leagues]),
+    ):
+        broken = Counter(
+            (PLATFORM_NAMES[lg.league.platform], kind)
+            for lg, kind in zip(result.leagues, failures, strict=True)
+            if kind is not None
+        )
+        for (platform, kind), n in sorted(
+            broken.items(), key=lambda kv: (kv[0][0], kv[0][1].value)
+        ):
+            problems.append(
+                f"{part} for {n} {platform} league{'s' if n > 1 else ''} (the report is "
+                f"unaffected): {outcome(kind, attempts)}"
+            )
     sheet_failed = Counter(
         (PLATFORM_NAMES[lg.league.platform], lg.sheet_failure)
         for lg in result.leagues

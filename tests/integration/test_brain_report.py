@@ -25,6 +25,7 @@ from fantasy_helper.domain.brain_attempts import AttemptPurpose
 from fantasy_helper.domain.facts import DailyFactSheet, MoveChoiceError
 from fantasy_helper.domain.ports import Clock
 from fantasy_helper.domain.reports import CardKind, ReportDocument, ReportKind
+from fantasy_helper.domain.screens import MoveSource
 from fantasy_helper.evaluation.metrics import _stream_lineup
 from fantasy_helper.pipeline.brain_report import TIP_OFF_PASSED, AiStep, add_ai_words
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily
@@ -229,6 +230,21 @@ def test_an_accepted_draft_replaces_the_report_and_logs_its_picks(morning: Morni
     assert first.reason is not None
     assert first.reason.startswith("The case against: ")
     assert first.reason.endswith("Confidence: high.")
+
+    # The main screen has the same picks and words, each on its own (ADR 0054).
+    screen = report.screen
+    assert screen is not None
+    assert screen.summary == report.cards[0].body
+    assert screen.recap is not None
+    picks = [m for m in screen.moves if m.source is MoveSource.CLAUDE]
+    assert [(m.recommendation_id, m.gain) for m in picks] == [
+        (row.id, round(row.expected_value, 1)) for row in rows
+    ]
+    assert [m.confidence for m in picks] == ["high", "low"]
+    assert all(m.why and m.against and m.add_days for m in picks)
+    before = morning.engine_report.screen
+    assert before is not None
+    assert (screen.totals, screen.night) == (before.totals, before.night)  # the engine's, untouched
 
     # The attempt carries the run's id, so the run's cost adds up.
     (attempt,) = morning.attempts()

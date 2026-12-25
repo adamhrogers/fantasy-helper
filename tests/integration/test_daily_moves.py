@@ -14,7 +14,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.league import League
@@ -79,7 +79,9 @@ def test_the_daily_run_logs_the_engines_plan_and_shows_it_before_the_recap(
     plan = out.sheet.engine_plan
     assert [m.add for m in plan] == [world.players["I"], player_id(session, "Filler 1")]
     assert stream_keys(session) == {f"stream:1:{m.add}:{m.drop}" for m in plan}
-    logged = {c.id: c for c in recs.for_league(session, world.league.id)}
+    logged = {
+        c.id: c for c in recs.for_league(session, world.league.id) if c.call_type is CallType.STREAM
+    }
     for c in logged.values():
         assert set(lineups_of(c)) == {"no_move", "engine", "baseline"}
         assert c.detail["week"] == 1
@@ -141,7 +143,7 @@ def test_an_exact_tie_names_the_same_drop_whatever_order_the_players_load_in(
 
     monkeypatch.setattr(weekly_pipeline, "load_weekly", reversed_week)
     weekly = overview(session, world.league)
-    assert weekly.new_calls == 1  # the matchup forecast only: no streaming call is new
+    assert weekly.new_calls == 0  # no move is new, and the daily run logged the odds too
     assert stream_keys(session) == before
 
 
@@ -183,6 +185,7 @@ def test_moves_that_cant_be_logged_are_a_warning_and_the_recap_still_ships(
         raise error
 
     monkeypatch.setattr(daily_pipeline, "log_call", broken)
+    monkeypatch.setattr(weekly_pipeline, "log_call", broken)  # the chance to win
     world = streaming_world(session)
     out = run_league(session, world.league, NOW)
     assert out.failure is None
@@ -193,7 +196,9 @@ def test_moves_that_cant_be_logged_are_a_warning_and_the_recap_still_ships(
     assert all(c.kind is not CardKind.MOVE for c in out.report.cards)
     assert out.recap_cards > 0
     assert out.sheet is not None  # the writer's sheet doesn't depend on the calls
-    (line,) = problems(out)
+    assert out.odds_failure is kind  # logged the same way, so it fails with them
+    line, odds = problems(out)
+    assert odds.startswith("the matchup forecast or its call failed for 1 ESPN league (the report")
     assert re.fullmatch(
         r"the engine's moves failed for 1 ESPN league \(the recap is unaffected\): .+", line
     ), line
@@ -221,4 +226,4 @@ def test_the_phone_hears_counts_only(session: Session) -> None:
     out = run_league(session, world.league, NOW)
     detail, _ = daily_summary(DailyResult(ingest=IngestReport(), leagues=[out]), attempts=1)
     assert "Moves: 2 engine moves in 1 league (2 newly logged)." in detail
-    assert session.scalar(select(func.count(RecommendationRow.id))) == 2
+    assert stream_count(session) == 2
