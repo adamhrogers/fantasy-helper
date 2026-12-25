@@ -2,7 +2,7 @@
 
 How the app and the reports look and read. Read this before you change `web/`, or the words in a report or a notification.
 
-This describes the new look (`web/src/look/`), approved on 2026-12-24. The older Today and This Week tabs are being retired, so don't build on them. The exact colors and sizes are in `web/src/look/look.css`.
+This describes the look approved on 2026-12-24: one screen per league, in `web/src/look/`. It replaces the Today and This Week tabs, so don't build on those. The exact colors and sizes are in the style sheets (`web/src/styles.css` and `web/src/look/look.css`).
 
 ## Less text, more picture
 
@@ -23,7 +23,7 @@ This describes the new look (`web/src/look/`), approved on 2026-12-24. The older
 | Lock-in | The score from the locks tapped in the app, players to lock or wait on, players already locked (most points first), the opponent's locks |
 | Categories | The count winning, losing and tied, then a bar for each category |
 
-- Leagues are never shown side by side.
+- Don't pair the two teams' players by rank. Adam dropped that section. Two teams next to each other, as in Last night, is fine.
 
 ## Colors and icons mean one thing
 
