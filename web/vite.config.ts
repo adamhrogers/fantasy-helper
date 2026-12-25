@@ -63,6 +63,7 @@ export default defineConfig(({ mode }) => {
       }),
     ],
     test: {
+      css: { include: [/look\.css\?raw/] }, // read as text by delivery.test.ts; Vitest blanks CSS otherwise
       environment: 'jsdom',
       setupFiles: ['./src/test-setup.ts'],
       include: ['src/**/*.test.{ts,tsx}', 'build-id.test.ts', 'headers.test.ts'],

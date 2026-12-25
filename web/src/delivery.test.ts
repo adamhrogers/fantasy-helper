@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import headers from '../headers.template?raw';
 import config from '../vite.config.ts?raw';
 import { PHOTO_ORIGIN } from './lib/players';
+import look from './look/look.css?raw';
 import worker from './sw.ts?raw';
 
 describe('the service worker', () => {
@@ -68,5 +69,24 @@ describe('the headers Cloudflare sends', () => {
     expect(headers).toContain('Referrer-Policy: no-referrer');
     expect(headers).toContain('X-Content-Type-Options: nosniff');
     expect(headers).toContain('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+  });
+});
+
+describe('the lock card', () => {
+  const rule = (selector: string) => look.split(`\n${selector} {`)[1]?.split('}')[0] ?? '';
+
+  // Older Safari doesn't stretch what is inside a button, so a height of 100% there is no height at
+  // all: on 2026-12-25 every photo on the iPhone vanished as it loaded. No layout runs in these
+  // tests, so they hold the sizes that don't depend on it.
+  it('gives the photo and the words beside it a height of their own', () => {
+    expect(rule('.lk-lock-photo')).toContain('min-height: 116px');
+    expect(rule('.lk-lock-info')).toContain('min-height: 116px');
+  });
+
+  it('lays the photo over its box instead of measuring 100% of it', () => {
+    const face = rule('.lk-lock-photo .photo-face');
+    expect(face).toContain('position: absolute');
+    expect(face).toContain('inset: 0');
+    expect(face).toContain('height: auto');
   });
 });
