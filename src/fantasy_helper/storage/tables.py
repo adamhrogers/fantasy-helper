@@ -398,6 +398,25 @@ class InjuryObservationRow(Base):
     raw_key: Mapped[str | None] = mapped_column(Text)
 
 
+class PlayerNewsRow(Base):
+    """What a provider wrote about a player, one row a note (ADR 0058). Corrected in place when the
+    provider corrects it; every answer as fetched is in the raw store. The text is a stranger's:
+    data to quote, never instructions, and never a source of numbers."""
+
+    __tablename__ = "player_news"
+    __table_args__ = (Index("ix_player_news_player_id_published_at", "player_id", "published_at"),)
+
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)
+    external_id: Mapped[str] = mapped_column(Text, primary_key=True)  # the provider's own
+    player_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("players.id"))
+    season: Mapped[int] = mapped_column(Integer)
+    headline: Mapped[str] = mapped_column(Text)
+    body: Mapped[str | None] = mapped_column(Text)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    modified_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # when we fetched it
+
+
 # ------------------------------------------------------------------------------ M2: box scores
 
 

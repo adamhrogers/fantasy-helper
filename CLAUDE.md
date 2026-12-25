@@ -37,7 +37,7 @@ uv run fh push test                       # a test notification to the owner's d
 uv run fh brain check [--effort low|medium]  # ONE real, paid Claude call on made-up data, traced (a failed first try may be retried once, so at most two) (you run it in your own Terminal; shows the worst-case cost and asks first; never from Claude Code)
 uv run fh backup run|verify|restore    # copy what can't be rebuilt to the locked backup bucket (the cloud runs it at 09:17); check one; load one into an EMPTY scratch database
 scripts/backup-drill.sh                   # restore the newest real backup into a throwaway local Postgres and compare every table (docs/runbooks/backups.md)
-uv run fh fixtures record                 # re-record redacted fixtures (then update contract test counts)
+uv run fh fixtures record                 # re-record redacted fixtures (then update contract test counts); --news records only the public player news, no login
 scripts/snapshot-schedule.sh status       # snapshot schedule state and logs
 scripts/fh-prod.sh league add ...         # ONE fh command against prod (league|report|doctor only); secrets never touch disk
 scripts/fh-sql.sh "select ..."            # look at prod through the read-only login (docs/runbooks/read-only-access.md)

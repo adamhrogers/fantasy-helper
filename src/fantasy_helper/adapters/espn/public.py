@@ -24,6 +24,12 @@ PLAYER_LIMIT = 1200
 MIN_PROJECTED = 250
 
 
+# Not the Fantasy API, and undocumented (tested 2026-12-25): one player's news, newest first. It
+# answers only for one player at a time.
+NEWS = "https://site.api.espn.com/apis/fantasy/v2/games/fba/news/players"
+NEWS_LIMIT = 50  # the most it returns; two weeks of a star's news, or a season of a bench player's
+
+
 def season_info(client: httpx.Client, season: int) -> RawResponse:
     """Season metadata, including the current scoring period (ESPN counts days)."""
     return get_raw(client, source=SOURCE, dataset="season", url=BASE.format(season=season))
@@ -90,6 +96,20 @@ def game_logs(
         url=BASE.format(season=season) + "/segments/0/leaguedefaults/3",
         params={"view": "kona_player_info"},
         headers={"x-fantasy-filter": json.dumps(player_filter, separators=(",", ":"))},
+    )
+
+
+def player_news(client: httpx.Client, espn_id: str, *, timeout: float | None = None) -> RawResponse:
+    """One player's news feed: RotoWire's notes, mixed with video clips and general columns. One
+    try only: whatever is missed is fetched on the next run (`pipeline.news`)."""
+    return get_raw(
+        client,
+        source=SOURCE,
+        dataset="player_news",
+        url=NEWS,
+        params={"playerId": espn_id, "limit": str(NEWS_LIMIT)},
+        attempts=1,
+        timeout=timeout,
     )
 
 

@@ -52,6 +52,7 @@ from fantasy_helper.observability.healthchecks import heartbeat_from_settings
 from fantasy_helper.pipeline.brain_report import AiStep, add_ai_words
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary, run_daily
 from fantasy_helper.pipeline.freshness import require_snapshot_today
+from fantasy_helper.pipeline.news import NewsBudget
 from fantasy_helper.pipeline.weekly import WeeklyResult, run_weekly, weekly_summary
 from fantasy_helper.storage.raw_store import RawStore
 from fantasy_helper.storage.repositories import brain_attempts, users
@@ -105,10 +106,12 @@ def daily(
         store = open_raw_store(settings)
         events.started()
 
+        news_budget = NewsBudget()  # one for every attempt
+
         def once() -> DailyResult:
             if require_today:
                 require_snapshot_today(store, clock.now())
-            return _run_once(url, key, store, events, dry_run=dry_run)
+            return _run_once(url, key, store, events, dry_run=dry_run, news_budget=news_budget)
 
         result, attempts = run_to_completion(
             once,
@@ -242,7 +245,13 @@ class _RolledBack(Exception):  # noqa: N818 (control flow for --dry-run, not an 
 
 
 def _run_once(
-    url: str, key: bytes, store: RawStore, events: RunEvents, *, dry_run: bool
+    url: str,
+    key: bytes,
+    store: RawStore,
+    events: RunEvents,
+    *,
+    dry_run: bool,
+    news_budget: NewsBudget | None = None,
 ) -> DailyResult:
     try:
         with pipeline_transaction(url) as session, make_client() as client:
@@ -251,6 +260,7 @@ def _run_once(
                 raise fail("no user yet: run `fh league add` first")
             result = run_daily(
                 session, client, store=store, user=owner, key=key, events=events,
+                news_budget=news_budget,
             )  # fmt: skip
             if dry_run:
                 raise _RolledBack(result)  # leaving the transaction by exception rolls it back
