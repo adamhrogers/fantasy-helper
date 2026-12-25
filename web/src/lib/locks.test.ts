@@ -56,7 +56,7 @@ describe('what is left to decide', () => {
   });
 
   it('drops a player once he is locked', () => {
-    expect(week(taps([2, 4])).decisions.map(({ starter }) => starter.name)).toEqual(['Mine Low', 'Mine Done']);
+    expect(week(taps([3, 2], [2, 4])).decisions.map(({ starter }) => starter.name)).toEqual(['Mine Low', 'Mine Done']);
   });
 
   it('takes the advice away once his next game has started, but not the button', () => {

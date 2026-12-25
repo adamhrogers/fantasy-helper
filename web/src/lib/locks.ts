@@ -1,7 +1,7 @@
 // A lock-in league's score and decisions, as they stand right now: what the morning's report saved
 // (every game with its points, ADR 0054) and the locks tapped in the app since. Adding up the
 // points of locked games is the only sum the app does.
-import type { LeagueScreen, LockAdvice, LockGame, LocksOut, LockStarter } from '../api/types';
+import type { LeagueScreen, LockAdvice, LockGame, LockOut, LocksOut, LockStarter, ReportsOut } from '../api/types';
 import { dayList, percent, tenths } from './screen';
 
 /** The game that counts for this player: the first one tapped of those he played this week, the
@@ -17,7 +17,18 @@ export function lockedGame(leagueId: string, starter: LockStarter, locks: LocksO
   return null;
 }
 
-/** One of my players whose last game can still be locked. */
+/** Every lock the reports knew when they were built. A tap goes on top of these when the user's own
+ *  list never loaded, so one tap can't make the others look undone. */
+export function reportLocks(daily: ReportsOut | null): LockOut[] {
+  return (daily?.reports ?? []).flatMap((report) => {
+    const board = report.screen?.locks;
+    return [...(board?.mine ?? []), ...(board?.theirs ?? [])].flatMap(({ player_id, locked_game_id }): LockOut[] =>
+      locked_game_id ? [{ league_id: report.league_id, player_id, game_id: locked_game_id, locked_at: report.generated_at }] : [],
+    );
+  });
+}
+
+/** One of my players whose last game can still be locked, or whose lock was just undone. */
 export interface Decision {
   starter: LockStarter;
   game: LockGame;
@@ -25,6 +36,9 @@ export interface Decision {
    *  thing left to say is whether he was locked in time. */
   advice: LockAdvice | null;
   late: boolean;
+  /** The report had this game locked and the lock was undone since. The report has no call on him,
+   *  so this is the way to put it back. */
+  undone: boolean;
 }
 
 export interface Locked {
@@ -67,10 +81,12 @@ export function lockWeek(leagueId: string, screen: LeagueScreen, locks: LocksOut
   const board = screen.locks;
   if (!board) return null;
   const decisions = board.mine.flatMap((starter): Decision[] => {
-    const game = starter.games.find((g) => g.game_id === starter.lockable_game_id);
-    if (!game || lockedGame(leagueId, starter, locks)) return [];
+    if (lockedGame(leagueId, starter, locks)) return [];
+    const lockable = starter.games.find((g) => g.game_id === starter.lockable_game_id);
+    const game = lockable ?? starter.games.find((g) => g.game_id === starter.locked_game_id);
+    if (!game) return [];
     const late = starter.advice ? new Date(starter.advice.decide_by) <= now : false;
-    return [{ starter, game, late, advice: late ? null : (starter.advice ?? null) }];
+    return [{ starter, game, late, undone: !lockable, advice: late ? null : (starter.advice ?? null) }];
   });
   decisions.sort((a, b) => order(a) - order(b) || b.game.points - a.game.points);
   return {
@@ -92,7 +108,8 @@ export function locksToDecide(week: LockWeek): number {
 }
 
 /** Why to lock or to wait, in a sentence or two. */
-export function lockReason({ starter, advice, late }: Decision): string {
+export function lockReason({ starter, advice, late, undone }: Decision): string {
+  if (undone) return 'You undid this lock. If he is locked after all, tap the lock to put it back.';
   if (late) return 'His next game has started, so this one can’t be locked any more. If you locked it in time, tap the lock.';
   const left = starter.days_left;
   const games = left.length === 0 ? '' : ` ${left.length === 1 ? 'His one game left is' : 'He plays'} ${dayList(left)}.`;

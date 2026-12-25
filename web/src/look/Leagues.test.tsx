@@ -110,6 +110,28 @@ describe('a lock-in league', () => {
     expect(await within(theirs).findByRole('button', { name: 'Mon 38.0' })).toBeInTheDocument();
   });
 
+  it('keeps a player on screen after his lock from an earlier day is undone, so it can be put back', async () => {
+    const { user, api } = await open(LEAGUE_B, lockScreen());
+    await user.click(screen.getByRole('button', { name: 'Mine Locked, Mon 44.5' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    const again = await screen.findByRole('button', { name: 'I locked Mine Locked' });
+    expect(region('Score')).toHaveTextContent('You0.0');
+    await user.click(screen.getByRole('button', { name: /^Mine Locked, 44\.5 on Monday/ }));
+    expect(screen.getByText(/^You undid this lock\./)).toBeInTheDocument();
+    await user.click(again);
+    expect(api.lock).toHaveBeenCalledWith({ league_id: LEAGUE_B.id, player_id: lockStarter(3, '').player_id, game_id: gameId(3, 2) });
+    await waitFor(() => expect(region('Score')).toHaveTextContent('You44.5'));
+  });
+
+  it('adds a tap to the locks the report knew when the list never loaded, and undoes one of them', async () => {
+    const { user } = await open(LEAGUE_B, lockScreen(), { locks: vi.fn(async () => fail('network')) });
+    await user.click(screen.getByRole('button', { name: 'I locked Mine High' }));
+    await waitFor(() => expect(region('Score')).toHaveTextContent('You90.550.5 aheadRivals40.0'));
+    await user.click(screen.getByRole('button', { name: 'Mine Locked, Mon 44.5' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(region('Score')).toHaveTextContent('You46.06.0 aheadRivals40.0'));
+  });
+
   it('shows the locks the report knew when the taps can’t be loaded', async () => {
     await open(LEAGUE_B, lockScreen(), { locks: vi.fn(async () => fail('network')) });
     expect(region('Score')).toHaveTextContent('You44.5');
