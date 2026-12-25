@@ -394,6 +394,16 @@ def test_rules_without_an_add_limit_or_with_none_left_reach_the_saved_sheet(
     assert daily_rows(session, world.league.id) == 2
 
 
+def test_a_per_day_add_limit_counts_only_the_weeks_days_with_a_game(session: Session) -> None:
+    world = streaming_world(session)  # games Monday to Friday, none at the weekend
+    ws = weekly_sheet(session, world.league, WORLD_NOW)
+    limits = AcquisitionLimits(per_matchup_per_day=1.0)
+    rules = ws.rules.model_copy(update={"acquisition_limits": limits})
+    league_data.save_rules(session, world.league.id, RulesRecord(rules=rules), WORLD_NOW)
+    session.flush()
+    assert weekly_sheet(session, world.league, WORLD_NOW).adds_allowed == 5
+
+
 # --------------------------------------------------------------------------- odd days
 
 
