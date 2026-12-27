@@ -17,6 +17,7 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
   - slots: 0–4 positions, 5 G, 6 F, 11 UTIL, 12 BENCH, 13 IR
   - team IDs 1–30 → standard codes; the schedule's abbreviations differ (GS, NO, NY, SA, UTAH, WSH)
 - Transaction IDs are UUIDs (the redactor pseudonymizes them consistently). Add limits are a per-day rate when `matchupLimitPerScoringPeriod` is set, counting only days with an NBA game, rounded. ESPN sends no per-week number, so this comes from every team's `matchupAcquisitionTotals` for weeks 1 to 9 (2026-12-25): the most any team made was 3 in the weeks with a day off (3, 6 and 8) and 4 in full weeks.
+- **Player news (public, no login; tested 2026-12-25, ADR 0058):** `https://site.api.espn.com/apis/fantasy/v2/games/fba/news/players?playerId=<id>&limit=50`. One player a request (without `playerId` it answers 500), newest first, 50 items at most, about 195 KB. `type` is `Rotowire` (the notes: `headline`, and `story` for the body), `Media` (video clips) or `Story` (columns). A note's id belongs to one player. **`lastNewsDate` in `kona_player_info` is the newest RotoWire note's `published`,** to the second.
 
 **Sleeper** (official `/v1` plus undocumented `api.sleeper.com/projections`):
 - `/v1/state/nba` (season "2026", week). `/v1/players/nba`: **at most once a day** (Sleeper's request). **`espn_id`/`yahoo_id` are empty for every NBA player**, but `birth_date` is filled for 1,841 of 1,852 active players.

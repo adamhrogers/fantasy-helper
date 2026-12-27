@@ -21,6 +21,7 @@ from fantasy_helper.adapters.redaction import (
     RedactionLeakError,
     Redactor,
     redact_espn,
+    redact_news,
     redact_sleeper,
 )
 from fantasy_helper.adapters.sleeper import league as sleeper_league
@@ -217,6 +218,19 @@ def _public_fixtures(
                 f"week {state['week']} projections for the kept players"),
     ]  # fmt: skip
     return out
+
+
+NEWS_FIXTURE = "espn_public/player_news.json"
+NEWS_PLAYER = "3112335"  # Nikola Jokic: in the recorded players, with every kind of item
+
+
+def record_news(client: httpx.Client) -> Fixture:
+    """One player's public news feed, its words removed. Needs no league and no login."""
+    return Fixture(
+        NEWS_FIXTURE,
+        redact_news(_json(espn_public.player_news(client, NEWS_PLAYER))),
+        "one player's news feed; the words replaced by their length, links and pictures dropped",
+    )
 
 
 HOW = "uv run fh fixtures record (redacted; see src/fantasy_helper/adapters/redaction.py)"

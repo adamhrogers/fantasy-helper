@@ -122,6 +122,17 @@ class InjuryRecord(DomainModel):
     note: str | None = None
 
 
+class NewsRecord(DomainModel):
+    """One note about one player, in the provider's own words: text to quote, never to trust."""
+
+    player: PlayerKey
+    external_id: str
+    headline: str
+    body: str | None = None
+    published_at: UtcDatetime
+    modified_at: UtcDatetime
+
+
 class ProjectionRecord(DomainModel):
     player: PlayerKey
     per_game: StatLine

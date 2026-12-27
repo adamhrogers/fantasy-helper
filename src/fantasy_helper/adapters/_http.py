@@ -67,11 +67,12 @@ def get_raw(
     backoff_seconds: float = 2.0,
     clock: Clock | None = None,
     sleep: Callable[[float], None] | None = None,
+    timeout: float | None = None,
 ) -> RawResponse:
     """GET with retries on connection errors, 429 and 5xx. Returns the last response, ok or not.
 
     `secret_headers` (cookies, auth) are sent but never recorded in the RawResponse, so they
-    can't reach stored metadata, logs or fixtures.
+    can't reach stored metadata, logs or fixtures. `timeout` replaces the client's own.
 
     Raises httpx.TransportError only if every attempt failed to connect.
     """
@@ -82,7 +83,10 @@ def get_raw(
         try:
             # httpx drops a URL's own query string whenever `params` is passed, even empty.
             response = client.get(
-                url, params=params or None, headers={**headers, **(secret_headers or {})}
+                url,
+                params=params or None,
+                headers={**headers, **(secret_headers or {})},
+                timeout=httpx.USE_CLIENT_DEFAULT if timeout is None else timeout,
             )
         except httpx.TransportError:
             if attempt == attempts:

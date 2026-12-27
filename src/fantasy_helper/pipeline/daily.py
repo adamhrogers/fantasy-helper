@@ -60,6 +60,13 @@ from fantasy_helper.pipeline.ingest import (
 )
 from fantasy_helper.pipeline.league_screen import ScreenParts, build_screen
 from fantasy_helper.pipeline.lock_calls import dedupe_key, lock_or_pass_call
+from fantasy_helper.pipeline.news import (
+    NewsBudget,
+    NewsResult,
+    load_news,
+    news_problems,
+    news_summary,
+)
 from fantasy_helper.pipeline.preflight import held_problems, preflight
 from fantasy_helper.pipeline.reconcile import LeagueCheck, reconcile
 from fantasy_helper.pipeline.retry import classify_exception, outcome
@@ -134,6 +141,7 @@ class DailyResult:
     ingest: IngestReport
     leagues: list[LeagueDaily] = field(default_factory=list)
     checks: list[LeagueCheck] = field(default_factory=list)  # box scores vs the platforms
+    news: NewsResult | None = None  # a failure in it is a warning, never a reason to rerun
 
     @property
     def reports(self) -> list[ReportDocument]:
@@ -162,6 +170,7 @@ def run_daily(
     key: bytes,
     clock: Clock | None = None,
     events: RunEvents | None = None,
+    news_budget: NewsBudget | None = None,
 ) -> DailyResult:
     clock = clock or SystemClock()
     ingest = run_ingest(
@@ -177,9 +186,16 @@ def run_daily(
         log.error("reconcile_failed", error=type(exc).__name__)
     if events is not None:
         events.step("Box scores checked", check_summary(result.checks))
+    user_leagues = leagues.list_for_user(session, user.id)
+    result.news = load_news(
+        session, client, store=store, user_leagues=user_leagues, now=now, budget=news_budget
+    )
+    now = clock.now()  # the news can take minutes, and a call is stamped, and checked, with this
+    if events is not None:
+        events.step("Player news saved", news_summary(result.news))
     failed_in_ingest = {lg.league.id: lg.failure for lg in ingest.leagues if lg.failure}
     loaded = {lg.league.id: lg for lg in ingest.leagues}
-    for league in leagues.list_for_user(session, user.id):
+    for league in user_leagues:
         rules = league_data.latest_rules(session, league.id)
         lock_in = rules is not None and rules[1].lineup_mode is LineupMode.LOCK_IN
         if league.id in failed_in_ingest:
@@ -687,6 +703,8 @@ def daily_summary(result: DailyResult, attempts: int) -> tuple[str, list[str]]:
     if any(lg.moves for lg in result.leagues):
         parts.append(f"Moves: {moves_summary(result.leagues)}")
     parts.append(f"Recap: {recap_summary(result.leagues)}")
+    if result.news is not None and result.news.written:
+        parts.append(f"News: {news_summary(result.news)}")
     gaps = sum(lg.projection_gaps for lg in result.leagues)
     if gaps:
         parts.append(f"No projection for {gaps} player{'s' if gaps > 1 else ''} in your matchups.")
@@ -730,6 +748,7 @@ def daily_summary(result: DailyResult, attempts: int) -> tuple[str, list[str]]:
             f"the engine's moves failed for {n} {platform} league{'s' if n > 1 else ''} (the "
             f"recap is unaffected): {outcome(kind, attempts)}"
         )
+    problems += news_problems(result.news)
     problems += held_problems(
         [(lg.league, lg.held, lg.check_failure) for lg in result.leagues], attempts
     )

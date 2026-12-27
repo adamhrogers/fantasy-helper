@@ -89,6 +89,23 @@ def _contains_token(text: str, value: str) -> bool:
     return value.lower() in text.lower()
 
 
+_NEWS_KEPT = ("id", "type", "published", "lastModified", "playerId")
+_NEWS_TEXT = ("headline", "description", "story")
+
+
+def redact_news(data: Any) -> Any:
+    """One player's news feed without its words. They are RotoWire's and ESPN's, and the repo is
+    public: a fixture needs the shape, the ids and the dates. Everything not listed is dropped."""
+    return {
+        "resultsCount": data["resultsCount"],
+        "feed": [
+            {k: item[k] for k in _NEWS_KEPT if k in item}
+            | {k: f"{k}, {len(item[k])} characters" for k in _NEWS_TEXT if item.get(k)}
+            for item in data["feed"]
+        ],
+    }
+
+
 def redact_espn(data: Any, r: Redactor, *, league_id: str) -> Any:
     data = copy.deepcopy(data)
     if not isinstance(data, dict):

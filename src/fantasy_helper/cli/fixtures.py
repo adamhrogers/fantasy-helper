@@ -2,6 +2,7 @@
 
 `--draft` instead records one Claude reply to the made-up daily sheet (M4 A2): the reply body
 only, redacted to an allowlist and verified before anything is written. It reads no database.
+`--news` instead records one player's public news feed (M4), without its words. No database either.
 """
 
 import uuid
@@ -18,8 +19,10 @@ from fantasy_helper.config import get_settings
 from fantasy_helper.domain.ports import SystemClock
 from fantasy_helper.pipeline.fixtures import (
     FIXTURES_ROOT,
+    NEWS_FIXTURE,
     Fixture,
     record_fixtures,
+    record_news,
     write_fixtures,
 )
 from fantasy_helper.pipeline.onboarding import MissingCredentialsError
@@ -49,11 +52,26 @@ def record(
             help=f"Instead, record one paid Claude reply to the made-up sheet ({DRAFT_FIXTURE}).",
         ),
     ] = False,
+    news: Annotated[
+        bool,
+        typer.Option(
+            "--news",
+            help=f"Instead, record one player's public news, without its words ({NEWS_FIXTURE}).",
+        ),
+    ] = False,
 ) -> None:
     """Fetch every league dataset once, redact it, verify it's clean, then write it."""
+    if (draft or news) and (only or (draft and news)):
+        raise fail("--draft and --news each record one file; use one, without --only")
+    if news:
+        with make_client() as client:
+            fixture = record_news(client)
+        for path in write_fixtures(
+            [fixture], root, SystemClock().now(), only=frozenset({fixture.path})
+        ):
+            typer.echo(f"✓ {path}  {path.stat().st_size / 1024:.1f} KB (words removed)")
+        return
     if draft:
-        if only:
-            raise fail("--draft records one file; it can't be combined with --only")
         _record_draft(root)
         return
     url, key = require_db_and_key(get_settings())
