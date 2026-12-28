@@ -1,6 +1,6 @@
 # ADR 0059: The app opens on its last report, and the server is kept awake
 
-**Status:** Proposed · 2026-12-28 · changes ADR 0009 (nothing from the API was kept on the phone) and builds on ADRs 0020 and 0029
+**Status:** Accepted · 2026-12-28 · changes ADR 0009 (nothing from the API was kept on the phone) and builds on ADRs 0020 and 0029
 
 ## Decision
 Opening the app shows a league in under 2 seconds, even when nobody has used it for hours.
