@@ -26,6 +26,7 @@ from fantasy_helper.cli._common import (
 )
 from fantasy_helper.cli._runs import (
     REQUIRE_SNAPSHOT_TODAY,
+    check_what_went_out,
     finish_run,
     push_report_ready,
     run_to_completion,
@@ -168,6 +169,8 @@ def daily(
                 settings, events, url=url, kind=ReportKind.DAILY, reports=result.reports,
                 now=clock.now(),
             )  # fmt: skip
+            # Then what he sees when he opens it: ranges and photos, on the real report.
+            problems = problems + check_what_went_out(events, url=url, reports=result.reports)
         finish_run(
             events,
             kind=RunKind.DAILY,
