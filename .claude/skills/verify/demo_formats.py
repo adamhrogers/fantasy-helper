@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from demo_points import games, night, pid, rostered
+from demo_points import games, night, pid, rostered, season_view
 
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
@@ -138,7 +138,7 @@ def lock_screen(today: date) -> LeagueScreen:
             rostered("Jaylen Bruntson", "PG", {d[0]: starts, d[2]: starts}, 0),
             rostered("Ayo Dosanto", "BENCH", {d[1]: DayStatus.BENCH}, 0),
         ),
-        locks=board, summary=LOCK_SUMMARY,
+        locks=board, season=season_view(points=True), summary=LOCK_SUMMARY,
     )  # fmt: skip
 
 
@@ -190,6 +190,7 @@ def category_screen(today: date) -> LeagueScreen:
                 bar("FT%", 0.7718, 0.8209, -1, ratio=True), bar("TO", 47, 55, 0.5, lower=True),
             ),
         ),
+        season=season_view(points=False),
         summary=CATEGORY_SUMMARY,
     )  # fmt: skip
 

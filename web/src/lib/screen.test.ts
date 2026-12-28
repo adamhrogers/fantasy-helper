@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bar, card, categoryScreen, LEAGUE_A, LEAGUE_B, lockScreen, move, night, pointsScreen, report, rostered } from '../test-fixtures';
+import { bar, card, categoryScreen, LEAGUE_A, LEAGUE_B, lockScreen, move, night, pointsScreen, report, rostered, seasonMove, seasonView } from '../test-fixtures';
 import {
   againstUsual,
   categoryGap,
@@ -105,6 +105,9 @@ describe('cards the screen has no place for', () => {
   it('keeps a move the screen doesn’t list', () => {
     const other = card({ id: 'ai-move-1', recommendation_id: 'not-on-the-screen' });
     expect(otherCards(report(LEAGUE_A, { cards: [other] }), screen)).toEqual([other]);
+    const season = card({ id: 'season-move-0', kind: 'season_move', recommendation_id: seasonMove(1).recommendation_id });
+    expect(otherCards(report(LEAGUE_A, { cards: [season] }), pointsScreen({ season: seasonView() }))).toEqual([]);
+    expect(otherCards(report(LEAGUE_A, { cards: [season] }), screen)).toEqual([season]);
   });
 });
 

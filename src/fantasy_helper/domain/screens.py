@@ -94,6 +94,38 @@ class ScreenMove(DomainModel):
     confidence: str | None = None
 
 
+class SeasonMove(DomainModel):
+    """One add and drop for the rest of the season, with the numbers logged in the registry
+    (ADR 0061). A categories league has no points to show: `helps` and `costs` name what changes."""
+
+    recommendation_id: UUID
+    add: ScreenPlayer
+    drop: ScreenPlayer
+    gain: float  # a game, in the league's own value
+    ahead: float = Field(ge=0, le=1)  # how often a move like it has paid off
+    # Points leagues: each player's estimate for the rest of the season and his average so far.
+    add_value: float | None = None
+    drop_value: float | None = None
+    add_average: float | None = None
+    drop_average: float | None = None
+    add_last: tuple[float, ...] = ()  # the added player's last few games, oldest first
+    helps: tuple[str, ...] = ()
+    costs: tuple[str, ...] = ()
+
+
+class SeasonView(DomainModel):
+    """Free agents worth more than someone on my team for the rest of the season, whatever this
+    week's schedule says, and how many free agents who played this season weren't judged, and
+    why."""
+
+    moves: tuple[SeasonMove, ...] = ()
+    judged: int = Field(ge=0)
+    hurt: int = Field(default=0, ge=0)  # listed out or suspended
+    few_games: int = Field(default=0, ge=0)
+    idle: int = Field(default=0, ge=0)  # hasn't played lately
+    unmatched: int = Field(default=0, ge=0)  # played, but not matched to this league's platform
+
+
 # ----------------------------------------------------------------------- last night
 
 
@@ -290,6 +322,7 @@ class LeagueScreen(DomainModel):
     games_left: GamesLeft | None = None
     adds: FactAdds | None = None
     moves: tuple[ScreenMove, ...] = ()  # Claude's first, then any it left out of the engine's plan
+    season: SeasonView | None = None  # None: too early in the season, held, or it broke
     night: LastNight | None = None
     roster: tuple[RosterPlayer, ...] = ()
     locks: LockBoard | None = None  # lock-in leagues only

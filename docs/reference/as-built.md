@@ -36,6 +36,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `domain/screens.py`, `pipeline/league_screen.py`, `pipeline/odds_calls.py` | What a league's main screen draws, built by the daily run and saved as `reports.screen`; the matchup-odds call daily and weekly share (ADR 0054). The app draws it. |
 | `pipeline/preflight.py`, `domain/holds.py`, `reports/held.py` (M4) | Whether a league's data is good enough to make calls from, in the daily and the weekly run; the reasons and their wording; the card (ADR 0057). |
 | `pipeline/news.py`, `storage/repositories/news.py` (M4) | The daily run's player news: who has a new note, the raw files, and the `player_news` table (ADR 0058). Not shown anywhere yet. |
+| `engine/season_value.py`, `facts/season.py`, `pipeline/season_calls.py`, `reports/season.py`, `web/src/look/Season.tsx` | The adds worth making for the rest of the season, in every league: the estimate, who can be judged and who was left out, the logged calls, the cards and the app's section (ADR 0061). Not graded yet, and Claude doesn't see them. |
 | `cli/entry.py` | Where `fh` starts. `fh serve` loads only the API, so Cloud Run starts it faster (ADR 0059). |
 | `web/src/lib/saved.ts`, `openTime.ts` | The last report kept on the phone, and how long each open took (ADR 0059). |
 | `pipeline/brain_report.py`, `reports/ai.py` (M4, B2) | The daily run's AI step, after the engine's commit, and the cards it writes (ADR 0052). `pipeline/writer_runs.py` is shared with `fh brain preview`. |

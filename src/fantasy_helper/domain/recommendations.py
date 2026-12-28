@@ -40,6 +40,13 @@ def stream_key(week: int, add: UUID, drop: UUID) -> str:
     return f"stream:{week}:{add}:{drop}"
 
 
+def season_add_key(day: date, add: UUID, drop: UUID) -> str:
+    """The registry's dedupe key for a rest of season add (ADR 0061): one call per league, morning,
+    add and drop. A move still worth making tomorrow is logged again, so the numbers shown are
+    always that morning's."""
+    return f"season_add:{day.isoformat()}:{add}:{drop}"
+
+
 AI_KEY_PREFIX = "ai"
 
 

@@ -12,6 +12,8 @@ const NO_PHOTO = 'AD';
 /** How much of a circle's middle isn't its background: read from a real screenshot, so a picture
  *  the page believes it drew but didn't counts as empty. */
 async function drawn(page: Page, face: Locator): Promise<number> {
+  // In the middle of the screen: at its edge the bar that holds More would cover the circle.
+  await face.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   const shot = await face.screenshot({ animations: 'disabled' });
   return page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
@@ -77,10 +79,11 @@ test('every league and tab: no empty photo, and a range for everyone who played'
   await signIn(page);
   const leagues = await leagueNames(page);
   expect(leagues.length).toBeGreaterThanOrEqual(6);
-  const seen = { faces: 0, ranges: 0 };
+  const seen = { faces: 0, ranges: 0, season: 0 };
   for (const league of leagues) {
     await openLeague(page, league);
     seen.faces += await checkFaces(page, league);
+    seen.season += await page.getByRole('region', { name: 'Rest of season' }).count();
     const more = page.getByRole('button', { name: 'More', exact: true });
     if (!(await more.isVisible())) continue;
     await more.click();
@@ -96,6 +99,7 @@ test('every league and tab: no empty photo, and a range for everyone who played'
   // An app that drew nothing would pass the loops above.
   expect(seen.faces).toBeGreaterThan(50);
   expect(seen.ranges).toBeGreaterThan(10);
+  expect(seen.season).toBe(4); // the busy, quiet, lock-in and categories leagues, not the held one
   expect(problems).toEqual([]);
 });
 

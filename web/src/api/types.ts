@@ -21,6 +21,8 @@ export type RunningTotals = components['schemas']['RunningTotals'];
 /** What a league's main screen draws (ADR 0054): the same facts as the cards, as numbers. */
 export type LeagueScreen = components['schemas']['LeagueScreen'];
 export type ScreenMove = components['schemas']['ScreenMove'];
+export type SeasonMove = components['schemas']['SeasonMove'];
+export type SeasonView = components['schemas']['SeasonView'];
 export type GamesLeft = components['schemas']['GamesLeft'];
 export type LastNight = components['schemas']['LastNight'];
 export type PlayerNight = components['schemas']['PlayerNight'];

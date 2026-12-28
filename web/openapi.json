@@ -87,6 +87,7 @@
       "CardKind": {
         "enum": [
           "move",
+          "season_move",
           "lock_or_pass",
           "signal",
           "recap",
@@ -764,6 +765,16 @@
             },
             "title": "Roster",
             "type": "array"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeasonView"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "summary": {
             "anyOf": [
@@ -1676,6 +1687,158 @@
           "name"
         ],
         "title": "ScreenPlayer",
+        "type": "object"
+      },
+      "SeasonMove": {
+        "additionalProperties": false,
+        "description": "One add and drop for the rest of the season, with the numbers logged in the registry\n(ADR 0061). A categories league has no points to show: `helps` and `costs` name what changes.",
+        "properties": {
+          "add": {
+            "$ref": "#/components/schemas/ScreenPlayer"
+          },
+          "add_average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Add Average"
+          },
+          "add_last": {
+            "default": [],
+            "items": {
+              "type": "number"
+            },
+            "title": "Add Last",
+            "type": "array"
+          },
+          "add_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Add Value"
+          },
+          "ahead": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Ahead",
+            "type": "number"
+          },
+          "costs": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Costs",
+            "type": "array"
+          },
+          "drop": {
+            "$ref": "#/components/schemas/ScreenPlayer"
+          },
+          "drop_average": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop Average"
+          },
+          "drop_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop Value"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "helps": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Helps",
+            "type": "array"
+          },
+          "recommendation_id": {
+            "format": "uuid",
+            "title": "Recommendation Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "recommendation_id",
+          "add",
+          "drop",
+          "gain",
+          "ahead"
+        ],
+        "title": "SeasonMove",
+        "type": "object"
+      },
+      "SeasonView": {
+        "additionalProperties": false,
+        "description": "Free agents worth more than someone on my team for the rest of the season, whatever this\nweek's schedule says, and how many free agents who played this season weren't judged, and\nwhy.",
+        "properties": {
+          "few_games": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Few Games",
+            "type": "integer"
+          },
+          "hurt": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Hurt",
+            "type": "integer"
+          },
+          "idle": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Idle",
+            "type": "integer"
+          },
+          "judged": {
+            "minimum": 0.0,
+            "title": "Judged",
+            "type": "integer"
+          },
+          "moves": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SeasonMove"
+            },
+            "title": "Moves",
+            "type": "array"
+          },
+          "unmatched": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Unmatched",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "judged"
+        ],
+        "title": "SeasonView",
         "type": "object"
       },
       "Standing": {

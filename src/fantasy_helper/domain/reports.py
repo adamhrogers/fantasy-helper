@@ -26,6 +26,7 @@ class ReportKind(StrEnum):
 
 class CardKind(StrEnum):
     MOVE = "move"
+    SEASON_MOVE = "season_move"  # an add for the rest of the season (ADR 0061)
     LOCK_OR_PASS = "lock_or_pass"  # noqa: S105 (lock-or-pass, not a password)
     SIGNAL = "signal"
     RECAP = "recap"

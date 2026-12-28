@@ -14,6 +14,8 @@ import type {
   RosterPlayer,
   RunningTotals,
   ScreenMove,
+  SeasonMove,
+  SeasonView,
 } from './api/types';
 import { vi } from 'vitest';
 
@@ -167,6 +169,28 @@ export function move(n: number, overrides: Partial<ScreenMove> = {}): ScreenMove
 }
 
 /** A points league's screen on the Thursday morning of `runningTotals`, with every part filled. */
+export function seasonMove(n: number, overrides: Partial<SeasonMove> = {}): SeasonMove {
+  return {
+    recommendation_id: id(950 + n),
+    add: { player_id: id(520 + n), name: `Breakout Player${n}` },
+    drop: { player_id: id(620 + n), name: `Fading Player${n}` },
+    gain: 3.4,
+    ahead: 0.63,
+    add_value: 28.6,
+    drop_value: 21.8,
+    add_average: 25.1,
+    drop_average: 23,
+    add_last: [21, 63, 66],
+    helps: [],
+    costs: [],
+    ...overrides,
+  };
+}
+
+export function seasonView(overrides: Partial<SeasonView> = {}): SeasonView {
+  return { moves: [seasonMove(1)], judged: 214, hurt: 31, few_games: 40, idle: 58, unmatched: 0, ...overrides };
+}
+
 export function pointsScreen(overrides: Partial<LeagueScreen> = {}): LeagueScreen {
   return {
     mode: 'points',

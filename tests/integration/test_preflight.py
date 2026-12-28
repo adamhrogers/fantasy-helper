@@ -16,6 +16,7 @@ from fantasy_helper.domain.holds import Hold
 from fantasy_helper.domain.league import League
 from fantasy_helper.domain.reports import CardKind, ReportDocument
 from fantasy_helper.domain.screens import DayStatus
+from fantasy_helper.facts import season as season_facts
 from fantasy_helper.pipeline import daily as daily_pipeline
 from fantasy_helper.pipeline import preflight as preflight_module
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary
@@ -53,6 +54,12 @@ def session(engine: Engine) -> Iterator[Session]:
         session.rollback()
 
 
+@pytest.fixture(autouse=True)
+def rest_of_season_adds_from_day_one(monkeypatch: pytest.MonkeyPatch) -> None:
+    """They start 21 days into a season, and these leagues are days old (ADR 0061)."""
+    monkeypatch.setattr(season_facts, "FIRST_DAYS", 0)
+
+
 def run_both(
     session: Session, league: League, loaded: LeagueResult | None = None
 ) -> tuple[LeagueDaily, LeagueWeekly]:
@@ -76,10 +83,11 @@ def assert_held(session: Session, daily: LeagueDaily, weekly: LeagueWeekly, why:
     assert first.id == HELD_ID
     assert why.why in first.body
     assert rest  # the recap is still there
-    assert not {c.kind for c in rest} & {CardKind.MOVE, CardKind.LOCK_OR_PASS}
+    assert not {c.kind for c in rest} & ADVICE
     screen = daily.report.screen
     assert screen is not None
     assert why.why in screen.warnings[0]
+    assert screen.season is None
     assert (screen.moves, screen.odds_call_id, screen.matchup, screen.totals) == ((),) + (None,) * 3
     # The roster still says who plays when: no forecast at all would read as "no open slot".
     days = {d.status for p in screen.roster for d in p.days}
@@ -245,7 +253,7 @@ def test_a_week_missing_from_the_schedule_holds_the_calls_until_the_season_ends(
 
 # ------------------------------------------------------------- advice is always a logged call
 
-ADVICE = {CardKind.MOVE, CardKind.LOCK_OR_PASS}
+ADVICE = {CardKind.MOVE, CardKind.SEASON_MOVE, CardKind.LOCK_OR_PASS}
 NOT_ADVICE = {
     CardKind.RECAP, CardKind.LEAGUE_MOVES, CardKind.NEWS, CardKind.MATCHUP, CardKind.SELF_REVIEW,
     CardKind.REPORT_CARD, CardKind.OPPONENT_LOCKS, CardKind.HEAD_TO_HEAD,
@@ -260,6 +268,8 @@ def assert_advice_is_logged(session: Session, report: ReportDocument) -> int:
     screen = report.screen
     if screen is not None:
         shown += [m.recommendation_id for m in screen.moves]
+        if screen.season is not None:
+            shown += [m.recommendation_id for m in screen.season.moves]
         if screen.locks is not None:
             shown += [s.advice.recommendation_id for s in screen.locks.mine if s.advice]
         if screen.matchup is not None and screen.matchup.win_probability is not None:

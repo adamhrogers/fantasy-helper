@@ -113,11 +113,13 @@ const LOCK_CARDS = new Set(['lock-in-recap', 'lock-in-none', 'head-to-head']);
  *  couldn't be built. */
 export function otherCards(report: ReportDocument, screen: LeagueScreen): Card[] {
   const moves = new Set(screen.moves.map((move) => move.recommendation_id));
+  const season = new Set(screen.season?.moves.map((move) => move.recommendation_id));
   const calls = new Set(screen.locks?.mine.map((starter) => starter.advice?.recommendation_id));
   const shown = (card: Card): boolean => {
     if (card.id === 'ai-summary') return Boolean(screen.summary);
     if (card.id === 'ai-recap') return Boolean(screen.recap);
     if (card.id === 'engine-plan') return screen.moves.some((move) => move.source === 'engine');
+    if (card.kind === 'season_move') return Boolean(card.recommendation_id && season.has(card.recommendation_id));
     if (card.kind === 'move') return Boolean(card.recommendation_id && moves.has(card.recommendation_id));
     if (card.id === 'daily-mismatch') return screen.warnings.length > 0; // under the yellow line
     if (card.kind === 'lock_or_pass') return Boolean(card.recommendation_id && calls.has(card.recommendation_id));

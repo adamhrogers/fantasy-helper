@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LeagueScreen, ReportDocument, ReportsOut } from '../api/types';
 import { App } from '../App';
-import { card, fail, fakeApi, fakeAuth, LEAGUE_A, LEAGUE_B, ME, move, night, ok, pointsScreen, report, reports } from '../test-fixtures';
+import { card, fail, fakeApi, fakeAuth, LEAGUE_A, LEAGUE_B, ME, move, night, ok, pointsScreen, report, reports, seasonView } from '../test-fixtures';
 
 /** 9:00 AM on Thursday 2026-11-05 in New York: the morning `pointsScreen` was built for. */
 const THURSDAY = new Date('2026-11-05T14:00:00Z');
@@ -27,9 +27,9 @@ async function open(overrides: Partial<LeagueScreen> = {}, { doc = {}, out = {} 
   const api = fakeApi({ reports: vi.fn(async () => ok({ ...reports(DAY, documents), ...out })) });
   const auth = fakeAuth(true);
   const user = userEvent.setup();
-  render(<App auth={auth} api={api} codeSignIn={false} />);
+  const { unmount } = render(<App auth={auth} api={api} codeSignIn={false} />);
   await screen.findByRole('heading', { level: 1, name: LEAGUE_A.name });
-  return { user, api, auth };
+  return { user, api, auth, unmount };
 }
 
 const openMore = async (user: ReturnType<typeof userEvent.setup>, tab?: string) => {
@@ -213,6 +213,35 @@ describe('a league whose calls are on hold', () => {
     await open({ totals: null, matchup: null, moves: [], warnings: ['Today’s calls are on hold: a reason.'] });
     expect(screen.getByText('No forecast to show today.')).toBeInTheDocument();
     expect(screen.queryByText('No matchup to show this week.')).toBeNull();
+  });
+});
+
+describe('the rest of the season', () => {
+  const region = () => within(screen.getByRole('region', { name: 'Rest of season' }));
+
+  it('shows who to add and what it is worth, with the numbers and who was left out a tap away', async () => {
+    const { user } = await open({ season: seasonView() });
+    await user.click(region().getByRole('button', { name: 'Add Breakout Player1, drop Fading Player1, +3.4 points a game. From the engine' }));
+    expect(region().getByText('Breakout Player1 is worth 28.6 a game from here on, averaging 25.1.')).toBeInTheDocument();
+    expect(region().getByText('His last games, newest last: 21.0, 63.0, 66.0.')).toBeInTheDocument();
+    expect(region().getByText(/half the gap.*about 63% of the time/)).toBeInTheDocument();
+    expect(region().getByText('Compared 214 free agents who have played this season. Left out: 31 listed out, 40 with too few games, 58 who haven’t played lately.')).toBeInTheDocument();
+    expect(region().queryByText(/no adds left/)).toBeNull();
+  });
+
+  it('says so when nobody is better, and when there is no add left to use', async () => {
+    const { unmount } = await open({ season: seasonView({ moves: [], judged: 1, hurt: 0, few_games: 0, idle: 0 }), adds: { allowed: 4, left: 0 } });
+    expect(region().getByText('No free agent is clearly better than anyone you have.')).toBeInTheDocument();
+    expect(region().getByText('Compared 1 free agent who has played this season.')).toBeInTheDocument();
+    expect(region().queryByText(/no adds left/)).toBeNull();
+    unmount();
+    await open({ season: seasonView(), adds: { allowed: 4, left: 0 } });
+    expect(region().getByText(/no adds left this week/)).toBeInTheDocument();
+  });
+
+  it('is left out of a report without it', async () => {
+    await open({});
+    expect(screen.queryByRole('region', { name: 'Rest of season' })).toBeNull();
   });
 });
 
