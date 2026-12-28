@@ -117,8 +117,9 @@ function warningsOf(daily: Resource<ReportsOut>, state: Freshness, entries: Entr
   if (daily.data && state.state === 'empty') lines.push('No report has been built yet.');
   if (state.state === 'stale') {
     // After a refresh that failed, nobody knows whether today's was built.
-    const today = checking ? ' Checking for today’s…' : daily.error ? '' : ' Today’s hasn’t been built yet.';
-    lines.push(`This report is from ${formatDay(state.forDate)}.${today}`);
+    const from = `This report is from ${formatDay(state.forDate)}.`;
+    if (checking) lines.push(`Updating… ${from}`); // first, because the line is cut at the phone's edge
+    else lines.push(daily.error ? from : `${from} Today’s hasn’t been built yet.`);
   }
   // One league failing overnight must show whichever league is open: its deadlines don't wait.
   const missing = entries.filter((entry) => !entry.report).map((entry) => entry.name);

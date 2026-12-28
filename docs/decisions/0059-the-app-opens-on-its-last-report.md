@@ -5,13 +5,14 @@
 ## Decision
 Opening the app shows a league in under 2 seconds, even when nobody has used it for hours.
 
-- **The phone keeps the last report,** with the leagues and locks that go with it (`web/src/lib/saved.ts`). The next open draws it at once and replaces it when the server answers. A report from another day says so, and says today's is being checked for.
+- **The phone keeps the last report,** with the leagues and locks that go with it (`web/src/lib/saved.ts`). The next open draws it at once and replaces it when the server answers. A report from another day says so, and says it is updating.
 - **It is shown only to someone this phone still holds a sign-in for.** Signing out, a sign-in that is over, or an account that isn't set up deletes it. A copy written by another version of the app is ignored.
 - **The service worker is unchanged:** it still stores only the app's own files.
 - **The app wakes the server first thing,** with a call to `/livez` while the sign-in is still being checked.
 - **`fh serve` loads only the API** (`cli/entry.py`), and Cloud Run gives it a second CPU while it starts.
 - **A free Google uptime check calls `/livez` every 5 minutes** (`scripts/gcp-setup.sh warm`, run once by Adam), so the server is rarely asleep.
 - **The menu shows how long the open took** on that phone: until a league was drawn, and until it was up to date.
+- **Every pull request that touches the app opens it and times it** (`web/e2e/open-time.spec.ts`, in the App check workflow): the built app, a slowed phone, the server awake, asleep, and with nothing saved. A league that takes over 2 seconds fails it.
 
 ## Why
 Before this, the app showed "Loading…" until the sign-in was checked and three requests had all come back. Cloud Run stops the API when nobody uses it, so the first open after a while also waited for it to start.

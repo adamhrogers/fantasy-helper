@@ -45,11 +45,11 @@ describe('opening the app again', () => {
     expect(readSaved()?.daily).toEqual(titled('New card'));
   });
 
-  it('says it is checking for today’s report while it shows yesterday’s, not that none was built', async () => {
+  it('says it is updating while it shows yesterday’s, not that none was built', async () => {
     saveCopy(titled('Saved card', '2026-11-15'));
     let answer: (result: { ok: true; data: ReportsOut }) => void = () => undefined;
     render(<App auth={fakeAuth(true)} api={fakeApi({ reports: () => new Promise((resolve) => (answer = resolve)) })} codeSignIn={false} />);
-    expect(screen.getByText('This report is from Sun, Nov 15. Checking for today’s…')).toBeInTheDocument();
+    expect(screen.getByText('Updating… This report is from Sun, Nov 15.')).toBeInTheDocument();
     await waitFor(() => answer(ok(titled('Saved card', '2026-11-15'))));
     expect(await screen.findByText('This report is from Sun, Nov 15. Today’s hasn’t been built yet.')).toBeInTheDocument();
   });

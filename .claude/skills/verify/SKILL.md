@@ -98,7 +98,7 @@ First the check that does it by itself, in under a minute. It builds the app, st
 cd web && npm run e2e
 ```
 
-It needs `FH_TEST_DATABASE_URL` and starts and stops both servers itself, so stop your own first. CI runs it in Safari's engine too (`E2E_SAFARI=1`, after `npx playwright install webkit`). When you change what a screen draws, add what must always be there to `web/e2e/display.spec.ts`, and a made-up player who needs it to the demo data. Then look for yourself:
+It needs `FH_TEST_DATABASE_URL` and starts and stops both servers itself, so stop your own first. CI runs it in Safari's engine too (`E2E_SAFARI=1`, after `npx playwright install webkit`). It also fails when the app takes 2 seconds or more to open (`web/e2e/open-time.spec.ts`): find what made it slow, never raise the limit. When you change what a screen draws, add what must always be there to `web/e2e/display.spec.ts`, and a made-up player who needs it to the demo data. Then look for yourself:
 
 Start both in the background. The ports are fixed, because the API only accepts the app from 5183:
 
