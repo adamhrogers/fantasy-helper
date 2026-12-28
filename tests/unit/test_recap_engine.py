@@ -196,6 +196,12 @@ def test_a_usual_game_always_has_a_spread_unless_there_is_nothing_to_go_on(
         assert usual.sd > 0
 
 
+def test_one_tiny_game_and_no_projection_still_gives_a_range_worth_drawing() -> None:
+    value = GameValue.for_league(POINTS, [])
+    usual = usual_game(None, value, history=[1.0], prior_cv=0.3, prior_sd=8.0)
+    assert usual == GameDistribution(1.0, 8.0)  # the league's spread, not 0.3 of a point
+
+
 def test_the_categories_spread_weighs_the_prior_by_the_distributions_prior_games(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

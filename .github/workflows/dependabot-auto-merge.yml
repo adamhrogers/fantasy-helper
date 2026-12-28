@@ -67,7 +67,7 @@ jobs:
             need+=("Image builds and starts")
           fi
           if printf '%s\n' "$files" | grep -q '^web/'; then
-            need+=("Types, lint, tests, build")
+            need+=("Types, lint, tests, build" "Open the app and look")
           fi
           for name in "${need[@]}"; do
             query="$(jq -rn --arg n "$name" '$n | @uri')"
