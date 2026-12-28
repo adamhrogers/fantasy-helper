@@ -46,10 +46,10 @@ What the moves gave, counting each add and drop once from the first morning it w
 | League | Pairs | Shown | Real | Add was better | Best season average instead | Real, before the fix |
 |---|---|---|---|---|---|---|
 | Daily points | 31 | +2.1 | +1.3 | 55% | +1.3 | 0.0 |
-| Lock-in (average game) | 16 | +1.8 | +2.6 | 75% | +1.1 | +0.9 |
+| Lock-in (average game) | 15 | +1.8 | +2.7 | 73% | +1.0 | +0.9 |
 | Categories (index) | 32 | +0.6 | +1.3 | 69% | +1.1 | +1.0 |
 
-- Left out: 5, 4 and 13 pairs where either player has fewer than 3 games since.
+- Left out: 5, 3 and 13 pairs where either player has fewer than 3 games since.
 - **This isn't proof.** The pairs share players, the fix was chosen on these same mornings, and the lead over the simple rule could be luck.
 - **Murray-Boyles** would have been named on 2026-12-19 in the categories league only. In the points leagues one 63 moved his estimate to about 27, and other free agents ranked higher. The second big game would have made him a clear add, for anyone who still had him free. Knowing why he broke out is a job for Claude's own picks, not this.
 
