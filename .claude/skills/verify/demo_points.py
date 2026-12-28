@@ -51,8 +51,9 @@ def player(name: str) -> ScreenPlayer:
 
 def night(name: str, value: float | None, usual: tuple[float, float] | None, *,
           slot: str = "UTIL", owner: str = "You", line: str = "", added_by: str | None = None,
-          added_on: date | None = None) -> PlayerNight:  # fmt: skip
-    """`usual` is (expected, one spread); `line` is "pts reb ast fgm fga"."""
+          added_on: date | None = None, expected: bool = True) -> PlayerNight:  # fmt: skip
+    """`usual` is (his typical game, one spread); `line` is "pts reb ast fgm fga". `expected` is
+    False for a player nobody expected to play, who did anyway."""
     mark = None
     if usual is not None and value is not None:
         gap = (value - usual[0]) / usual[1]
@@ -60,7 +61,8 @@ def night(name: str, value: float | None, usual: tuple[float, float] | None, *,
     keys = ("pts", "reb", "ast", "fgm", "fga")
     return PlayerNight(
         player_id=pid(name), name=name, nba_team="DEN", owner=owner, slot=slot,
-        started=slot != "BENCH", value=value, expected=None if usual is None else usual[0],
+        started=slot != "BENCH", value=value, expected=usual[0] if usual and expected else None,
+        usual=None if usual is None else usual[0],
         low=None if usual is None else round(usual[0] - usual[1], 2),
         high=None if usual is None else round(usual[0] + usual[1], 2),
         mark=mark, line=dict(zip(keys, map(float, line.split()), strict=False)),
@@ -121,6 +123,9 @@ def full_screen(today: date) -> LeagueScreen:
         night("Nico Clayborn", 37.5, (24.6, 6.9), slot="C", line="16 13 2 7 9"),
         night("Pasqual Siakamoto", 33.0, (31.4, 7.4), slot="PF", line="20 7 3 8 14"),
         night("Tyler Hartley", 16.0, (30.1, 8.0), slot="G", line="12 3 2 5 17"),
+        night(
+            "Joey Embleton", 27.0, (39.5, 10.0), slot="BENCH", line="17 6 2 6 15", expected=False
+        ),
         night("Evan Mobleyson", None, (33.0, 8.0), slot="PF"),
         night("Jabari Smithson Jr.", 33.0, (23.0, 7.5), slot="BENCH", line="21 8 1 8 13"),
     )
@@ -194,6 +199,7 @@ def full_screen(today: date) -> LeagueScreen:
             rostered("Evan Mobleyson", "PF", {d[0]: out, d[2]: out}, 9.6),
             rostered("Devonte Bookman", "UTIL", {d[0]: starts, d[3]: starts}, 12.6),
             rostered("Jabari Smithson Jr.", "BENCH", {d[1]: bench}, 0.4),
+            rostered("Joey Embleton", "BENCH", {d[1]: bench}, 8.1),
             rostered("Corey Keller", "BENCH", {d[1]: starts}, -4.2),
             rostered("Ayo Dosanto", "BENCH", {}, -2.8),
         ),

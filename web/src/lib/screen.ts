@@ -175,13 +175,24 @@ export function statLine(line: PlayerNight['line']): string {
   return parts.join(', ');
 }
 
+/** The middle of his usual range: his typical game, or what was expected on a screen saved before
+ *  that had its own field. Null when he has no range. */
+export function usualMiddle(player: PlayerNight): number | null {
+  if (typeof player.low !== 'number' || typeof player.high !== 'number') return null;
+  return player.usual ?? player.expected ?? null;
+}
+
 /** Where his night fell against what he usually does, in a sentence or two. */
 export function againstUsual(player: PlayerNight): string {
   if (typeof player.value !== 'number') return satOut(player) ? 'Expected to play, but sat out.' : 'Didn’t play.';
   const { expected, low, high, mark } = player;
-  if (typeof expected !== 'number') return 'There was no projection for this game.';
-  if (typeof low !== 'number' || typeof high !== 'number') return `Expected ${tenths(expected)}.`;
+  const middle = usualMiddle(player);
+  if (typeof expected !== 'number' && middle === null) return 'There was no projection for this game.';
+  if (typeof low !== 'number' || typeof high !== 'number') return `Expected ${tenths(expected ?? 0)}.`;
   const place = mark === 'above' ? 'Above his usual range. ' : mark === 'below' ? 'Below his usual range. ' : 'A normal night. ';
+  if (typeof expected !== 'number') {
+    return `${place}No game was projected for him, but his usual one is ${tenths(middle ?? 0)}, and most land from ${tenths(low)} to ${tenths(high)}.`;
+  }
   return `${place}Expected ${tenths(expected)}, and most of his games land from ${tenths(low)} to ${tenths(high)}.`;
 }
 

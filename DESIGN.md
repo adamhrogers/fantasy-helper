@@ -61,4 +61,6 @@ This describes the look approved on 2026-12-24: one screen per league, in `web/s
 
 ## Before it's done
 
+A player always has something in his circle (his photo, or his initials until it can be drawn), and everyone who played has a usual range. `npm run e2e` in `web/` opens the app and checks both on every league and tab.
+
 Look at it on a phone-sized screen, in dark and light, with a long league name, a missing photo and a day with no data. The `verify` skill has made-up data for this.

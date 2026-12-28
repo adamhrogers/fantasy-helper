@@ -29,6 +29,7 @@ uv run fh openapi > web/openapi.json      # the API's committed schema (a test f
 cd web && npm ci                          # the phone app: install (Node 24 per web/.node-version; npm 11 per packageManager)
 cd web && npm run dev                     # run it locally; needs web/.env.local (copy web/.env.example)
 cd web && npm run typecheck && npm run lint && npm test && npm run build   # what web.yml runs on a PR
+cd web && npm run e2e                     # open the built app on made-up data and check every league and tab (needs FH_TEST_DATABASE_URL)
 cd web && npm run gen:api                 # regenerate src/api/schema.d.ts after web/openapi.json changes (CI fails on drift)
 uv run fh run daily [--dry-run] [--open]  # ingest, lock-or-pass calls (logged), recap cards, daily report page
 uv run fh run daily --ai                  # the same, then Claude writes each report's words (ADR 0052). PAID, and doesn't ask: Adam runs it, never Claude Code (docs/runbooks/ai-reports.md)

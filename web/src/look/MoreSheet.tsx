@@ -7,6 +7,7 @@ import { weekday } from '../lib/chart';
 import type { LockWeek } from '../lib/locks';
 import {
   againstUsual,
+  usualMiddle,
   lastName,
   leagueNights,
   nightScale,
@@ -136,8 +137,8 @@ function NightTab({ screen, report, stale, espnIds }: TabProps) {
 
 function NightRow({ player, night, at, show, notes, espnIds }: { player: RosterPlayer; night: PlayerNight; at: (value: number) => number; show: (value: number) => string; notes: string[]; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
-  const { value, expected, low, high, mark } = night;
-  const ranged = typeof value === 'number' && typeof expected === 'number' && typeof low === 'number' && typeof high === 'number';
+  const { value, low, high, mark } = night;
+  const middle = usualMiddle(night);
   const bench = night.started === false;
   const stats = statLine(night.line);
   return (
@@ -155,12 +156,14 @@ function NightRow({ player, night, at, show, notes, espnIds }: { player: RosterP
             <span className="lk-cut">{player.name}</span>
             {bench && <span className="lk-bench">Bench</span>}
           </span>
-          {ranged && (
+          {typeof value === 'number' && typeof low === 'number' && typeof high === 'number' && middle !== null ? (
             <span className="lk-range">
               <span className="lk-range-usual" style={{ left: `${at(low)}%`, width: `${at(high) - at(low)}%` }} />
-              <span className="lk-range-middle" style={{ left: `${at(expected)}%` }} />
+              <span className="lk-range-middle" style={{ left: `${at(middle)}%` }} />
               <span className={`lk-range-dot lk-range-${mark ?? 'normal'}`} style={{ left: `${at(value)}%` }} />
             </span>
+          ) : (
+            <span className="lk-no-range">No usual range for this game</span>
           )}
         </span>
         <b className="lk-roster-value">{typeof value === 'number' ? show(value) : '–'}</b>

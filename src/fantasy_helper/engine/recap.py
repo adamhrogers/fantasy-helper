@@ -33,6 +33,7 @@ from fantasy_helper.engine.distributions import (
     blended_mean,
     game_distribution,
     sample_sd,
+    shrunk_sd,
 )
 from fantasy_helper.engine.reconcile import Agreement
 from fantasy_helper.engine.scoring import game_points
@@ -166,14 +167,41 @@ def expected_game(
             projection, value.scoring, history=history, stat_sds={}, prior_cv=prior_cv
         )
     mean = blended_mean(value.of(projection), history)
-    n = len(history)
+    return GameDistribution(mean, _index_sd(history, prior_sd))
+
+
+def _index_sd(history: Sequence[float], prior_sd: float) -> float:
+    """A categories index's spread: the data has weight n and the prior PRIOR_GAMES' worth, as
+    for points."""
     observed = sample_sd(history)
     if observed is None:
-        return GameDistribution(mean, prior_sd)
-    # The data has weight n and the prior PRIOR_GAMES' worth, as for points.
-    return GameDistribution(
-        mean, math.sqrt((n * observed**2 + PRIOR_GAMES * prior_sd**2) / (n + PRIOR_GAMES))
-    )
+        return prior_sd
+    n = len(history)
+    return math.sqrt((n * observed**2 + PRIOR_GAMES * prior_sd**2) / (n + PRIOR_GAMES))
+
+
+def usual_game(
+    season: StatLine | None,
+    value: GameValue,
+    *,
+    history: Sequence[float],
+    prior_cv: float,
+    prior_sd: float,
+) -> GameDistribution | None:
+    """A typical game of his when he plays, for a night nobody expected him to (he was listed
+    out, say, and played anyway): his season projection blended with his own games, or his own
+    games alone when nobody projects his season. None only with neither: his first game."""
+    if season:
+        usual = expected_game(season, value, history=history, prior_cv=prior_cv, prior_sd=prior_sd)
+        assert usual is not None  # noqa: S101 - only a missing projection gives None
+    elif history:
+        mean = sum(history) / len(history)
+        sd = shrunk_sd(history, mean, prior_cv) if value.is_points else _index_sd(history, prior_sd)
+        usual = GameDistribution(mean, sd)
+    else:
+        return None
+    # A points spread is relative, so an average of 0 has none: the league's typical one, then.
+    return usual if usual.sd > 0 else GameDistribution(usual.mean, prior_sd)
 
 
 # ------------------------------------------------------------------- who did what
@@ -192,6 +220,7 @@ class Performance:
     expected: GameDistribution | None = None  # None: nothing to compare against
     owner: str | None = None  # the fantasy team's ID in this league; None: a free agent
     slot: str | None = None  # his slot in that team's lineup that day, when it's known
+    usual: GameDistribution | None = None  # his typical game, expected that night or not
 
     @property
     def expected_to_play(self) -> bool:
@@ -213,13 +242,31 @@ class Performance:
         return gap / self.expected.sd
 
     @property
+    def typical(self) -> GameDistribution | None:
+        """What his night is held against: the expected game. For one who played without being
+        expected to, his usual game, so everyone who played has a range (Embiid, 2026-12-28)."""
+        if self.expected is not None and self.expected_to_play and self.expected.sd > 0:
+            return self.expected
+        return self.usual if self.played else None
+
+    @property
     def usual_range(self) -> tuple[float, float] | None:
-        """Where most of his games land: the expected game, one spread either side. None when he
-        wasn't expected to play, or there is no spread to say."""
-        if self.expected is None or not self.expected_to_play or self.expected.sd <= 0:
+        """Where most of his games land: his typical game, one spread either side. None when he
+        neither played nor was expected to, or there is nothing at all to go on."""
+        typical = self.typical
+        if typical is None or typical.sd <= 0:
             return None
-        reach = USUAL_SPREADS * self.expected.sd
-        return self.expected.mean - reach, self.expected.mean + reach
+        reach = USUAL_SPREADS * typical.sd
+        return typical.mean - reach, typical.mean + reach
+
+    @property
+    def usual_z(self) -> float | None:
+        """How far his night fell from his typical game, in spreads. Unlike `z`, it doesn't need
+        him to have been expected to play, so it never makes a surprise."""
+        typical = self.typical
+        if not self.played or typical is None or typical.sd <= 0:
+            return None
+        return (self.value - typical.mean) / typical.sd
 
 
 def standouts(performances: Iterable[Performance], n: int) -> list[Performance]:

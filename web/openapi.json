@@ -1262,6 +1262,17 @@
             ],
             "title": "Started"
           },
+          "usual": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual"
+          },
           "value": {
             "anyOf": [
               {
