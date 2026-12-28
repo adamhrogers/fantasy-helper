@@ -176,15 +176,6 @@ def daily(
             )  # fmt: skip
             # Then what he sees when he opens it: ranges and photos, on the real report.
             problems = problems + check_what_went_out(events, url=url, reports=result.reports)
-            # Last, because nothing in the reports uses it yet (ADR 0060).
-            ratball = _save_ratball(
-                url, key, store, elapsed=(clock.now() - started).total_seconds()
-            )
-            if ratball.signed_in:
-                events.step("RatBall's projections saved", ratball.detail())
-                typer.echo(ratball.detail())
-                detail = f"{detail} {ratball.detail()}"
-                problems = problems + ratball.problems()
         finish_run(
             events,
             kind=RunKind.DAILY,
@@ -203,7 +194,12 @@ def daily(
         if not dry_run:
             # The weekly overview is next in the morning chain: it starts when this run is done,
             # whatever its result (it checks its own inputs), never before.
-            start_next(settings, events, after="Daily run")
+            try:
+                start_next(settings, events, after="Daily run")
+            finally:  # a day of projections can't be fetched later, whatever the chain does
+                _save_ratball(
+                    settings, url, key, store, elapsed=(clock.now() - started).total_seconds()
+                )
         if failed:
             raise typer.Exit(code=REPORTED_EXIT)  # the events above already told the phone
 
@@ -213,7 +209,7 @@ def daily(
 JOB_SECONDS = 30 * 60
 AI_STEP_SECONDS = 10 * 60
 AFTER_AI_SECONDS = 3 * 60  # left for the page, the push, the run's log and starting `weekly`
-AFTER_RATBALL_SECONDS = 60  # the same, once the page and the push are done
+AFTER_RATBALL_SECONDS = 60  # left for the watchdog's ping, with room to spare
 
 
 def ai_seconds(elapsed: float) -> float:
@@ -227,21 +223,33 @@ def ratball_seconds(elapsed: float) -> float:
     return max(0.0, JOB_SECONDS - AFTER_RATBALL_SECONDS - elapsed)
 
 
-def _save_ratball(url: str, key: bytes, store: RawStore, *, elapsed: float) -> RatballResult:
-    """Save RatBall's and DARKO's projections, for a user who connected RatBall. Never raises."""
+def _save_ratball(
+    settings: Settings, url: str, key: bytes, store: RawStore, *, elapsed: float
+) -> None:
+    """Save RatBall's and DARKO's projections, for a user who connected RatBall (ADR 0060). The
+    run is over by now: its reports are out, it is logged, and the weekly run has been started. So
+    this delays nothing, and what it misses is its own notification. Never raises."""
     try:
         with transaction(url) as session:
             owner = users.get_owner(session)
         if owner is None:
-            return RatballResult()
+            return
         with make_client() as client:
-            return save_projections(
+            result = save_projections(
                 lambda: transaction(url), client, store=store, user_id=owner.id, key=key,
                 seconds=ratball_seconds(elapsed), sleep=_sleep,
             )  # fmt: skip
-    except Exception as exc:  # the reports are out; this can't be what fails the run
+    except Exception as exc:
         log.error("ratball_failed", error=type(exc).__name__)
-        return RatballResult(signed_in=True, failure=classify_exception(exc))
+        result = RatballResult(failure=classify_exception(exc))
+    if not result.signed_in and result.failure is None:
+        return
+    events = events_from_settings(settings, RunKind.DAILY, label="RatBall save")
+    if problems := result.problems():
+        events.warned(problems, result.detail())
+    else:
+        events.succeeded(result.detail())
+    typer.echo(result.detail())
 
 
 def _ai_step(

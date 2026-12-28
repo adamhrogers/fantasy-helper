@@ -3,13 +3,13 @@
 One request a team and source, for every team in the user's ESPN leagues. The answers go to the raw
 store exactly as they came, and nothing reads them yet: no call, report or number depends on them.
 
-It runs after the reports are saved, so it can't delay or cost one. Nothing here raises: what fails
-is counted, and the run's ending says so.
+It runs once the daily run is over, so it can't delay or cost a report. Nothing here raises: what
+fails is counted, and the phone hears.
 """
 
 import json
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -18,11 +18,18 @@ from uuid import UUID
 import httpx
 from sqlalchemy.orm import Session
 
-from fantasy_helper.adapters.ratball import RatballFormatError, RatballMcp, read_tool, refresh
+from fantasy_helper.adapters.ratball import (
+    RatballFormatError,
+    RatballMcp,
+    RatballToolError,
+    read_tool,
+    refresh,
+)
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.league import League, Platform
 from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.runs import FailureKind
+from fantasy_helper.domain.users import Service
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.retry import classify_exception
 from fantasy_helper.storage.raw_store import RawStore, fetched_at_from_key
@@ -38,27 +45,41 @@ SECONDS_BETWEEN = 2.1  # RatBall allows 30 requests a minute
 BUDGET_SECONDS = 180.0  # 40 requests take about 85
 MIN_SECONDS = 30.0  # with less than this left, don't start
 REQUEST_SECONDS = 20.0
-GIVE_UP_AFTER = 3  # failures in a row
+GIVE_UP_AFTER = 3  # failures in a row: from RatBall itself, or about one league
+RATE_LIMIT_SECONDS = 30.0  # it counts by the minute
+STORE_RETRY_SECONDS = 5.0
 
 type Transaction = Callable[[], AbstractContextManager[Session]]
+
+
+@dataclass(frozen=True)
+class _Want:
+    """One team's roster under one source."""
+
+    league: League
+    team: str
+    name: str
+
+    @property
+    def label(self) -> str:
+        return f"{self.league.external_id}/{self.team}"
 
 
 @dataclass
 class RatballResult:
     signed_in: bool = False  # False: this user never connected RatBall, so there's nothing to say
-    already: bool = False  # today's are saved
-    due: int = 0  # answers wanted: teams times sources
+    due: int = 0  # answers wanted that today's files didn't have yet: teams times sources
     saved: int = 0
     failure: FailureKind | None = None  # the last thing that went wrong
 
     def detail(self) -> str:
-        if self.already:
-            return "RatBall: today's projections were already saved."
+        if self.signed_in and not self.due and self.failure is None:
+            return "RatBall: nothing left to save today."
         return f"RatBall: {self.saved} of {self.due} team projections saved."
 
     def problems(self) -> list[str]:
         """For the phone: counts and kinds only (ADR 0011)."""
-        if not self.signed_in or self.already or (self.failure is None and self.saved == self.due):
+        if self.failure is None and self.saved == self.due:
             return []
         if self.failure is FailureKind.AUTH:
             return [
@@ -66,6 +87,8 @@ class RatballResult:
                 "again (docs/runbooks/ratball.md)"
             ]
         why = "time ran out" if self.failure is None else self.failure.describe
+        if not self.due:  # it stopped before the teams were counted
+            return [f"RatBall's projections weren't saved ({why})"]
         return [f"RatBall: {self.due - self.saved} of {self.due} team projections missing ({why})"]
 
 
@@ -86,14 +109,19 @@ def save_projections(
     deadline = monotonic() + min(seconds, BUDGET_SECONDS)
     try:
         with transaction() as session:
-            result.signed_in = credentials.load_ratball(session, user_id, key) is not None
-            wanted = _teams(session, user_id) if result.signed_in else []
+            result.signed_in = credentials.has(session, user_id, Service.RATBALL)
+            teams = _teams(session, user_id) if result.signed_in else []
         if not result.signed_in:
             return result
-        missing = [name for name in BASIS if not _saved_today(store, name, clock)]
-        result.already = not missing
-        result.due = len(wanted) * len(missing)
-        if not result.due or deadline - monotonic() < MIN_SECONDS:
+        have = {name: _saved_today(store, name, clock) for name in BASIS}
+        # Each team under every source before the next team, so if time runs out the sources
+        # still cover the same players.
+        wanted = [
+            want for league, team in teams for name in BASIS
+            if (want := _Want(league, team, name)).label not in have[name]
+        ]  # fmt: skip
+        result.due = len(wanted)
+        if not wanted or deadline - monotonic() < MIN_SECONDS:
             return result
         with transaction() as session:  # its own, so a new refresh token is saved at once
             token = credentials.load_ratball(session, user_id, key)
@@ -102,12 +130,15 @@ def save_projections(
             tokens = refresh(client, token)
             if tokens.refresh is not None:
                 credentials.save_ratball(session, user_id, tokens.refresh, key)
-        mcp = RatballMcp(client, tokens.access, clock=clock)
+        mcp = RatballMcp(client, tokens.access, clock=clock, monotonic=monotonic)
         mcp.connect()
-        _fetch(mcp, wanted, missing, result, store, clock, deadline, monotonic, sleep)
+        answers = _fetch(mcp, wanted, result, deadline, monotonic, sleep)
+        _keep(store, answers, result, clock, sleep)
     except Exception as exc:
         result.failure = _kind(exc)
         log.error("ratball_failed", kind=result.failure.value, error=type(exc).__name__)
+    if result.due and result.saved == result.due:
+        result.failure = None  # a second try got what the first one missed
     log.info("ratball_saved", due=result.due, saved=result.saved)
     return result
 
@@ -126,73 +157,100 @@ def _dataset(name: str) -> str:
     return f"{name}_rosters"
 
 
-def _saved_today(store: RawStore, name: str, clock: Clock) -> bool:
-    """Whether today's file is saved with every team in it (NBA days are Eastern)."""
-    keys = store.keys(SOURCE, _dataset(name))
-    if not keys:
-        return False
+def _saved_today(store: RawStore, name: str, clock: Clock) -> set[str]:
+    """The teams today's files already hold (NBA days are Eastern)."""
     today = clock.now().astimezone(NBA_TIMEZONE).date()
-    if fetched_at_from_key(keys[-1]).astimezone(NBA_TIMEZONE).date() != today:
-        return False
-    return store.meta(keys[-1]).get("complete") is True
+    found: set[str] = set()
+    for key in reversed(store.keys(SOURCE, _dataset(name))):  # newest first
+        if fetched_at_from_key(key).astimezone(NBA_TIMEZONE).date() != today:
+            break
+        found |= set(store.meta(key)["teams"])
+    return found
 
 
 def _fetch(
     mcp: RatballMcp,
-    wanted: Sequence[tuple[League, str]],
-    names: Sequence[str],
+    wanted: Sequence[_Want],
     result: RatballResult,
-    store: RawStore,
-    clock: Clock,
     deadline: float,
     monotonic: Callable[[], float],
     sleep: Callable[[float], None],
-) -> None:
-    """Each team under every source before the next team, so if time runs out the sources still
-    cover the same players. A request that failed is asked once more, after the others."""
-    answers: dict[str, list[bytes]] = {name: [] for name in names}
-    waiting = deque((league, team, name, 1) for league, team in wanted for name in names)
-    in_a_row = 0
-    try:
-        while waiting and in_a_row < GIVE_UP_AFTER:
-            league, team, name, attempt = waiting.popleft()
-            sleep(SECONDS_BETWEEN)
-            left = deadline - monotonic()
-            if left <= 0:
-                return
-            try:
-                found = _ask(mcp, league, team, name, timeout=min(REQUEST_SECONDS, left))
-            except Exception as exc:
-                result.failure = _kind(exc)
-                if result.failure is FailureKind.AUTH:
-                    return
-                in_a_row += 1
-                if attempt == 1 and result.failure.retryable:
-                    waiting.append((league, team, name, 2))
+) -> list[tuple[_Want, bytes]]:
+    """What came, whatever stopped the rest. A request that failed is asked once more, after the
+    others. Being told to slow down isn't a failure: it waits and asks again while there's time."""
+    answers: list[tuple[_Want, bytes]] = []
+    waiting = deque((want, 1) for want in wanted)
+    down = 0  # failures in a row that are about RatBall, not about one league
+    refused: Counter[UUID] = Counter()  # the same, for each league
+    pause = SECONDS_BETWEEN
+    while waiting and down < GIVE_UP_AFTER:
+        want, attempt = waiting.popleft()
+        if refused[want.league.id] >= GIVE_UP_AFTER:
+            continue
+        if monotonic() + pause >= deadline:
+            break
+        sleep(pause)
+        pause = SECONDS_BETWEEN
+        try:
+            found = _ask(mcp, want, timeout=min(REQUEST_SECONDS, deadline - monotonic()))
+        except Exception as exc:
+            kind = result.failure = _kind(exc)
+            if kind is FailureKind.AUTH:
+                break
+            if kind is FailureKind.RATE_LIMITED:
+                waiting.appendleft((want, attempt))
+                pause = RATE_LIMIT_SECONDS
+                continue
+            if isinstance(exc, (RatballToolError, RatballFormatError)):
+                refused[want.league.id] += 1
+                down = 0  # it did answer
             else:
-                answers[name].append(found)
-                in_a_row = 0
-    finally:  # what did come is kept, whatever stopped the rest
-        for name, got in answers.items():
-            if got:
+                down += 1
+            if attempt == 1 and kind.retryable:
+                waiting.append((want, 2))
+        else:
+            answers.append((want, found))
+            down = 0
+            refused[want.league.id] = 0
+    return answers
+
+
+def _keep(
+    store: RawStore,
+    answers: Sequence[tuple[_Want, bytes]],
+    result: RatballResult,
+    clock: Clock,
+    sleep: Callable[[float], None],
+) -> None:
+    """One raw file a source. One that can't be saved doesn't cost the other."""
+    for name in BASIS:
+        got = [(want.label, body) for want, body in answers if want.name == name]
+        if not got:
+            continue
+        body = b'{"rosters":[' + b",".join(b for _, b in got) + b"]}"
+        for attempt in (1, 2):
+            try:
                 store.put(
                     source=SOURCE,
                     dataset=_dataset(name),
                     fetched_at=clock.now(),
-                    body=b'{"rosters":[' + b",".join(got) + b"]}",
-                    meta={
-                        "teams": len(got),
-                        "of": len(wanted),
-                        "complete": len(got) == len(wanted),
-                    },
+                    body=body,
+                    meta={"teams": [label for label, _ in got]},
                 )
+            except Exception as exc:
+                result.failure = _kind(exc)
+                log.error("ratball_not_kept", kind=result.failure.value, attempt=attempt)
+                if attempt == 2 or not result.failure.retryable:
+                    break
+                sleep(STORE_RETRY_SECONDS)
+            else:
                 result.saved += len(got)
-        if result.saved == result.due:
-            result.failure = None  # the second try got it
+                break
 
 
-def _ask(mcp: RatballMcp, league: League, team: str, name: str, *, timeout: float) -> bytes:
+def _ask(mcp: RatballMcp, want: _Want, *, timeout: float) -> bytes:
     """One team's roster under one source: which it was, and the answer as it came."""
+    league, team, name = want.league, want.team, want.name
     answer = mcp.call(
         "get_roster",
         {
@@ -221,4 +279,6 @@ def _ask(mcp: RatballMcp, league: League, team: str, name: str, *, timeout: floa
 def _kind(exc: Exception) -> FailureKind:
     if isinstance(exc, RatballFormatError):
         return FailureKind.FORMAT_CHANGED
+    if isinstance(exc, RatballToolError):  # said in words we don't read, so it may be a blip
+        return FailureKind.BAD_RESPONSE
     return classify_exception(exc)

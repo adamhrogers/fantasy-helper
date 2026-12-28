@@ -18,6 +18,7 @@ from fantasy_helper.cli import ingest as cli_ingest
 from fantasy_helper.cli import run as cli_run
 from fantasy_helper.cli._common import REPORTED_EXIT
 from fantasy_helper.cli.main import app
+from fantasy_helper.config import Settings
 from fantasy_helper.domain.league import League, Platform
 from fantasy_helper.domain.ports import Alert
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind
@@ -103,7 +104,7 @@ def h(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Harness:
         monkeypatch.setattr(module, "_sleep", harness.sleeps.append)
     monkeypatch.setattr(cli_run, "heartbeat_from_settings", heartbeat)
     monkeypatch.setattr(_runs, "check_app", lambda *_a, **_k: AppCheck(leagues=1, players=9))
-    monkeypatch.setattr(cli_run, "_save_ratball", lambda *_a, **_k: RatballResult())
+    monkeypatch.setattr(cli_run, "_save_ratball", lambda *_a, **_k: None)
     monkeypatch.setattr(cli_run, "record_run_safely", lambda _url, run: harness.logged.append(run))
     monkeypatch.setattr(cli_ingest, "_log_run", lambda _url, run: harness.logged.append(run))
     return harness
@@ -718,23 +719,63 @@ def test_the_ai_step_always_leaves_time_to_finish_inside_the_jobs_limit(
     assert cli_run.ai_seconds(elapsed) == allowed
 
 
-def test_ratball_comes_after_the_push_and_can_only_warn(
+def test_ratball_is_last_of_all_and_never_costs_the_run(
     h: Harness, pushes: Pushes, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Nothing in a report uses its numbers, so it never delays or costs one (ADR 0060)."""
+    """Nothing in a report uses its numbers, so the weekly run doesn't wait for it (ADR 0060)."""
     snapshot_from(monkeypatch, tmp_path, today())
     monkeypatch.setattr(cli_run, "run_daily", daily_with_a_report(h))
-    asked: list[int] = []
+    started: list[str] = []
+    with_next_job(monkeypatch, started)
+    seen: list[tuple[int, int, int]] = []
 
-    def save(*_a: object, **_k: object) -> RatballResult:
-        asked.append(len(pushes.calls))
-        return RatballResult(signed_in=True, due=4, saved=1, failure=FailureKind.SERVER_ERROR)
+    def save(*_a: object, **_k: object) -> None:
+        seen.append((len(pushes.calls), len(h.logged), len(started)))
 
     monkeypatch.setattr(cli_run, "_save_ratball", save)
     assert runner.invoke(app, ["run", "daily", "--dry-run"]).exit_code == 0
-    assert asked == []
-    result = runner.invoke(app, ["run", "daily"])
-    assert result.exit_code == 0, result.output
-    assert asked == [1]
-    assert "RatBall: 1 of 4 team projections saved." in result.output
-    assert h.logged[-1].status is RunStatus.DEGRADED
+    assert seen == []
+    logged = len(h.logged)
+    assert runner.invoke(app, ["run", "daily"]).exit_code == 0
+    assert seen == [(1, logged + 1, 1)]
+    # A chain that breaks still leaves the day's projections saved.
+    with_next_job(monkeypatch, [], fails=True)
+    assert runner.invoke(app, ["run", "daily"]).exit_code == REPORTED_EXIT
+    assert len(seen) == 2
+
+
+@pytest.mark.parametrize(
+    ("found", "titles"),
+    [
+        (RatballResult(), []),
+        (RatballResult(signed_in=True, due=4, saved=4), ["RatBall save succeeded"]),
+        (RatballResult(signed_in=True, due=4, saved=1), ["RatBall save finished with warnings"]),
+        (
+            RatballResult(failure=FailureKind.DATABASE),
+            ["RatBall save finished with warnings"],
+        ),
+    ],
+)
+def test_ratball_has_its_own_notification(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, found: RatballResult, titles: list[str]
+) -> None:
+    alerts: list[Alert] = []
+
+    class Recorder:
+        def send(self, alert: Alert) -> None:
+            alerts.append(alert)
+
+    @contextmanager
+    def nothing(*_a: object) -> Iterator[None]:
+        yield None
+
+    monkeypatch.setattr(cli_run, "transaction", nothing)
+    monkeypatch.setattr(cli_run, "make_client", nothing)
+    monkeypatch.setattr("fantasy_helper.cli.run.users.get_owner", lambda _session: OWNER)
+    monkeypatch.setattr(cli_run, "save_projections", lambda *_a, **_k: found)
+    monkeypatch.setattr(
+        cli_run, "events_from_settings",
+        lambda _settings, kind, label=None: RunEvents(kind, Recorder(), label=label),
+    )  # fmt: skip
+    cli_run._save_ratball(Settings(), "url", b"", LocalRawStore(tmp_path), elapsed=0)
+    assert [a.title for a in alerts] == titles

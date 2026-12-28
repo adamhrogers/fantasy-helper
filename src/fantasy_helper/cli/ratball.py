@@ -61,7 +61,10 @@ def connect(
         raise fail(
             f"port {ratball.CALLBACK_PORT} is in use; close what uses it, then retry"
         ) from exc
-    except (ratball.RatballError, ratball.RatballFormatError, httpx.HTTPError, ValueError) as exc:
+    except (
+        ratball.RatballError, ratball.RatballToolError, ratball.RatballFormatError,
+        httpx.HTTPError, ValueError,
+    ) as exc:  # fmt: skip
         raise fail(f"RatBall's sign-in didn't work ({type(exc).__name__}); try again") from exc
     typer.echo("✓ RatBall is connected. Its projections are saved after each morning's reports.")
 

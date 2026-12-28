@@ -10,6 +10,8 @@ import base64
 import hashlib
 import json
 import secrets
+import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -32,6 +34,7 @@ CALLBACK_PORT = 8765
 REDIRECT_URI = f"http://127.0.0.1:{CALLBACK_PORT}/callback"
 PROTOCOL_VERSION = "2025-06-18"
 TIMEOUT_SECONDS = 20.0
+MAX_ANSWER_BYTES = 5_000_000  # a team is about 10 KB
 
 
 class RatballError(Exception):
@@ -40,6 +43,11 @@ class RatballError(Exception):
     def __init__(self, message: str, status_code: int) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+class RatballToolError(Exception):
+    """RatBall answered, but its tool couldn't do it: a league it can't open, or a passing fault.
+    Never holds what RatBall wrote."""
 
 
 class RatballFormatError(Exception):
@@ -140,8 +148,14 @@ class RatballMcp:
     """The few parts of MCP this needs: say hello, then call a tool."""
 
     def __init__(
-        self, client: httpx.Client, access: SecretStr, *, clock: Clock | None = None
+        self,
+        client: httpx.Client,
+        access: SecretStr,
+        *,
+        clock: Clock | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
+        self._monotonic = monotonic
         self._client = client
         self._access = access
         self._clock = clock or SystemClock()
@@ -150,7 +164,7 @@ class RatballMcp:
         self._last_id = 0
 
     def connect(self) -> None:
-        response, message = self._request(
+        headers, message = self._request(
             "initialize",
             {
                 "protocolVersion": PROTOCOL_VERSION,
@@ -161,7 +175,7 @@ class RatballMcp:
         result = json.loads(message).get("result")
         if not isinstance(result, dict):
             raise RatballFormatError("no answer to the greeting")
-        self._session = response.headers.get("mcp-session-id")
+        self._session = headers.get("mcp-session-id")
         self._version = str(result.get("protocolVersion") or PROTOCOL_VERSION)
         self._post({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
@@ -173,16 +187,27 @@ class RatballMcp:
 
     def _request(
         self, method: str, params: dict[str, Any], *, timeout: float = TIMEOUT_SECONDS
-    ) -> tuple[httpx.Response, bytes]:
+    ) -> tuple[httpx.Headers, bytes]:
         self._last_id += 1
-        request_id = self._last_id
-        response = self._post(
-            {"jsonrpc": "2.0", "id": request_id, "method": method, "params": params},
+        headers, message = self._post(
+            {"jsonrpc": "2.0", "id": self._last_id, "method": method, "params": params},
+            request_id=self._last_id,
             timeout=timeout,
         )
-        return response, _message(response, request_id)
+        if message is None:
+            raise RatballFormatError("no answer to the request")
+        return headers, message
 
-    def _post(self, body: dict[str, Any], *, timeout: float = TIMEOUT_SECONDS) -> httpx.Response:
+    def _post(
+        self,
+        body: dict[str, Any],
+        *,
+        request_id: int | None = None,
+        timeout: float = TIMEOUT_SECONDS,
+    ) -> tuple[httpx.Headers, bytes | None]:
+        """Send one message, and read until its answer has come. A server may keep an event stream
+        open after that, or keep it alive without ever answering, and httpx's timeout only limits
+        each read. So the whole answer gets `timeout` seconds."""
         headers = {
             "Authorization": f"Bearer {self._access.get_secret_value()}",
             "Accept": "application/json, text/event-stream",
@@ -191,34 +216,45 @@ class RatballMcp:
             headers["Mcp-Session-Id"] = self._session
         if self._version:
             headers["MCP-Protocol-Version"] = self._version
-        response = self._client.post(
-            MCP_URL, json=body, headers=headers, follow_redirects=False, timeout=timeout
+        deadline = self._monotonic() + timeout
+        with self._client.stream(
+            "POST", MCP_URL, json=body, headers=headers, follow_redirects=False, timeout=timeout
+        ) as response:
+            if response.status_code not in (200, 202):
+                raise RatballError("RatBall refused a request", response.status_code)
+            if request_id is None:
+                return response.headers, None
+            stream = response.headers.get("content-type", "").startswith("text/event-stream")
+            received = b""
+            for chunk in response.iter_bytes():
+                received += chunk
+                if stream and (found := _in_stream(received, request_id)) is not None:
+                    return response.headers, found
+                if len(received) > MAX_ANSWER_BYTES:
+                    raise RatballFormatError("an answer far too long")
+                if self._monotonic() > deadline:
+                    raise httpx.ReadTimeout("the answer took too long")
+            if not stream and _answers(received, request_id):
+                return response.headers, received
+            return response.headers, None
+
+
+def _in_stream(received: bytes, request_id: int) -> bytes | None:
+    """The answer among the events that have fully arrived. An event ends at a blank line, and may
+    spread its data over several lines."""
+    *events, _unfinished = received.replace(b"\r\n", b"\n").split(b"\n\n")
+    for event in events:
+        data = b"\n".join(
+            line[5:].removeprefix(b" ") for line in event.split(b"\n") if line.startswith(b"data:")
         )
-        if response.status_code not in (200, 202):
-            raise RatballError("RatBall refused a request", response.status_code)
-        return response
+        if data.strip() and _answers(data, request_id):
+            return data
+    return None
 
 
-def _message(response: httpx.Response, request_id: int) -> bytes:
-    """The answer to one request, whether it came as plain JSON or as an event stream."""
-    if response.headers.get("content-type", "").startswith("text/event-stream"):
-        # An event ends at a blank line, and may spread its data over several lines.
-        text = response.content.decode().replace("\r\n", "\n")
-        candidates = [
-            "\n".join(
-                line[5:].removeprefix(" ") for line in event.split("\n") if line.startswith("data:")
-            ).encode()
-            for event in text.split("\n\n")
-        ]
-    else:
-        candidates = [response.content]
-    for candidate in candidates:
-        if not candidate.strip():
-            continue
-        data = json.loads(candidate)
-        if isinstance(data, dict) and data.get("id") == request_id:
-            return candidate
-    raise RatballFormatError("no answer to the request")
+def _answers(message: bytes, request_id: int) -> bool:
+    data = json.loads(message)
+    return isinstance(data, dict) and data.get("id") == request_id
 
 
 def read_tool(message: bytes) -> dict[str, Any]:
@@ -226,9 +262,9 @@ def read_tool(message: bytes) -> dict[str, Any]:
     data = json.loads(message)
     result = data.get("result") if isinstance(data, dict) else None
     if not isinstance(result, dict):
-        raise RatballFormatError("an error instead of a result")
+        raise RatballToolError("an error instead of a result")
     if result.get("isError"):
-        raise RatballFormatError("a tool that failed")
+        raise RatballToolError("a tool that failed")
     structured = result.get("structuredContent")
     if isinstance(structured, dict) and "roster" in structured:
         return structured

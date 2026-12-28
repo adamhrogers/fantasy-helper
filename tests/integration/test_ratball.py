@@ -23,8 +23,13 @@ from fantasy_helper.domain.league import League, Platform
 from fantasy_helper.domain.records import TeamRecord
 from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.domain.users import Role, User
-from fantasy_helper.pipeline.ratball import SECONDS_BETWEEN, RatballResult, save_projections
-from fantasy_helper.storage.raw_store import LocalRawStore
+from fantasy_helper.pipeline.ratball import (
+    RATE_LIMIT_SECONDS,
+    SECONDS_BETWEEN,
+    RatballResult,
+    save_projections,
+)
+from fantasy_helper.storage.raw_store import LocalRawStore, RawStoreUnavailableError
 from fantasy_helper.storage.repositories import credentials, league_data, leagues, users
 from fantasy_helper.storage.tables import UserRow
 
@@ -53,6 +58,7 @@ class World:
         self.engine = engine
         self.store = LocalRawStore(tmp_path / "raw")
         self.now = NOW
+        self.key = KEY
         self.seconds = 0.0
         self.token = "first"  # noqa: S105 (made up)
         self.asked: list[dict[str, Any]] = []
@@ -64,15 +70,18 @@ class World:
         )  # fmt: skip
         with self.transaction() as session:
             users.create(session, self.user)
-            for platform in (Platform.ESPN, Platform.SLEEPER):
-                league, _ = leagues.upsert(session, League(
-                    user_id=self.user.id, platform=platform, external_id="77", season=2027,
-                    name="Made up",
-                ))  # fmt: skip
-                league_data.upsert_teams(session, league.id, [
-                    TeamRecord(external_id="1", name="One"),
-                    TeamRecord(external_id="2", name="Two"),
-                ])  # fmt: skip
+        self.add_league("77", "Made up")
+        self.add_league("77", "Made up", Platform.SLEEPER)
+
+    def add_league(self, external_id: str, name: str, platform: Platform = Platform.ESPN) -> None:
+        with self.transaction() as session:
+            league, _ = leagues.upsert(session, League(
+                user_id=self.user.id, platform=platform, external_id=external_id, season=2027,
+                name=name,
+            ))  # fmt: skip
+            league_data.upsert_teams(session, league.id, [
+                TeamRecord(external_id="1", name="One"), TeamRecord(external_id="2", name="Two"),
+            ])  # fmt: skip
 
     def transaction(self) -> AbstractContextManager[Session]:
         @contextmanager
@@ -132,7 +141,7 @@ class World:
 
         return save_projections(
             self.transaction, make_client(transport=httpx.MockTransport(self.handler)),
-            store=self.store, user_id=self.user.id, key=KEY, clock=At(self.now),
+            store=self.store, user_id=self.user.id, key=self.key, clock=At(self.now),
             monotonic=lambda: self.seconds, sleep=sleep, **kwargs,
         )  # fmt: skip
 
@@ -209,7 +218,7 @@ def test_a_second_run_the_same_day_asks_for_nothing(world: World) -> None:
     world.save()
     world.now = NOW + timedelta(hours=3)
     again = world.save()
-    assert again.already
+    assert (again.due, again.failure) == (0, None)
     assert again.problems() == []
     assert world.asked == []
     world.now = NOW + timedelta(days=1)
@@ -257,8 +266,93 @@ def test_a_tool_that_failed_is_not_saved_as_an_answer(world: World) -> None:
         len(world.asked) + 1, {"message": "One's roster is private"}, error=True
     ))  # fmt: skip
     result = world.save()
-    assert result.saved == 0
+    assert (result.saved, result.failure) == (0, FailureKind.BAD_RESPONSE)
+    assert len(world.asked) == 3  # not all four, twice
     assert "private" not in " ".join(result.problems())
+
+
+def test_a_league_ratball_cant_open_doesnt_cost_the_others(world: World) -> None:
+    world.connect()
+    world.add_league("11", "A first league")  # by name, so it is asked about first
+
+    def private(asked: dict[str, Any]) -> httpx.Response | None:
+        if asked["league_id"] == "11":
+            return httpx.Response(200, json=tool(len(world.asked) + 1, {}, error=True))
+        return None
+
+    world.answer = private
+    result = world.save()
+    assert (result.due, result.saved) == (8, 4)
+    assert "4 of 8 team projections missing" in result.problems()[0]
+
+
+def test_a_league_added_later_the_same_day_is_saved_too(world: World) -> None:
+    world.connect()
+    world.save()
+    world.add_league("11", "A new league")
+    world.now = NOW + timedelta(hours=1)
+    assert world.save().saved == 4
+    assert {a["league_id"] for a in world.asked} == {"11"}
+
+
+def test_told_to_slow_down_it_waits_and_asks_again(world: World) -> None:
+    world.connect()
+    told: list[int] = []
+
+    def busy(_asked: dict[str, Any]) -> httpx.Response | None:
+        told.append(1)
+        return httpx.Response(429) if len(told) <= 4 else None
+
+    world.answer = busy
+    result = world.save()
+    assert (result.saved, result.failure) == (4, None)
+    assert world.slept.count(RATE_LIMIT_SECONDS) == 4
+
+
+def test_a_source_that_cant_be_kept_doesnt_cost_the_other(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.connect()
+    put = world.store.put
+    tried: list[str] = []
+
+    def failing(**kwargs: Any) -> str:
+        tried.append(kwargs["dataset"])
+        if kwargs["dataset"] == "ratball_rosters":
+            raise RawStoreUnavailableError("down")
+        return put(**kwargs)
+
+    monkeypatch.setattr(world.store, "put", failing)
+    result = world.save()
+    assert tried == ["ratball_rosters", "ratball_rosters", "darko_rosters"]
+    assert (result.saved, result.failure) == (2, FailureKind.STORAGE_DOWN)
+    assert len(world.files("darko")) == 1
+
+
+def test_a_sign_in_that_cant_be_read_is_heard_about(world: World) -> None:
+    world.connect()
+    world.key = bytes(32)
+    result = world.save()
+    assert result.signed_in
+    assert result.problems()
+
+
+def test_a_stream_that_never_answers_ends_on_time(world: World) -> None:
+    """httpx limits each read, not the whole answer, so a server that only says it's alive would
+    otherwise hold the job until it's killed."""
+    world.connect()
+
+    def alive() -> Iterator[bytes]:
+        while True:
+            world.seconds += 5
+            yield b": still here\n\n"
+
+    world.answer = lambda _asked: httpx.Response(
+        200, headers={"content-type": "text/event-stream"}, content=alive()
+    )
+    result = world.save()
+    assert (result.saved, result.failure) == (0, FailureKind.NETWORK)
+    assert len(world.asked) == 3
 
 
 def test_a_sign_in_that_ran_out_says_what_to_do(world: World) -> None:
