@@ -62,6 +62,7 @@ from fantasy_helper.engine.recap import (
     good_game_line,
     league_sd,
     lineup_total,
+    usual_game,
 )
 from fantasy_helper.engine.reconcile import Agreement
 from fantasy_helper.facts.availability import sitting
@@ -232,6 +233,10 @@ def load_daily(
                         history=history.get(r.player_id, []), prior_cv=prior_cv, prior_sd=prior_sd,
                     ),
                     owner=owner, slot=slot,
+                    usual=usual_game(
+                        book.season.get(r.player_id), value,
+                        history=history.get(r.player_id, []), prior_cv=prior_cv, prior_sd=prior_sd,
+                    ),
                 )
             )  # fmt: skip
         performances.sort(key=lambda p: (-p.value, p.name))

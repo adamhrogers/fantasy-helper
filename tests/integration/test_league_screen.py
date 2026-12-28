@@ -7,6 +7,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from uuid import UUID
 
 import httpx
 import pytest
@@ -40,7 +41,13 @@ from fantasy_helper.pipeline.weekly import week_forecast
 from fantasy_helper.storage.repositories import nba
 from fantasy_helper.storage.repositories import recommendations as recs
 from fantasy_helper.storage.repositories import reports as saved_reports
-from fantasy_helper.storage.tables import NbaGameRow, RecommendationRow, ReportRow
+from fantasy_helper.storage.tables import (
+    NbaGameRow,
+    PlayerGameStatRow,
+    ProjectionValueRow,
+    RecommendationRow,
+    ReportRow,
+)
 from tests.integration.test_daily_recap import (
     CATEGORY_RULES,
     MON,
@@ -77,6 +84,19 @@ def screen_of(out: LeagueDaily) -> LeagueScreen:
     assert out.report is not None
     assert out.report.screen is not None
     return out.report.screen
+
+
+def nothing_known(session: Session, player_id: UUID, day: date) -> bool:
+    """His first game this season, and no season projection: the one case with no usual range."""
+    earlier = select(func.count()).where(
+        PlayerGameStatRow.player_id == player_id,
+        PlayerGameStatRow.game_date < day,
+        PlayerGameStatRow.played,
+    )
+    projected = select(func.count()).where(
+        ProjectionValueRow.player_id == player_id, ProjectionValueRow.game_date.is_(None)
+    )
+    return session.scalar(earlier) == 0 and session.scalar(projected) == 0
 
 
 def odds_rows(session: Session) -> int:
@@ -183,8 +203,20 @@ def test_last_night_has_both_teams_with_expected_and_usual_range(session: Sessio
     e = theirs["Player E"]  # expected to play, and sat out
     assert e.expected is not None
     assert e.mark is None
-    c = mine["Player C"]  # nobody projected him: a score, and nothing to hold it against
-    assert (c.expected, c.low, c.mark) == (None, None, None)
+    # Nobody projected Player C, but he played: his own games give him a range all the same.
+    c = mine["Player C"]
+    assert c.expected is None
+    assert c.usual is not None
+    assert c.mark is not None
+    assert c.low is not None
+    assert c.high is not None
+    assert c.low < c.usual < c.high
+    assert c.mark is not None
+    # Everyone who played has a range and a mark, unless it was his first game and nobody
+    # projected him.
+    for p in night.players():
+        if p.value is not None and p.name != "Player I":
+            assert None not in (p.usual, p.low, p.high, p.mark), p.name
     assert [p.name for p in night.sat_out] == ["Player E"]
     assert night.top[0].name == "Player G"
     assert night.top[0].owner == "Third Team"
@@ -424,6 +456,10 @@ def test_every_recorded_league_saves_a_screen_that_reads_back_the_same(
         assert saved_reports.to_domain(row).screen == screen
         assert len(json.dumps(row.screen)) < 60_000  # it goes to a phone on every open
         assert screen.night is not None
+        # Nobody who played is shown without a usual range, unless there was nothing to go on.
+        for seen in screen.night.players():
+            if seen.value is not None and seen.low is None:
+                assert nothing_known(session, seen.player_id, screen.night.day), seen.name
     assert any(screen_of(lg).roster for lg in result.leagues)
     assert ScreenMode.LOCK_IN in modes
     assert len(modes) > 1

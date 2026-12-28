@@ -1,26 +1,63 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { LEAGUE_A, card, report } from '../test-fixtures';
-import { PlayerPhoto } from './PlayerPhoto';
+import { PlayerPhoto, RETRY_AFTER_MS } from './PlayerPhoto';
 import { ReportCards } from './ReportCards';
 
 const player = { name: 'Nikola Jokic' };
 
 describe('PlayerPhoto', () => {
-  it('shows the initials until the photo has loaded, then only the photo', () => {
+  const imageIn = (container: HTMLElement) => container.querySelector('img') as HTMLImageElement;
+
+  it('keeps the initials until the photo can be drawn, not just until it has loaded', async () => {
     const { container } = render(<PlayerPhoto player={player} espnId="1966" />);
-    const img = container.querySelector('img');
-    expect(img?.src).toContain('/1966.png');
+    const img = imageIn(container);
+    expect(img.src).toContain('/1966.png');
     expect(container).toHaveTextContent('NJ');
-    fireEvent.load(img as HTMLImageElement);
-    expect(container).toHaveTextContent('');
+    let decoded = () => {};
+    img.decode = () => new Promise((resolve) => (decoded = resolve));
+    Object.defineProperty(img, 'naturalWidth', { value: 176 });
+    fireEvent.load(img);
+    expect(container).toHaveTextContent('NJ');
+    expect(img).toHaveClass('photo-waiting');
+    await act(async () => decoded());
+    expect(container.textContent).toBe('');
+    expect(img).not.toHaveClass('photo-waiting');
   });
 
-  it('falls back to the initials when the photo fails, and tries again for another player', () => {
-    const { container, rerender } = render(<PlayerPhoto player={player} espnId="1966" />);
-    fireEvent.error(container.querySelector('img') as HTMLImageElement);
-    expect(container.querySelector('img')).toBeNull();
+  it('shows the initials when the photo loads but can’t be drawn', async () => {
+    const { container } = render(<PlayerPhoto player={player} espnId="1966" />);
+    const img = imageIn(container);
+    img.decode = () => Promise.reject(new Error('EncodingError'));
+    await act(async () => fireEvent.load(img));
     expect(container).toHaveTextContent('NJ');
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('tries a failed photo again, then settles on the initials', () => {
+    vi.useFakeTimers();
+    try {
+      const { container } = render(<PlayerPhoto player={player} espnId="1966" />);
+      for (const wait of RETRY_AFTER_MS) {
+        fireEvent.error(imageIn(container));
+        expect(container.querySelector('img')).toBeNull();
+        expect(container).toHaveTextContent('NJ');
+        act(() => vi.advanceTimersByTime(wait));
+        expect(container.querySelector('img')).not.toBeNull();
+      }
+      fireEvent.error(imageIn(container));
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(container.querySelector('img')).toBeNull();
+      expect(container).toHaveTextContent('NJ');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('starts afresh for another player in the same place', () => {
+    const { container, rerender } = render(<PlayerPhoto player={player} espnId="1966" />);
+    fireEvent.error(imageIn(container));
+    expect(container.querySelector('img')).toBeNull();
     rerender(<PlayerPhoto player={{ name: 'Trey Murphy III' }} espnId="1967" />);
     expect(container.querySelector('img')).not.toBeNull();
   });

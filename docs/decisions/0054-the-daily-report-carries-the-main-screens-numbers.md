@@ -33,3 +33,7 @@ The redesigned app shows a graph, a win bar, photos, usual ranges and shaded cat
 - Backups taken before migration 0011 still restore (`storage/backup.py:COLUMNS_ADDED_AT`).
 - Both teams are sorted by player ID before the week is projected, so an exact tie for a slot can't come out differently in the two runs. Weekly numbers change only in such a tie.
 - The weekly run now usually reports one fewer newly logged call per league.
+
+## Update, 2026-12-28: everyone who played has a usual range
+
+The range was drawn only around what was expected going in, so a player listed out who played anyway had a score and no bar. `PlayerNight.usual` is now the middle of the range: the expected game when there was one, otherwise his typical game (`engine/recap.py:usual_game`), his season projection blended with his own games. `expected` still says what was expected, and a surprise still needs one. The only player without a range is one in his first game whom nobody projected, and the app says so in words. A screen saved before this has no `usual`, so the app falls back to `expected`.

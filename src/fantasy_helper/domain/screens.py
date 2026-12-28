@@ -113,9 +113,13 @@ class PlayerNight(ScreenPlayer):
     slot: str | None = None
     started: bool | None = None  # in a starting slot, so his night counted; None: not known
     value: float | None = None  # None: he didn't play
-    # What was expected going in, and one spread either side of it: his usual range. None when
-    # there was nothing to go on, or he wasn't expected to play.
+    # What was expected going in. None when there was nothing to go on, or he wasn't expected to
+    # play.
     expected: float | None = None
+    # His usual range, and its middle: what was expected, one spread either side. For a player who
+    # played without being expected to, his typical game. So everyone who played has one, except in
+    # a first game nobody projected.
+    usual: float | None = None  # missing from screens saved before 2026-12-28: use `expected`
     low: float | None = None
     high: float | None = None
     mark: Mark | None = None  # None: he didn't play, or has no usual range
@@ -127,8 +131,8 @@ class PlayerNight(ScreenPlayer):
     def _a_range_is_whole(self) -> Self:
         if (self.low is None) != (self.high is None):
             raise ValueError("a usual range has both ends")
-        if self.low is not None and self.expected is None:
-            raise ValueError("a usual range is around what was expected")
+        if self.low is not None and self.expected is None and self.usual is None:
+            raise ValueError("a usual range is around what was expected, or his typical game")
         if self.mark is not None and (self.value is None or self.low is None):
             raise ValueError("a mark compares a night with a usual range")
         return self

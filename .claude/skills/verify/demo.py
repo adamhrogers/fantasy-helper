@@ -8,6 +8,7 @@ Run from the repo root (see SKILL.md):
 
 import os
 import time
+from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -22,7 +23,7 @@ from demo_formats import format_reports, lock_board, told
 from demo_points import held_report, points_reports
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import make_url, text
+from sqlalchemy import make_url, select, text
 from sqlalchemy.orm import Session
 from tests.contract.conftest import recorded
 from tests.unit import test_daily_report as daily
@@ -49,11 +50,12 @@ from fantasy_helper.storage import migrate
 from fantasy_helper.storage.db import make_engine, normalize_url
 from fantasy_helper.storage.repositories import game_locks, league_data, leagues, users
 from fantasy_helper.storage.repositories import reports as saved_reports
-from fantasy_helper.storage.tables import NbaGameRow, PlayerExternalIdRow, PlayerRow
+from fantasy_helper.storage.tables import NbaGameRow, PlayerExternalIdRow, PlayerRow, ReportRow
 
 API = "http://localhost:8010"
 WEB = "http://localhost:5183"
 EMAIL = "demo@example.com"
+NO_PHOTO = {"Ayo Dosanto"}  # ESPN has no number for this one, so the app shows initials
 
 cli = typer.Typer()
 
@@ -141,21 +143,47 @@ def seed(session: Session) -> None:
     reports, players = build(league, user.id)
     for doc in reports:
         saved_reports.save(session, doc)
-    # Photos: the first player gets a real ESPN number (LeBron James's), the rest show initials.
-    espn_ids = iter(["1966"])
     for player_id, (name, game_id) in players.items():
         session.add(PlayerRow(id=player_id, full_name=name, nba_team="DEN", positions=["PG"]))
-        session.flush()
-        if espn_id := next(espn_ids, None):
-            session.add(
-                PlayerExternalIdRow(
-                    source="espn", external_id=espn_id, player_id=player_id, match_method="primary"
-                )
-            )
         session.add(nba_game(game_id, utc_now() - timedelta(days=1)))
     session.add(nba_game(uuid4(), utc_now()))  # so today has a first game
     seed_points_leagues(session, user.id)
     seed_other_leagues(session, user.id)
+    seed_photos(session)
+
+
+def seed_photos(session: Session) -> None:
+    """An ESPN number for every player any saved screen names, except NO_PHOTO. The first is real
+    (LeBron James's). The rest are made up: opened by hand their photos fail, so they show
+    initials, and the browser check (web/e2e) answers for them with made-up pictures."""
+    session.flush()
+    named: dict[str, str] = {}
+    for screen in session.scalars(select(ReportRow.screen).order_by(ReportRow.id)):
+        named |= dict(players_in(screen))
+    there = set(session.scalars(select(PlayerRow.id)))
+    for i, (player_id, name) in enumerate(sorted(named.items(), key=lambda p: p[1])):
+        if UUID(player_id) not in there:
+            session.add(PlayerRow(id=UUID(player_id), full_name=name, nba_team="DEN",
+                                  positions=["PG"]))  # fmt: skip
+            session.flush()
+        if name not in NO_PHOTO:
+            session.add(
+                PlayerExternalIdRow(
+                    source="espn", external_id=str(990_000_000 + i) if i else "1966",
+                    player_id=UUID(player_id), match_method="primary",
+                )
+            )  # fmt: skip
+
+
+def players_in(value: Any) -> Iterator[tuple[str, str]]:
+    """(id, name) of every player anywhere in a saved screen."""
+    if isinstance(value, dict):
+        if "player_id" in value and "name" in value:
+            yield value["player_id"], value["name"]
+        value = list(value.values())
+    if isinstance(value, list):
+        for part in value:
+            yield from players_in(part)
 
 
 def seed_points_leagues(session: Session, user_id: UUID) -> None:

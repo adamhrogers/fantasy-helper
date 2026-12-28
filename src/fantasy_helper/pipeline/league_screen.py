@@ -259,9 +259,9 @@ def _team(sheet: DailySheet, team: str) -> str:
 def _player_night(sheet: DailySheet, p: Performance) -> PlayerNight:
     usual = p.usual_range
     mark = None
-    if usual is not None and p.z is not None:
+    if usual is not None and p.usual_z is not None:
         # From the unrounded gap, so a night listed as a surprise is always marked as one.
-        above, below = p.z >= USUAL_SPREADS, p.z <= -USUAL_SPREADS
+        above, below = p.usual_z >= USUAL_SPREADS, p.usual_z <= -USUAL_SPREADS
         mark = Mark.ABOVE if above else Mark.BELOW if below else Mark.NORMAL
     return PlayerNight(
         player_id=p.player_id,
@@ -272,6 +272,7 @@ def _player_night(sheet: DailySheet, p: Performance) -> PlayerNight:
         started=None if p.slot is None else p.slot not in NON_STARTING_SLOTS,
         value=round(p.value, 2) if p.played else None,
         expected=_round(p.expected.mean) if p.expected and p.expected_to_play else None,
+        usual=None if usual is None or p.typical is None else round(p.typical.mean, 2),
         low=None if usual is None else round(usual[0], 2),
         high=None if usual is None else round(usual[1], 2),
         mark=mark,

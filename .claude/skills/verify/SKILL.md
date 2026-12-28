@@ -92,6 +92,14 @@ After `gen:api`, the rest can run at the same time.
 
 ## 6. Click through the app
 
+First the check that does it by itself, in under a minute. It builds the app, starts the made-up data API, opens every league and every **More** tab in a phone-sized browser, and fails on an empty photo circle, a player who played without a usual range bar, or a page error:
+
+```bash
+cd web && npm run e2e
+```
+
+It needs `FH_TEST_DATABASE_URL` and starts and stops both servers itself, so stop your own first. CI runs it in Safari's engine too (`E2E_SAFARI=1`, after `npx playwright install webkit`). When you change what a screen draws, add what must always be there to `web/e2e/display.spec.ts`, and a made-up player who needs it to the demo data. Then look for yourself:
+
 Start both in the background. The ports are fixed, because the API only accepts the app from 5183:
 
 ```bash

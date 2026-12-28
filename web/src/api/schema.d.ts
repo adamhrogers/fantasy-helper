@@ -661,6 +661,8 @@ export interface components {
             slot?: string | null;
             /** Started */
             started?: boolean | null;
+            /** Usual */
+            usual?: number | null;
             /** Value */
             value?: number | null;
         };

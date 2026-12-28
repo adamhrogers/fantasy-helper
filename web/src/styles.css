@@ -238,6 +238,10 @@ input {
   object-position: center bottom;
 }
 
+.photo-face .photo-waiting {
+  visibility: hidden;
+}
+
 .photo-mark {
   position: absolute;
   right: -0.2rem;

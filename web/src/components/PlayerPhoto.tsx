@@ -1,28 +1,63 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { initialsOf, photoUrl, type CardPlayer } from '../lib/players';
 
-/** One player's photo in a circle, or their initials when ESPN has none, it fails to load, or it is
- *  still loading (the initials sit behind it). */
+/** Tries after a photo fails, and how long to wait before each: a dropped connection is common on a phone. */
+export const RETRY_AFTER_MS = [1_000, 5_000];
+
+/** One player's photo in a circle, or their initials when ESPN has none, it can't be had, or it isn't
+ *  ready to draw yet. There is always one of the two: a circle is never empty.
+ *
+ *  "Loaded" isn't "ready": the browser still has to decode the picture, and Safari can report a
+ *  photo loaded and draw nothing. So the initials go only once it has decoded, and `decoding="sync"`
+ *  has the picture drawn together with everything around it, also when it scrolls back into view. */
 export function PhotoFace({ name, espnId }: { name: string; espnId: string | undefined }) {
   const url = photoUrl(espnId);
-  // The address that failed, not just "failed": a new player in the same place gets a fresh try.
-  const [failed, setFailed] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState<string | null>(null);
+  // Keyed by the address: a new player in the same place starts afresh.
   return (
     <span className="photo-face">
-      {(url === null || loaded !== url) && initialsOf(name)}
-      {url && failed !== url && (
+      {url === null ? initialsOf(name) : <Picture key={url} url={url} name={name} />}
+    </span>
+  );
+}
+
+function Picture({ url, name }: { url: string; name: string }) {
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    const wait = RETRY_AFTER_MS[tries];
+    if (state !== 'failed' || wait === undefined) return;
+    const timer = setTimeout(() => {
+      setTries(tries + 1);
+      setState('loading');
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [state, tries]);
+
+  const decode = async (img: HTMLImageElement) => {
+    try {
+      await img.decode();
+      setState(img.naturalWidth > 0 ? 'ready' : 'failed');
+    } catch {
+      setState('failed');
+    }
+  };
+  return (
+    <>
+      {state !== 'ready' && initialsOf(name)}
+      {state !== 'failed' && (
         <img
+          key={tries}
           src={url}
           alt=""
           width={44}
           height={32}
-          decoding="async"
-          onLoad={() => setLoaded(url)}
-          onError={() => setFailed(url)}
+          decoding="sync"
+          className={state === 'ready' ? undefined : 'photo-waiting'}
+          onLoad={(event) => void decode(event.currentTarget)}
+          onError={() => setState('failed')}
         />
       )}
-    </span>
+    </>
   );
 }
 
