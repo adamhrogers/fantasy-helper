@@ -35,6 +35,8 @@ jobs:
       FH_R2_ACCESS_KEY_ID: ${{ secrets.FH_R2_ACCESS_KEY_ID }}
       FH_R2_SECRET_ACCESS_KEY: ${{ secrets.FH_R2_SECRET_ACCESS_KEY }}
       FH_NTFY_TOPIC: ${{ secrets.FH_NTFY_TOPIC }}
+      # Optional here: without it the run saves everything else and warns (ADR 0062).
+      FH_RATBALL_FILE_URL: ${{ secrets.FH_RATBALL_FILE_URL }}
       # DATABASE_URL (the run log) is added once prod is migrated, in M3 part 2.
     steps:
       # Actions are pinned to commits: this job holds prod secrets (tests/unit/test_workflows.py).

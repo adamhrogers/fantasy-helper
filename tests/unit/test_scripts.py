@@ -237,6 +237,12 @@ def test_the_secrets_script_checks_the_apis_three_values(tmp_path: Path) -> None
         assert done.returncode == 1, bad
     ok = run("gcp-secrets.sh", "fh-supabase-url", stdin="https://abc.supabase.co\n", env=env)
     assert ok.returncode == 0, ok.stderr
+    for bad in ("http://ratball.ca/x", "https://ratball.ca/", "https://ratball.ca.example/x"):
+        done = run("gcp-secrets.sh", "fh-ratball-file-url", stdin=bad + "\n", env=env)
+        assert done.returncode == 1, bad
+    ok = run("gcp-secrets.sh", "fh-ratball-file-url", stdin="https://ratball.ca/made-up\n", env=env)
+    assert ok.returncode == 0, ok.stderr
+    assert "made-up" not in ok.stdout + ok.stderr
     for bad in ("http://app.example.test", "https://app.example.test/x", "app.example.test"):
         done = run("gcp-secrets.sh", "fh-app-origins", stdin=bad + "\n", env=env)
         assert done.returncode == 1, bad

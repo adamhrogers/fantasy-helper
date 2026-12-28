@@ -27,10 +27,8 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
   - `projections/nba/2026/{week}` holds **one row per game** with a date; an **empty `stats` row means not expected to play** (kept as 0 games)
 - League: `/league/{id}`, `/users` (display and team names: redact), `/rosters` (`starters` align with non-BN `roster_positions`; `reserve` = IR; `taxi` excluded), `/matchups/{week}` (only weekly points per player; **no lock-in data**, so locks come from the app's "I locked" tap, for the user's players and the opponent's: ADR 0034, 0037), `/transactions/{week}`.
 
-**RatBall** (MCP server, `https://ratball.ca/mcp`; seen through Claude's connector on 2026-12-27, ADR 0060):
-- Free, read-only, and needs a person's sign-in (OAuth). 30 requests a minute, 10 for `get_matchup`, `analyze_trade` and `find_trades`. ESPN, Yahoo and Fantrax leagues only, **not Sleeper**. A private league works once it's saved on the person's RatBall profile.
-- `get_roster` with `stats` set to `ratball`, `darko` or `espn` gives a whole team's per-game numbers. `stats_basis` names the source used. `team` takes ESPN's team ID.
-- **Shots made and attempted come only for a points league.** A category league and `get_player` give FG% and FT%.
-- `get_player` gives RatBall's own projection only, so there is no DARKO for a free agent.
-- Players come by name and position, with no ID and no NBA team in `get_roster`.
-- Never commit its numbers. `robots.txt` bars `/players/api/` and `/players/data/`, so don't read the site's own data addresses.
+**RatBall's daily file** (address in `FH_RATBALL_FILE_URL`, **never written in this repository**; no login; first read 2026-12-28, ADR 0062):
+- One CSV, about 112 KB, 1,002 rows: 516 players from `RatBall` and 486 from `DARKO` (`source`), with `as_of`, `player_id` (the **NBA's own ID**, which the app doesn't store yet), `name`, `team`, and `MIN` through `FTA` per game.
+- **RatBall's numbers are the average over the rest of the season. DARKO's are for the next game.** Never compare one with the other. `games_left` is filled for RatBall only.
+- **Don't collect in bulk through RatBall's MCP server:** its owner asked for this file to be used instead. `robots.txt` bars `/players/api/` and `/players/data/`.
+- Never commit its numbers. Wherever they're shown, link to RatBall (`https://ratball.ca`) and DARKO (`https://darko.app`).

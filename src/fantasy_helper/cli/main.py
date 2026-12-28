@@ -39,6 +39,7 @@ from fantasy_helper.observability.healthchecks import heartbeat_from_settings
 from fantasy_helper.observability.logs import configure_logging, get_logger
 from fantasy_helper.pipeline.freshness import mark_snapshot_complete
 from fantasy_helper.pipeline.morning import incompleteness
+from fantasy_helper.pipeline.ratball import save_daily_file
 from fantasy_helper.pipeline.snapshot import DATASETS, SnapshotResult, SnapshotSet, run_snapshot
 from fantasy_helper.storage import migrate as migrations
 from fantasy_helper.storage.crypto import generate_key
@@ -221,12 +222,31 @@ def snapshot(
                 urgent=True,
             )
             raise typer.Exit(code=REPORTED_EXIT)
-        if run_set is SnapshotSet.MORNING and not only:  # a partial backfill completes nothing
-            _hand_over(settings, store, result, label)
+        try:
+            if run_set is SnapshotSet.MORNING and not only:  # a partial backfill completes nothing
+                _hand_over(settings, store, result, label)
+        finally:  # after the daily run is started, so it can't hold up a report
+            if not only:
+                _save_ratball(settings, store)
         if result.run.status is not RunStatus.SUCCEEDED or (
             record is not None and not result.recorded
         ):
             raise typer.Exit(code=REPORTED_EXIT)  # the run's own events already said why
+
+
+def _save_ratball(settings: Settings, store: RawStore) -> None:
+    """RatBall's daily file. A problem is a warning of its own: it never fails the snapshot."""
+    if settings.ratball_file_url is not None:
+        with make_client() as client:
+            saved, problem = save_daily_file(client, store, settings.ratball_file_url)
+    elif settings.env == "prod":
+        saved, problem = "Not saved.", "its address isn't set (FH_RATBALL_FILE_URL)"
+    else:
+        return
+    typer.echo(f"{'✓' if problem is None else '✗'} ratball.daily_file: {problem or saved}")
+    if problem is not None:
+        events = events_from_settings(settings, RunKind.SNAPSHOT, label="RatBall save")
+        events.warned([f"RatBall's file: {problem}"], saved)
 
 
 def _hand_over(settings: Settings, store: RawStore, result: SnapshotResult, label: str) -> None:

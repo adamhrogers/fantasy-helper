@@ -85,6 +85,10 @@ class Settings(BaseSettings):
     r2_secret_access_key: SecretStr | None = Field(default=None, alias="FH_R2_SECRET_ACCESS_KEY")
     r2_bucket: str = Field(default="fantasy-helper-raw", alias="FH_R2_BUCKET")
 
+    # Where RatBall's daily file is (ADR 0062). Only the snapshot jobs have it. A secret because
+    # this repository is public and the address opens without a login.
+    ratball_file_url: SecretStr | None = Field(default=None, alias="FH_RATBALL_FILE_URL")
+
     # The backup bucket (ADR 0031): its own bucket and its own token, so the jobs that read the
     # public internet can't reach it. The endpoint is the same account's (FH_R2_ENDPOINT).
     backup_bucket: str = Field(default="fantasy-helper-backups", alias="FH_BACKUP_BUCKET")
