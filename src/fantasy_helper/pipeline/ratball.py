@@ -41,8 +41,8 @@ SOURCE = "ratball"
 # What RatBall calls each source, and how its answer names the numbers it used. The second is
 # checked, so one source's numbers are never saved as another's.
 BASIS = {"ratball": "RatBall projections", "darko": "DARKO projections"}
-SECONDS_BETWEEN = 2.1  # RatBall allows 30 requests a minute
-BUDGET_SECONDS = 180.0  # 40 requests take about 85
+SECONDS_BETWEEN = 2.2  # from one request to the next: RatBall allows 30 a minute
+BUDGET_SECONDS = 300.0  # 40 requests take about 90, or this when each answer takes 7.5
 MIN_SECONDS = 30.0  # with less than this left, don't start
 REQUEST_SECONDS = 20.0
 GIVE_UP_AFTER = 3  # failures in a row: from RatBall itself, or about one league
@@ -82,9 +82,14 @@ class RatballResult:
         if self.failure is None and self.saved == self.due:
             return []
         if self.failure is FailureKind.AUTH:
+            missing = (
+                f"{self.due - self.saved} of {self.due} team projections are missing"
+                if self.saved
+                else "its projections weren't saved"
+            )
             return [
-                "RatBall's sign-in has run out, so its projections weren't saved: connect it "
-                "again (docs/runbooks/ratball.md)"
+                f"RatBall's sign-in has run out, so {missing}: connect it again "
+                "(docs/runbooks/ratball.md)"
             ]
         why = "time ran out" if self.failure is None else self.failure.describe
         if not self.due:  # it stopped before the teams were counted
@@ -177,20 +182,22 @@ def _fetch(
     sleep: Callable[[float], None],
 ) -> list[tuple[_Want, bytes]]:
     """What came, whatever stopped the rest. A request that failed is asked once more, after the
-    others. Being told to slow down isn't a failure: it waits and asks again while there's time."""
+    others. Being told to slow down isn't a failure: it waits and asks again while there's time.
+    An answer's own time counts toward the gap, so a slow RatBall isn't slowed down further."""
     answers: list[tuple[_Want, bytes]] = []
     waiting = deque((want, 1) for want in wanted)
     down = 0  # failures in a row that are about RatBall, not about one league
     refused: Counter[UUID] = Counter()  # the same, for each league
-    pause = SECONDS_BETWEEN
+    ready = monotonic()  # when the next request may go
     while waiting and down < GIVE_UP_AFTER:
         want, attempt = waiting.popleft()
         if refused[want.league.id] >= GIVE_UP_AFTER:
             continue
-        if monotonic() + pause >= deadline:
+        if max(ready, monotonic()) >= deadline:
             break
-        sleep(pause)
-        pause = SECONDS_BETWEEN
+        if (wait := ready - monotonic()) > 0:
+            sleep(wait)
+        ready = monotonic() + SECONDS_BETWEEN
         try:
             found = _ask(mcp, want, timeout=min(REQUEST_SECONDS, deadline - monotonic()))
         except Exception as exc:
@@ -199,7 +206,7 @@ def _fetch(
                 break
             if kind is FailureKind.RATE_LIMITED:
                 waiting.appendleft((want, attempt))
-                pause = RATE_LIMIT_SECONDS
+                ready = monotonic() + RATE_LIMIT_SECONDS
                 continue
             if isinstance(exc, (RatballToolError, RatballFormatError)):
                 refused[want.league.id] += 1

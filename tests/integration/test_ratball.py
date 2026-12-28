@@ -60,6 +60,7 @@ class World:
         self.now = NOW
         self.key = KEY
         self.seconds = 0.0
+        self.takes = 0.0  # seconds an answer takes
         self.token = "first"  # noqa: S105 (made up)
         self.asked: list[dict[str, Any]] = []
         self.answer: Answer = lambda _asked: None
@@ -120,6 +121,7 @@ class World:
             return httpx.Response(202)
         asked = body["params"]["arguments"]
         self.asked.append(asked)
+        self.seconds += self.takes
         special = self.answer(asked)
         if special is not None:
             return special
@@ -193,7 +195,7 @@ def test_every_espn_team_is_saved_under_both_sources(world: World, events: bool)
         ("espn", "1", "ratball"), ("espn", "1", "darko"),
         ("espn", "2", "ratball"), ("espn", "2", "darko"),
     ]  # fmt: skip
-    assert world.slept == [SECONDS_BETWEEN] * 4  # inside 30 a minute
+    assert world.slept == pytest.approx([SECONDS_BETWEEN] * 3)  # inside 30 a minute
     for name in ("ratball", "darko"):
         (saved,) = world.files(name)
         assert [r["team"] for r in saved["rosters"]] == ["1", "2"]
@@ -306,7 +308,22 @@ def test_told_to_slow_down_it_waits_and_asks_again(world: World) -> None:
     world.answer = busy
     result = world.save()
     assert (result.saved, result.failure) == (4, None)
-    assert world.slept.count(RATE_LIMIT_SECONDS) == 4
+    assert sum(s == pytest.approx(RATE_LIMIT_SECONDS) for s in world.slept) == 4
+
+
+def test_a_slow_ratball_isnt_slowed_down_further(world: World) -> None:
+    """Two leagues of ten teams are 40 requests. At 6 seconds an answer they still fit."""
+    world.connect()
+    for number in range(9):
+        world.add_league(str(100 + number), f"League {number}")
+    world.takes = 6.0
+    result = world.save()
+    assert (result.due, result.saved, result.failure) == (40, 40, None)
+    assert world.slept == []
+    world.now = NOW + timedelta(days=1)
+    world.takes = 1.0
+    assert world.save().saved == 40
+    assert world.slept == pytest.approx([SECONDS_BETWEEN - 1.0] * 39)
 
 
 def test_a_source_that_cant_be_kept_doesnt_cost_the_other(
@@ -362,6 +379,15 @@ def test_a_sign_in_that_ran_out_says_what_to_do(world: World) -> None:
     assert result.failure is FailureKind.AUTH
     assert "connect it again" in result.problems()[0]
     assert world.asked == []
+
+
+def test_a_sign_in_that_ends_midway_says_what_is_missing(world: World) -> None:
+    world.connect()
+    world.answer = lambda _asked: httpx.Response(401) if len(world.asked) > 3 else None
+    result = world.save()
+    assert (result.saved, result.failure) == (3, FailureKind.AUTH)
+    (problem,) = result.problems()
+    assert "1 of 4 team projections are missing: connect it again" in problem
 
 
 def test_it_stops_when_ratball_is_down_or_time_runs_out(world: World) -> None:
