@@ -199,7 +199,7 @@ def usual_game(
         usual = GameDistribution(sum(history) / len(history), _index_sd(history, prior_sd))
     else:
         return None
-    # A projected points spread is relative, so a projection of 0 has none: the league's typical one, then.
+    # A projected points spread is relative, so a projection of 0 has none: the league's, then.
     return usual if usual.sd > 0 else GameDistribution(usual.mean, prior_sd)
 
 
