@@ -458,10 +458,11 @@ def test_dependabot_holds_only_deploy_yml_and_waits_for_the_image_and_app_checks
     assert r"grep -E '^\.github/workflows/deploy\.yml$'" in text
     assert "^web/' || true" not in text  # the phone app is no longer held
     assert 'need+=("Image builds and starts")' in text
-    assert 'need+=("Types, lint, tests, build")' in text
+    assert 'need+=("Types, lint, tests, build" "Open the app and look")' in text
     # The names it waits for are the jobs' real names.
     assert "name: Image builds and starts" in (WORKFLOWS / "container.yml").read_text()
     assert "name: Types, lint, tests, build" in (WORKFLOWS / "web.yml").read_text()
+    assert "name: Open the app and look" in (WORKFLOWS / "app-check.yml").read_text()
     assert "checks: read" in text
     assert "completed:success) break" in text  # anything but a pass leaves it open
     merge = text.split("- name: Merge once the required checks pass", 1)[1]

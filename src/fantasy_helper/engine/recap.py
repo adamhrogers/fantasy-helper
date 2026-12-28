@@ -33,7 +33,6 @@ from fantasy_helper.engine.distributions import (
     blended_mean,
     game_distribution,
     sample_sd,
-    shrunk_sd,
 )
 from fantasy_helper.engine.reconcile import Agreement
 from fantasy_helper.engine.scoring import game_points
@@ -171,8 +170,8 @@ def expected_game(
 
 
 def _index_sd(history: Sequence[float], prior_sd: float) -> float:
-    """A categories index's spread: the data has weight n and the prior PRIOR_GAMES' worth, as
-    for points."""
+    """A spread around an absolute prior (a categories index's, and a typical game's with no
+    projection): the data has weight n and the prior PRIOR_GAMES' worth, as for points."""
     observed = sample_sd(history)
     if observed is None:
         return prior_sd
@@ -195,12 +194,12 @@ def usual_game(
         usual = expected_game(season, value, history=history, prior_cv=prior_cv, prior_sd=prior_sd)
         assert usual is not None  # noqa: S101 - only a missing projection gives None
     elif history:
-        mean = sum(history) / len(history)
-        sd = shrunk_sd(history, mean, prior_cv) if value.is_points else _index_sd(history, prior_sd)
-        usual = GameDistribution(mean, sd)
+        # His spread leans on the league's typical one, not on his own average: after one game
+        # worth a point, a relative spread would make the range a sliver.
+        usual = GameDistribution(sum(history) / len(history), _index_sd(history, prior_sd))
     else:
         return None
-    # A points spread is relative, so an average of 0 has none: the league's typical one, then.
+    # A projected points spread is relative, so a projection of 0 has none: the league's, then.
     return usual if usual.sd > 0 else GameDistribution(usual.mean, prior_sd)
 
 
