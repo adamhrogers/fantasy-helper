@@ -39,6 +39,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `cli/entry.py` | Where `fh` starts. `fh serve` loads only the API, so Cloud Run starts it faster (ADR 0059). |
 | `web/src/lib/saved.ts`, `openTime.ts` | The last report kept on the phone, and how long each open took (ADR 0059). |
 | `pipeline/brain_report.py`, `reports/ai.py` (M4, B2) | The daily run's AI step, after the engine's commit, and the cards it writes (ADR 0052). `pipeline/writer_runs.py` is shared with `fh brain preview`. |
+| `adapters/ratball.py`, `pipeline/ratball.py`, `cli/ratball.py` | RatBall's MCP server: the sign-in (`fh league ratball`) and the daily save of its and DARKO's projections, raw only (ADR 0060). Nothing reads them yet. |
 | `cli/` | `fh version | keygen | doctor | snapshot | league add/list | fixtures record | ingest | run daily | run weekly`. |
 | Empty, waiting | `brain`, `delivery`, `api`, `mcp_server` (docstring only). |
 

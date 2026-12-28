@@ -26,3 +26,11 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
   - `projections/nba/2026` holds season **per-game averages** (`gp: 1`)
   - `projections/nba/2026/{week}` holds **one row per game** with a date; an **empty `stats` row means not expected to play** (kept as 0 games)
 - League: `/league/{id}`, `/users` (display and team names: redact), `/rosters` (`starters` align with non-BN `roster_positions`; `reserve` = IR; `taxi` excluded), `/matchups/{week}` (only weekly points per player; **no lock-in data**, so locks come from the app's "I locked" tap, for the user's players and the opponent's: ADR 0034, 0037), `/transactions/{week}`.
+
+**RatBall** (MCP server, `https://ratball.ca/mcp`; seen through Claude's connector on 2026-12-27, ADR 0060):
+- Free, read-only, and needs a person's sign-in (OAuth). 30 requests a minute, 10 for `get_matchup`, `analyze_trade` and `find_trades`. ESPN, Yahoo and Fantrax leagues only, **not Sleeper**. A private league works once it's saved on the person's RatBall profile.
+- `get_roster` with `stats` set to `ratball`, `darko` or `espn` gives a whole team's per-game numbers. `stats_basis` names the source used. `team` takes ESPN's team ID.
+- **Shots made and attempted come only for a points league.** A category league and `get_player` give FG% and FT%.
+- `get_player` gives RatBall's own projection only, so there is no DARKO for a free agent.
+- Players come by name and position, with no ID and no NBA team in `get_roster`.
+- Never commit its numbers. `robots.txt` bars `/players/api/` and `/players/data/`, so don't read the site's own data addresses.

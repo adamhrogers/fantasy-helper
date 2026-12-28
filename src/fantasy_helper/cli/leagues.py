@@ -17,6 +17,7 @@ from fantasy_helper.adapters.sleeper.league import SleeperLookupError
 from fantasy_helper.cli._common import fail as _fail
 from fantasy_helper.cli._common import require_db_and_key as _require
 from fantasy_helper.cli._common import transaction as _transaction
+from fantasy_helper.cli.ratball import connect as connect_ratball
 from fantasy_helper.config import get_settings
 from fantasy_helper.domain.calendar import season_end_year
 from fantasy_helper.domain.league import Platform
@@ -26,6 +27,8 @@ from fantasy_helper.pipeline import onboarding
 from fantasy_helper.storage.repositories import credentials, leagues, users
 
 app = typer.Typer(help="Add and list your fantasy leagues.", no_args_is_help=True)
+
+app.command("ratball")(connect_ratball)  # under `league`, which fh-prod.sh may run
 
 COOKIE_HELP = "docs/runbooks/adding-leagues.md"
 

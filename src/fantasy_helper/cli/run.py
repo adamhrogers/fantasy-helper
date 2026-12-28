@@ -50,14 +50,19 @@ from fantasy_helper.domain.runs import RunKind, RunRecord
 from fantasy_helper.evaluation import rewrites
 from fantasy_helper.observability.events import RunEvents, events_from_settings
 from fantasy_helper.observability.healthchecks import heartbeat_from_settings
+from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.brain_report import AiStep, add_ai_words
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary, run_daily
 from fantasy_helper.pipeline.freshness import require_snapshot_today
 from fantasy_helper.pipeline.news import NewsBudget
+from fantasy_helper.pipeline.ratball import RatballResult, save_projections
+from fantasy_helper.pipeline.retry import classify_exception
 from fantasy_helper.pipeline.weekly import WeeklyResult, run_weekly, weekly_summary
 from fantasy_helper.storage.raw_store import RawStore
 from fantasy_helper.storage.repositories import brain_attempts, users
 from fantasy_helper.storage.repositories.runs import record_run
+
+log = get_logger(__name__)
 
 app = typer.Typer(help="Run the scheduled jobs by hand.", no_args_is_help=True)
 
@@ -189,7 +194,12 @@ def daily(
         if not dry_run:
             # The weekly overview is next in the morning chain: it starts when this run is done,
             # whatever its result (it checks its own inputs), never before.
-            start_next(settings, events, after="Daily run")
+            try:
+                start_next(settings, events, after="Daily run")
+            finally:  # a day of projections can't be fetched later, whatever the chain does
+                _save_ratball(
+                    settings, url, key, store, elapsed=(clock.now() - started).total_seconds()
+                )
         if failed:
             raise typer.Exit(code=REPORTED_EXIT)  # the events above already told the phone
 
@@ -199,12 +209,47 @@ def daily(
 JOB_SECONDS = 30 * 60
 AI_STEP_SECONDS = 10 * 60
 AFTER_AI_SECONDS = 3 * 60  # left for the page, the push, the run's log and starting `weekly`
+AFTER_RATBALL_SECONDS = 60  # left for the watchdog's ping, with room to spare
 
 
 def ai_seconds(elapsed: float) -> float:
     """How long the AI step may take, `elapsed` seconds into the run. Below the time one attempt
     can take, the gateway makes no call at all."""
     return max(0.0, min(AI_STEP_SECONDS, JOB_SECONDS - AFTER_AI_SECONDS - elapsed))
+
+
+def ratball_seconds(elapsed: float) -> float:
+    """How long saving RatBall's projections may take, `elapsed` seconds into the run."""
+    return max(0.0, JOB_SECONDS - AFTER_RATBALL_SECONDS - elapsed)
+
+
+def _save_ratball(
+    settings: Settings, url: str, key: bytes, store: RawStore, *, elapsed: float
+) -> None:
+    """Save RatBall's and DARKO's projections, for a user who connected RatBall (ADR 0060). The
+    run is over by now: its reports are out, it is logged, and the weekly run has been started. So
+    this delays nothing, and what it misses is its own notification. Never raises."""
+    try:
+        with transaction(url) as session:
+            owner = users.get_owner(session)
+        if owner is None:
+            return
+        with make_client() as client:
+            result = save_projections(
+                lambda: transaction(url), client, store=store, user_id=owner.id, key=key,
+                seconds=ratball_seconds(elapsed), sleep=_sleep,
+            )  # fmt: skip
+    except Exception as exc:
+        log.error("ratball_failed", error=type(exc).__name__)
+        result = RatballResult(failure=classify_exception(exc))
+    if not result.signed_in and result.failure is None:
+        return
+    events = events_from_settings(settings, RunKind.DAILY, label="RatBall save")
+    if problems := result.problems():
+        events.warned(problems, result.detail())
+    else:
+        events.succeeded(result.detail())
+    typer.echo(result.detail())
 
 
 def _ai_step(

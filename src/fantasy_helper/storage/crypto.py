@@ -1,4 +1,4 @@
-"""Encryption for platform credentials (ESPN cookies, later Yahoo tokens).
+"""Encryption for platform credentials (ESPN cookies, RatBall's sign-in).
 
 AES-256-GCM with a random nonce per message. Each ciphertext is bound to its owner through
 associated data, so a ciphertext copied onto another user's row won't decrypt. The key is a
@@ -16,6 +16,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from fantasy_helper.domain.league import Platform
+from fantasy_helper.domain.users import Service
 
 KEY_BYTES = 32
 NONCE_BYTES = 12
@@ -41,7 +42,7 @@ def load_key(encoded: str) -> bytes:
     return key
 
 
-def credential_aad(user_id: UUID, platform: Platform) -> bytes:
+def credential_aad(user_id: UUID, platform: Platform | Service) -> bytes:
     """Associated data that ties a credential ciphertext to its owner and platform."""
     return f"fh:credential:{user_id}:{platform.value}".encode()
 
