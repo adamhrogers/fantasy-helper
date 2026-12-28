@@ -30,6 +30,7 @@ from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily
 from fantasy_helper.pipeline.freshness import mark_snapshot_complete
 from fantasy_helper.pipeline.ingest import IngestReport, LeagueResult
 from fantasy_helper.pipeline.notify import NotifyOutcome
+from fantasy_helper.pipeline.ratball import RatballResult
 from fantasy_helper.pipeline.weekly import LeagueWeekly, WeeklyResult
 from fantasy_helper.storage import crypto
 from fantasy_helper.storage.raw_store import LocalRawStore
@@ -102,6 +103,7 @@ def h(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Harness:
         monkeypatch.setattr(module, "_sleep", harness.sleeps.append)
     monkeypatch.setattr(cli_run, "heartbeat_from_settings", heartbeat)
     monkeypatch.setattr(_runs, "check_app", lambda *_a, **_k: AppCheck(leagues=1, players=9))
+    monkeypatch.setattr(cli_run, "_save_ratball", lambda *_a, **_k: RatballResult())
     monkeypatch.setattr(cli_run, "record_run_safely", lambda _url, run: harness.logged.append(run))
     monkeypatch.setattr(cli_ingest, "_log_run", lambda _url, run: harness.logged.append(run))
     return harness
@@ -714,3 +716,25 @@ def test_the_ai_step_always_leaves_time_to_finish_inside_the_jobs_limit(
     elapsed: float, allowed: float
 ) -> None:
     assert cli_run.ai_seconds(elapsed) == allowed
+
+
+def test_ratball_comes_after_the_push_and_can_only_warn(
+    h: Harness, pushes: Pushes, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Nothing in a report uses its numbers, so it never delays or costs one (ADR 0060)."""
+    snapshot_from(monkeypatch, tmp_path, today())
+    monkeypatch.setattr(cli_run, "run_daily", daily_with_a_report(h))
+    asked: list[int] = []
+
+    def save(*_a: object, **_k: object) -> RatballResult:
+        asked.append(len(pushes.calls))
+        return RatballResult(signed_in=True, due=4, saved=1, failure=FailureKind.SERVER_ERROR)
+
+    monkeypatch.setattr(cli_run, "_save_ratball", save)
+    assert runner.invoke(app, ["run", "daily", "--dry-run"]).exit_code == 0
+    assert asked == []
+    result = runner.invoke(app, ["run", "daily"])
+    assert result.exit_code == 0, result.output
+    assert asked == [1]
+    assert "RatBall: 1 of 4 team projections saved." in result.output
+    assert h.logged[-1].status is RunStatus.DEGRADED

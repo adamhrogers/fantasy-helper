@@ -1,5 +1,5 @@
 {
-  "client_id": "https://raw.githubusercontent.com/adamhrogers/fantasy-helper/claude/project-thread-n7kdyw/oauth/ratball-client.json",
+  "client_id": "https://raw.githubusercontent.com/adamhrogers/fantasy-helper/main/oauth/ratball-client.json",
   "client_name": "Fantasy Helper",
   "client_uri": "https://github.com/adamhrogers/fantasy-helper",
   "redirect_uris": [

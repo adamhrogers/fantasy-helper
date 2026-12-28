@@ -50,14 +50,19 @@ from fantasy_helper.domain.runs import RunKind, RunRecord
 from fantasy_helper.evaluation import rewrites
 from fantasy_helper.observability.events import RunEvents, events_from_settings
 from fantasy_helper.observability.healthchecks import heartbeat_from_settings
+from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.brain_report import AiStep, add_ai_words
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary, run_daily
 from fantasy_helper.pipeline.freshness import require_snapshot_today
 from fantasy_helper.pipeline.news import NewsBudget
+from fantasy_helper.pipeline.ratball import RatballResult, save_projections
+from fantasy_helper.pipeline.retry import classify_exception
 from fantasy_helper.pipeline.weekly import WeeklyResult, run_weekly, weekly_summary
 from fantasy_helper.storage.raw_store import RawStore
 from fantasy_helper.storage.repositories import brain_attempts, users
 from fantasy_helper.storage.repositories.runs import record_run
+
+log = get_logger(__name__)
 
 app = typer.Typer(help="Run the scheduled jobs by hand.", no_args_is_help=True)
 
@@ -171,6 +176,15 @@ def daily(
             )  # fmt: skip
             # Then what he sees when he opens it: ranges and photos, on the real report.
             problems = problems + check_what_went_out(events, url=url, reports=result.reports)
+            # Last, because nothing in the reports uses it yet (ADR 0060).
+            ratball = _save_ratball(
+                url, key, store, elapsed=(clock.now() - started).total_seconds()
+            )
+            if ratball.signed_in:
+                events.step("RatBall's projections saved", ratball.detail())
+                typer.echo(ratball.detail())
+                detail = f"{detail} {ratball.detail()}"
+                problems = problems + ratball.problems()
         finish_run(
             events,
             kind=RunKind.DAILY,
@@ -199,12 +213,35 @@ def daily(
 JOB_SECONDS = 30 * 60
 AI_STEP_SECONDS = 10 * 60
 AFTER_AI_SECONDS = 3 * 60  # left for the page, the push, the run's log and starting `weekly`
+AFTER_RATBALL_SECONDS = 60  # the same, once the page and the push are done
 
 
 def ai_seconds(elapsed: float) -> float:
     """How long the AI step may take, `elapsed` seconds into the run. Below the time one attempt
     can take, the gateway makes no call at all."""
     return max(0.0, min(AI_STEP_SECONDS, JOB_SECONDS - AFTER_AI_SECONDS - elapsed))
+
+
+def ratball_seconds(elapsed: float) -> float:
+    """How long saving RatBall's projections may take, `elapsed` seconds into the run."""
+    return max(0.0, JOB_SECONDS - AFTER_RATBALL_SECONDS - elapsed)
+
+
+def _save_ratball(url: str, key: bytes, store: RawStore, *, elapsed: float) -> RatballResult:
+    """Save RatBall's and DARKO's projections, for a user who connected RatBall. Never raises."""
+    try:
+        with transaction(url) as session:
+            owner = users.get_owner(session)
+        if owner is None:
+            return RatballResult()
+        with make_client() as client:
+            return save_projections(
+                lambda: transaction(url), client, store=store, user_id=owner.id, key=key,
+                seconds=ratball_seconds(elapsed), sleep=_sleep,
+            )  # fmt: skip
+    except Exception as exc:  # the reports are out; this can't be what fails the run
+        log.error("ratball_failed", error=type(exc).__name__)
+        return RatballResult(signed_in=True, failure=classify_exception(exc))
 
 
 def _ai_step(
