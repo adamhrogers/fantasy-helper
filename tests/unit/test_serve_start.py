@@ -1,6 +1,7 @@
 """The API starts while someone waits for the app to open (ADR 0059), so `fh serve` must not load
 what only the other commands need. A real process, because this one has already loaded it all."""
 
+import re
 import subprocess
 import sys
 
@@ -16,7 +17,7 @@ def run(code: str) -> str:
         [sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=False
     )
     assert done.returncode == 0, done.stderr
-    return done.stdout
+    return re.sub(r"\x1b\[[0-9;]*m", "", done.stdout)  # GitHub's runner gets colored help
 
 
 def test_serve_starts_without_the_modules_only_other_commands_need() -> None:
