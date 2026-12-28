@@ -407,6 +407,7 @@ describe('when there is no screen to draw', () => {
     expect(await screen.findByText('No report was built for this league for Thu, Nov 5.')).toBeInTheDocument();
     unmount();
 
+    window.localStorage.clear(); // as on a phone that has nothing saved from the open before
     const failing = render(<App auth={fakeAuth(true)} api={fakeApi({ reports: vi.fn(async () => fail('server', 'The server had a problem.')) })} codeSignIn={false} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('The server had a problem.');
     failing.unmount();

@@ -1,0 +1,91 @@
+// Opening on the copy saved on the phone (ADR 0059): shown at once, replaced by the server's answer,
+// and never left behind for someone who isn't signed in.
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App } from './App';
+import type { ReportsOut } from './api/types';
+import { readSaved, save } from './lib/saved';
+import { LEAGUE_A, ME, NOW, card, fail, fakeApi, fakeAuth, ok, report, reports } from './test-fixtures';
+
+const titled = (title: string, day = '2026-11-16') =>
+  reports(day, [report(LEAGUE_A, { id: title, for_date: day, cards: [card({ title })] })]);
+const saveCopy = (daily = titled('Saved card')) => save({ me: ME, daily, locks: null, at: NOW });
+
+/** Someone whose sign-in is still being checked. */
+function checking() {
+  const auth = fakeAuth(true);
+  let answer: (signedIn: boolean) => void = () => undefined;
+  auth.watch.mockImplementation((onChange: (signedIn: boolean) => void) => {
+    answer = onChange;
+    return () => undefined;
+  });
+  return Object.assign(auth, { answer: (signedIn: boolean) => answer(signedIn) });
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+});
+afterEach(() => vi.useRealTimers());
+
+describe('opening the app again', () => {
+  it('shows the saved report at once, while the sign-in and the server are still answering', () => {
+    saveCopy();
+    render(<App auth={checking()} api={fakeApi({ reports: () => new Promise(() => undefined) })} codeSignIn={false} />);
+    expect(screen.getByText('Saved card')).toBeInTheDocument(); // no waiting: the first thing drawn
+  });
+
+  it('replaces it with the server’s answer, and saves that for next time', async () => {
+    saveCopy();
+    render(<App auth={fakeAuth(true)} api={fakeApi({ reports: async () => ok(titled('New card')) })} codeSignIn={false} />);
+    expect(await screen.findByText('New card')).toBeInTheDocument();
+    expect(screen.queryByText('Saved card')).toBeNull();
+    expect(readSaved()?.daily).toEqual(titled('New card'));
+  });
+
+  it('says it is checking for today’s report while it shows yesterday’s, not that none was built', async () => {
+    saveCopy(titled('Saved card', '2026-11-15'));
+    let answer: (result: { ok: true; data: ReportsOut }) => void = () => undefined;
+    render(<App auth={fakeAuth(true)} api={fakeApi({ reports: () => new Promise((resolve) => (answer = resolve)) })} codeSignIn={false} />);
+    expect(screen.getByText('This report is from Sun, Nov 15. Checking for today’s…')).toBeInTheDocument();
+    await waitFor(() => answer(ok(titled('Saved card', '2026-11-15'))));
+    expect(await screen.findByText('This report is from Sun, Nov 15. Today’s hasn’t been built yet.')).toBeInTheDocument();
+  });
+
+  it('keeps showing it when the server can’t be reached, and says from when it is', async () => {
+    save({ me: ME, daily: titled('Saved card'), locks: null, at: new Date('2026-11-15T15:00:00Z') });
+    const down = async () => fail('network');
+    render(<App auth={fakeAuth(true)} api={fakeApi({ me: down, reports: down, locks: down })} codeSignIn={false} />);
+    expect(await screen.findByText('Couldn’t refresh. Showing what loaded on Sun, Nov 15.')).toBeInTheDocument();
+    expect(screen.getByText('Saved card')).toBeInTheDocument();
+  });
+});
+
+describe('someone who isn’t signed in', () => {
+  it('never sees it, even before the sign-in was checked', () => {
+    saveCopy();
+    const auth = checking();
+    auth.remembersSignIn.mockReturnValue(false);
+    render(<App auth={auth} api={fakeApi()} codeSignIn={false} />);
+    expect(screen.queryByText('Saved card')).toBeNull();
+  });
+
+  it('loses it when the sign-in turns out to be over, and a late answer doesn’t bring it back', async () => {
+    saveCopy();
+    const auth = checking();
+    let answer: (result: { ok: true; data: ReportsOut }) => void = () => undefined;
+    render(<App auth={auth} api={fakeApi({ reports: () => new Promise((resolve) => (answer = resolve)) })} codeSignIn={false} />);
+    auth.answer(false);
+    expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument();
+    answer(ok(titled('Late card')));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(readSaved()).toBeNull();
+  });
+
+  it('loses it when the server says this sign-in isn’t set up', async () => {
+    saveCopy();
+    render(<App auth={fakeAuth(true)} api={fakeApi({ me: async () => fail('forbidden') })} codeSignIn={false} />);
+    expect(await screen.findByRole('heading', { name: 'This sign-in isn’t set up' })).toBeInTheDocument();
+    expect(readSaved()).toBeNull();
+  });
+});

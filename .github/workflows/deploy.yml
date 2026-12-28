@@ -164,7 +164,8 @@ jobs:
           # public at the platform and checks every token itself (ADR 0029), and that public
           # access was granted once by the owner (scripts/gcp-setup.sh): the deployer can't
           # change IAM, so this command passes no public-access flag, on purpose.
+          # --cpu-boost: a second CPU while it starts, because someone is waiting (ADR 0059).
           gcloud run deploy api --project "$PROJECT" --region "$REGION" --quiet \
             --image "$IMAGE" --service-account "$API_SA" --set-secrets "$API_SECRETS" \
-            --args serve --min-instances 0 --max-instances 2 --cpu 1 --memory 512Mi \
+            --args serve --min-instances 0 --max-instances 2 --cpu 1 --cpu-boost --memory 512Mi \
             --timeout 30 --port 8080 --set-env-vars FH_ENV=prod,FH_LOG_JSON=true

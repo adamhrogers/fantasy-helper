@@ -43,7 +43,7 @@ scripts/fh-prod.sh league add ...         # ONE fh command against prod (league|
 scripts/fh-sql.sh "select ..."            # look at prod through the read-only login (docs/runbooks/read-only-access.md)
 scripts/readonly-setup.sh                 # create or refresh that login (once, and after a migration adds a table)
 scripts/api-smoke.sh https://<api>        # signs in through Supabase and checks every API route; prints statuses and counts only
-scripts/gcp-setup.sh infra|schedule|show  # Google Cloud: accounts, secrets, jobs, schedules (docs/runbooks/scheduled-jobs.md)
+scripts/gcp-setup.sh infra|schedule|warm|show  # Google Cloud: accounts, secrets, jobs, schedules, keeping the API awake (docs/runbooks/scheduled-jobs.md)
 scripts/vapid-setup.sh [--rotate]         # make the Web Push key pair straight into Secret Manager (docs/runbooks/phone-app.md Part 3)
 scripts/healthchecks-setup.sh             # set the Healthchecks schedules from scripts/jobs.conf (always Eastern)
 ```

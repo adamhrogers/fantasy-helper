@@ -152,6 +152,16 @@ The service reads a secret when it starts, so then re-run the deploy: GitHub →
 - **Sign out** is in the menu. A sign-in that expired signs you out with a note; sign in again.
 - A card kind the app has never seen shows as a plain card (title, detail, reason), so the API can add kinds without breaking an installed app.
 
+## The app is slow to open
+The target is under 2 seconds (ADR 0059). Open the league menu: the last line says how long this open took, such as "Opened in 0.4 s, up to date in 1.3 s".
+
+- **The first number is over 2 seconds:** the phone had no saved report, which is normal on the first open after signing in or after an update. Close the app fully and open it again. If it's still slow, tell Claude both numbers.
+- **Only the second is slow:** the server was asleep. `scripts/gcp-setup.sh show` says whether the check that keeps it awake exists. If not, set it up once (free, needs the project owner's `gcloud`):
+
+```bash
+scripts/gcp-setup.sh warm
+```
+
 ## The app shows yesterday
 
 Start with the banner: it says which day the newest report is from.

@@ -358,6 +358,7 @@ def test_the_api_moves_after_the_migration_and_nothing_makes_it_public_but_the_o
     assert '--service-account "$API_SA"' in api_call
     assert "--args serve" in api_call
     assert "--min-instances 0 --max-instances 2" in api_call
+    assert "--cpu-boost" in api_call  # someone is waiting while it starts (ADR 0059)
     assert "allow-unauthenticated" not in text
     assert "--member allUsers --role roles/run.invoker" in SETUP.read_text()
 

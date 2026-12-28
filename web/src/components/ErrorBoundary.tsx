@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { forget } from '../lib/saved';
 import { ProblemScreen } from './Notices';
 
 interface Props {
@@ -23,7 +24,13 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
       <ProblemScreen
         title="Something went wrong"
         actions={
-          <button type="button" onClick={() => window.location.reload()}>
+          <button
+            type="button"
+            onClick={() => {
+              forget(); // or the reload would open on the same data that just broke
+              window.location.reload();
+            }}
+          >
             Reload
           </button>
         }

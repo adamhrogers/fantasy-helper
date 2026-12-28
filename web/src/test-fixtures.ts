@@ -110,6 +110,7 @@ export function fakeAuth(signedIn: boolean) {
       onChange(signedIn);
       return () => undefined;
     }),
+    remembersSignIn: vi.fn(() => signedIn),
     accessToken: vi.fn(async () => 'token'),
     signInWithPassword: vi.fn(async () => ({ ok: true as const })),
     sendCode: vi.fn(async () => ({ ok: true as const })),

@@ -1,4 +1,5 @@
 import { createClient, isAuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
+import { remembered } from '../look/device';
 import type { AuthClient, AuthFailure, AuthResult } from './types';
 
 /** Turns Supabase's error into one of the few reasons the screen has words for. */
@@ -17,9 +18,18 @@ export function failureFor(error: AuthError): AuthFailure {
   return 'other';
 }
 
+/** Where Supabase keeps the session on this phone: its own default, named here so the app can look.
+ *  Changing it would sign everyone out. */
+export function sessionKey(url: string): string {
+  return `sb-${new URL(url).hostname.split('.')[0]}-auth-token`;
+}
+
 export function supabaseAuth(url: string, publishableKey: string): AuthClient {
+  const storageKey = sessionKey(url);
+  const remembersSignIn = () => remembered(storageKey) !== null;
   const client = createClient(url, publishableKey, {
     auth: {
+      storageKey,
       persistSession: true,
       autoRefreshToken: true,
       // Nothing signs in through a link: a tapped link would open Safari, not the installed app.
@@ -33,9 +43,15 @@ export function supabaseAuth(url: string, publishableKey: string): AuthClient {
   return {
     watch(onChange) {
       // Never call back into Supabase from this callback (it can deadlock): only report.
-      const { data } = client.auth.onAuthStateChange((_event, session) => onChange(session !== null));
+      const { data } = client.auth.onAuthStateChange((event, session) => {
+        // The first event has no session when the token ran out and the service couldn't be reached.
+        // Supabase keeps the sign-in then (it deletes one that is really over), so the person is
+        // offline, not signed out.
+        onChange(session !== null || (event === 'INITIAL_SESSION' && remembersSignIn()));
+      });
       return () => data.subscription.unsubscribe();
     },
+    remembersSignIn,
     async accessToken() {
       const { data, error } = await client.auth.getSession();
       // A token that ran out and couldn't be refreshed because the service was unreachable is not

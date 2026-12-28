@@ -3,6 +3,7 @@ import type { Api } from './api/client';
 import type { AuthClient } from './auth/types';
 import { LoadProblem, NotSetUp } from './components/Notices';
 import { SignIn } from './components/SignIn';
+import { forget } from './lib/saved';
 import { useTheme, type Theme } from './look/device';
 import { Home } from './look/Home';
 import { useNotificationOpens } from './useNotificationOpens';
@@ -33,7 +34,14 @@ export function App({ auth, api, codeSignIn, push }: AppProps) {
     void auth.signOut();
   }, [auth]);
 
-  if (status === 'loading') return <p className="splash">Loading…</p>;
+  // Nobody signed in here any more: their report doesn't stay on the phone.
+  useEffect(() => {
+    if (status === 'signed-out') forget();
+  }, [status]);
+
+  // Checking the sign-in can take a trip to the server. Someone this phone still holds a sign-in for
+  // sees their last report meanwhile; if the sign-in turns out to be over, they're signed out.
+  if (status === 'loading' && !auth.remembersSignIn()) return <p className="splash">Loading…</p>;
   if (status === 'signed-out') return <SignIn auth={auth} codeSignIn={codeSignIn} notice={notice} />;
   return <SignedIn api={api} theme={theme} onFlipTheme={flipTheme} onExpired={expired} onSignOut={signOut} push={push} />;
 }
@@ -59,13 +67,18 @@ function SignedIn({ api, theme, onFlipTheme, onExpired, onSignOut, push }: Signe
   // Tapping a notification while the app is open: show the report it announced.
   useNotificationOpens(refresh);
 
+  const notOurs = me.error?.kind === 'forbidden';
+  useEffect(() => {
+    if (notOurs) forget();
+  }, [notOurs]);
+
   const signInLost = [me, daily].some((resource) => resource.error?.kind === 'unauthorized');
   useEffect(() => {
     if (signInLost) onExpired();
   }, [signInLost, onExpired]);
 
   if (signInLost) return <p className="splash">Signing you out…</p>;
-  if (me.error?.kind === 'forbidden') return <NotSetUp onSignOut={onSignOut} />;
+  if (notOurs) return <NotSetUp onSignOut={onSignOut} />;
   if (me.data === null) {
     return me.error ? (
       <main className="screen">
@@ -87,6 +100,7 @@ function SignedIn({ api, theme, onFlipTheme, onExpired, onSignOut, push }: Signe
       onFlipTheme={onFlipTheme}
       lockActions={lockActions}
       refreshing={dashboard.refreshing}
+      current={dashboard.current}
       onRefresh={refresh}
       onSignOut={onSignOut}
       push={push}

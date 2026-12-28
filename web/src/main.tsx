@@ -14,6 +14,9 @@ const result = readConfig(import.meta.env);
 
 if (result.ok) {
   const { config } = result;
+  // First of all, wake the server (it sleeps when nobody uses it) and open the connection the real
+  // requests will use, while the phone is still checking the sign-in. The answer doesn't matter.
+  void fetch(`${config.apiUrl}/livez`, { cache: 'no-store' }).catch(() => undefined);
   const auth = supabaseAuth(config.supabaseUrl, config.supabasePublishableKey);
   const api = createApi({ baseUrl: config.apiUrl, getToken: () => auth.accessToken() });
   root.render(

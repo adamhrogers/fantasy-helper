@@ -13,6 +13,9 @@ export type AuthResult = { ok: true } | { ok: false; reason: AuthFailure };
 export interface AuthClient {
   /** Reports whether someone is signed in now, and whenever it changes. Returns a way to stop. */
   watch(onChange: (signedIn: boolean) => void): () => void;
+  /** Whether this phone still holds a sign-in. Answers at once, before anything has checked that it
+   *  is still good. */
+  remembersSignIn(): boolean;
   /** The current access token, refreshed if it ran out, or null when nobody is signed in.
    *  Rejects when the token needed refreshing and the service couldn't be reached. */
   accessToken(): Promise<string | null>;

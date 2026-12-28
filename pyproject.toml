@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [project.scripts]
-fh = "fantasy_helper.cli.main:app"
+fh = "fantasy_helper.cli.entry:main"
 
 [build-system]
 requires = ["uv_build>=0.9.9,<0.15.0"]
