@@ -25,7 +25,8 @@ Assume an attacker has read this public repo and knows the API's address. Outsid
 6. **Text from outside is data, never instructions.** That includes news, team names and player notes given to a model. Models get read-only tools (ADR 0003).
 7. **The server sends requests only to known hosts,** never to an address a user supplied without checking it against a fixed list (ADR 0030).
 8. **Notifications and ops alerts pass through other companies,** so they carry no names, league data or secrets (ADRs 0011, 0030).
-9. **Spending has a hard limit** on each run, checked before every model call (ADR 0040).
+9. **The phone keeps one copy of the last report** so the app opens at once. Signing out deletes it, and only the page stores it, never the service worker (ADR 0059).
+10. **Spending has a hard limit** on each run, checked before every model call (ADR 0040).
 
 ## This repository is public
 

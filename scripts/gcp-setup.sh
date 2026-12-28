@@ -7,6 +7,8 @@
 #                                   # (placeholder images), public access to the API, and the
 #                                   # prod environment's variables
 #   scripts/gcp-setup.sh schedule   # Cloud Scheduler entries, after the first deploy
+#   scripts/gcp-setup.sh warm       # a free check that calls the API every 5 minutes, so it is
+#                                   # awake when the app opens (ADR 0059)
 #   scripts/gcp-setup.sh show       # what exists, no changes
 #
 # Secret values are added separately, by Adam, with scripts/gcp-secrets.sh (the two push keys:
@@ -275,11 +277,36 @@ schedule() {
   done
 }
 
+# Cloud Run stops the API when nobody uses it, and the next open of the app then waits for it to
+# start. Google's uptime check calls the health route, which needs no sign-in and returns no data.
+# Three regions is the fewest Google allows; its free allowance is far above what this uses.
+WARM_CHECK=api-awake
+warm() {
+  step "$WARM_CHECK: calls the API's /livez every 5 minutes"
+  gcloud services enable monitoring.googleapis.com
+  if [[ -n "$(gcloud monitoring uptime list-configs --filter "displayName=$WARM_CHECK" --format 'value(name)')" ]]; then
+    echo "already there"
+    return 0
+  fi
+  url="$(gcloud run services describe "$API_SERVICE" --region "$REGION" --format 'value(status.url)')"
+  [[ "$url" == https://* ]] || { echo "the API has no address yet: deploy first (Actions -> Deploy)" >&2; exit 1; }
+  gcloud monitoring uptime create "$WARM_CHECK" --resource-type uptime-url \
+    --resource-labels "host=${url#https://},project_id=$PROJECT" --protocol https --path /livez \
+    --period 5 --timeout 30 --regions usa-iowa,usa-oregon,usa-virginia
+}
+
 show() {
   step "Jobs";      gcloud run jobs list --region "$REGION"
   step "The API";   gcloud run services list --region "$REGION" ||:
   step "The chain"; printf '%s\n' "${CHAINED[@]}" | sed 's/^\(.*\):\(.*\)$/\2 -> \1/'
   step "Schedules"; gcloud scheduler jobs list --location "$SCHEDULER_LOCATION" || echo "(none yet)"
+  step "Keeping the API awake"
+  # An empty list isn't an error to gcloud, so look at what it printed.
+  if check="$(gcloud monitoring uptime list-configs --filter "displayName=$WARM_CHECK" --format 'value(displayName,period)')"; then
+    echo "${check:-(not set up: scripts/gcp-setup.sh warm)}"
+  else
+    echo "(couldn't look: see the error above)"
+  fi
   step "Secrets (versions, never values)"
   for secret in "${SECRETS[@]}"; do
     printf '%-28s %s enabled version(s)\n' "$secret" \
@@ -290,6 +317,7 @@ show() {
 case "${1:-}" in
   infra) infra ;;
   schedule) schedule ;;
+  warm) warm ;;
   show) show ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

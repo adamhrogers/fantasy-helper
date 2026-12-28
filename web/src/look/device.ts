@@ -19,6 +19,14 @@ export function remember(key: string, value: string): void {
   }
 }
 
+export function forgetItem(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Storage is switched off, so nothing was kept.
+  }
+}
+
 export type Theme = 'dark' | 'light';
 
 const THEME_KEY = 'fh-look-theme';

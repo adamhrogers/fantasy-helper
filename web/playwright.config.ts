@@ -9,6 +9,8 @@ const app = 'http://localhost:5183'; // the one address the demo API accepts the
 // so it runs where that is done (CI) and Chromium runs everywhere.
 const safari = Boolean(process.env.E2E_SAFARI);
 
+const OPEN_TIME = '**/open-time.spec.ts';
+
 export default defineConfig({
   testDir: 'e2e',
   outputDir: 'test-results',
@@ -18,8 +20,16 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['list']] : 'list',
   use: { baseURL: app, serviceWorkers: 'block', screenshot: 'only-on-failure', actionTimeout: 10_000 },
   projects: [
-    { name: 'chromium', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
-    ...(safari ? [{ name: 'safari', use: devices['iPhone 13'] }] : []),
+    { name: 'chromium', testIgnore: OPEN_TIME, use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
+    ...(safari ? [{ name: 'safari', testIgnore: OPEN_TIME, use: devices['iPhone 13'] }] : []),
+    // On its own, after the others: a busy computer would make the app look slow.
+    {
+      name: 'open time',
+      testMatch: OPEN_TIME,
+      dependencies: ['chromium', ...(safari ? ['safari'] : [])],
+      workers: 1,
+      use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' },
+    },
   ],
   webServer: [
     {

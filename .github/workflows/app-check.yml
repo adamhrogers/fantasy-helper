@@ -1,5 +1,6 @@
 # Opens the built phone app in a real browser, on the real API and made-up data, and looks at every
-# league and tab (web/e2e): no empty photo circle, a usual range for everyone who played. Runs in
+# league and tab (web/e2e): no empty photo circle, a usual range for everyone who played. Then it times how
+# long the app takes to open, which has to be under 2 seconds (ADR 0059). Runs in
 # Safari's engine too, because Safari is what the app is used on.
 # Not a required check, the same as web.yml.
 name: App check

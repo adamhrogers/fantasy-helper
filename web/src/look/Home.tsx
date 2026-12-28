@@ -10,6 +10,7 @@ import { UpdateBar } from '../components/UpdateBar';
 import { formatPoints, weekday } from '../lib/chart';
 import { formatDay, formatTime, freshness, todayIn, type Freshness } from '../lib/freshness';
 import { locksToDecide, lockWeek } from '../lib/locks';
+import { useOpenTime, useOpenTimeText } from '../lib/openTime';
 import type { EspnIds } from '../lib/players';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
 import type { Resource } from '../useDashboard';
@@ -33,6 +34,8 @@ export interface HomeProps {
   onFlipTheme: () => void;
   lockActions: LockActions;
   refreshing: boolean;
+  /** Whether the report came from the server since the app opened (not the phone's saved copy). */
+  current: boolean;
   onRefresh: () => void;
   onSignOut: () => void;
   push?: PushSetup;
@@ -99,13 +102,25 @@ function Warnings({ lines, report }: { lines: string[]; report: ReportDocument |
   );
 }
 
-function warningsOf(daily: Resource<ReportsOut>, state: Freshness, entries: Entry[], report: ReportDocument | null, timeZone: string): string[] {
+/** "at 6:19 AM", or "on Mon, Nov 16" when that wasn't today (the phone's saved copy can be older). */
+function loadedWhen(at: Date | null, timeZone: string, now: Date): string {
+  if (!at) return 'earlier';
+  const day = todayIn(timeZone, at);
+  return day === todayIn(timeZone, now) ? `at ${formatTime(at.toISOString(), timeZone)}` : `on ${formatDay(day)}`;
+}
+
+function warningsOf(daily: Resource<ReportsOut>, state: Freshness, entries: Entry[], report: ReportDocument | null, timeZone: string, now: Date, checking: boolean): string[] {
   const lines: string[] = [];
   if (daily.data && daily.error) {
-    lines.push(`Couldn’t refresh. Showing what loaded${daily.at ? ` at ${formatTime(daily.at.toISOString(), timeZone)}` : ' earlier'}.`);
+    lines.push(`Couldn’t refresh. Showing what loaded ${loadedWhen(daily.at, timeZone, now)}.`);
   }
   if (daily.data && state.state === 'empty') lines.push('No report has been built yet.');
-  if (state.state === 'stale') lines.push(`This report is from ${formatDay(state.forDate)}. Today’s hasn’t been built yet.`);
+  if (state.state === 'stale') {
+    // After a refresh that failed, nobody knows whether today's was built.
+    const from = `This report is from ${formatDay(state.forDate)}.`;
+    if (checking) lines.push(`Updating… ${from}`); // first, because the line is cut at the phone's edge
+    else lines.push(daily.error ? from : `${from} Today’s hasn’t been built yet.`);
+  }
   // One league failing overnight must show whichever league is open: its deadlines don't wait.
   const missing = entries.filter((entry) => !entry.report).map((entry) => entry.name);
   if (state.state === 'current' && report && missing.length > 0) lines.push(`No report was built today for ${missing.join(' or ')}.`);
@@ -214,11 +229,12 @@ function CardsMeanwhile({ entry, espnIds, lockActions }: { entry: Entry & { repo
 
 /** The app (the "Combined design" Adam approved on 2026-12-24, ADR 0056): one screen per league,
  *  drawn from what the morning run saved with the report. */
-export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, refreshing, onRefresh, onSignOut, push }: HomeProps) {
+export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, refreshing, current, onRefresh, onSignOut, push }: HomeProps) {
   const [chosen, setChosen] = useState(() => remembered(LEAGUE_KEY));
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
-  const notifications = usePush(api, push); // here, not in the menu: see usePush
+  const openTime = useOpenTimeText();
+  const notifications = usePush(api, push, current); // here, not in the menu: see usePush
   const [installDismissed, setInstallDismissed] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);
@@ -237,6 +253,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const entry = entries.find((e) => e.id === chosen) ?? entries[0];
   const report = entry?.report ?? null;
   const screen = screenOf(report);
+  useOpenTime(report !== null, current);
   // A refresh can bring a report with nothing for the sheet to show. Close it then, or the page
   // behind it would stay out of reach.
   if (more && !screen) setMore(false);
@@ -287,12 +304,13 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
                 <Notifications control={notifications} />
                 <p className="lk-muted">
                   {report && `Report built ${formatTime(report.generated_at, me.timezone)} · `}Signed in as {me.name} · build {__APP_BUILD__}
+                  {openTime && ` · ${openTime}`}
                 </p>
               </div>
             </Menu>
           )}
         </header>
-        <Warnings key={entry?.id} lines={warningsOf(daily, state, entries, report, me.timezone)} report={report} />
+        <Warnings key={entry?.id} lines={warningsOf(daily, state, entries, report, me.timezone, now, refreshing)} report={report} />
         <main className="lk-main">
           {!installDismissed && <InstallHelp onDismiss={() => setInstallDismissed(true)} />}
           {!reports ? (

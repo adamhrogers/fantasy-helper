@@ -23,3 +23,6 @@ Measured on 2026-11-06 against Supabase dev from Adam's Mac: hot queries take 0.
 
 ## Consequences
 ADR 0003 stands (one read-only MCP server); only its transport for our own agents changes. Migration 0003 adds the read-model tables and composite indexes. Chat inherits all of this; what's left for chat is cold starts, streaming and an intraday injury refresh.
+
+## Update 2026-12-28: cold starts and the phone app
+Cold starts mattered before chat did: they made the app slow to open. [ADR 0059](0059-the-app-opens-on-its-last-report.md) deals with them without a paid always-warm instance.

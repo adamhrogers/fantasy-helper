@@ -69,6 +69,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0056](0056-one-screen-per-league-is-the-app.md) | One screen per league is the app: the Today and This Week tabs, the side by side card and the Monday notification are gone, and the weekly report is still built for Claude's tools | Accepted · 2026-12-25 |
 | [0057](0057-a-leagues-calls-are-held-when-its-data-fails-a-check.md) | A league whose data fails a check gets its recap but no calls, no forecast and no Claude draft that day, and the report says why | Accepted · 2026-12-25 |
 | [0058](0058-player-news-from-espns-news-feed.md) | Player news comes from ESPN's public feed (RotoWire's notes), fetched by the daily run only for players with something new, saved raw first, and never able to stop a run | Accepted · 2026-12-25 |
+| [0059](0059-the-app-opens-on-its-last-report.md) | The app opens on its last report, and the server is kept awake | Accepted · 2026-12-28 |
 
 ## Template
 
