@@ -12,12 +12,14 @@ from uuid import UUID
 import typer
 from sqlalchemy import text
 
+from fantasy_helper.adapters._http import make_client
 from fantasy_helper.cli._common import fail, transaction, write_report_page
 from fantasy_helper.config import get_settings
 from fantasy_helper.domain.ports import SystemClock
 from fantasy_helper.domain.recommendations import MIN_GRADED_CALLS
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.evaluation import grader, metrics
+from fantasy_helper.pipeline.app_check import check_app
 from fantasy_helper.storage.repositories import leagues, reports, users
 
 app = typer.Typer(help="Show reports saved in the database.", no_args_is_help=True)
@@ -73,6 +75,38 @@ def open_saved(
     typer.echo(f"{len(found)} reports, {cards} cards, for {found[0].for_date}: {path}")
     if not print_only:
         webbrowser.open(path.resolve().as_uri())
+
+
+@app.command("check")
+def check(
+    for_date: Annotated[
+        str | None, typer.Option("--date", help="YYYY-MM-DD. Default: the latest saved.")
+    ] = None,
+) -> None:
+    """Check the saved daily reports as the app gets them: does everyone who played have a usual
+    range, and is every photo there? Free and read-only. Exits 1 when something is missing."""
+    settings = get_settings()
+    if settings.database_url is None:
+        raise fail("DATABASE_URL is not set (see .env.example)")
+    url = settings.database_url.get_secret_value()
+    try:
+        day = date.fromisoformat(for_date) if for_date else None
+    except ValueError as exc:
+        raise fail(f"--date must look like 2026-11-15, not {for_date!r}") from exc
+    with transaction(url) as session:
+        owner = users.get_owner(session)
+        if owner is None:
+            raise fail("no user yet: run `fh league add` first")
+        user_id = owner.id
+    found = check_app(lambda: transaction(url), make_client, user_id=user_id, for_date=day)
+    if found.broke is None and found.leagues == 0:
+        raise fail("no saved daily report to check")
+    typer.echo(found.detail())
+    for title, names in (("No usual range", found.no_range), ("No photo", found.no_photo)):
+        if names:
+            typer.echo(f"{title}: {', '.join(names)}")
+    if found.problems() or found.no_photo:
+        raise typer.Exit(code=1)
 
 
 LIMITS = (

@@ -24,6 +24,7 @@ from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, Report
 from fantasy_helper.domain.runs import FailureKind, RunRecord, RunStatus
 from fantasy_helper.domain.users import Role, User
 from fantasy_helper.observability.events import RunEvents
+from fantasy_helper.pipeline.app_check import AppCheck
 from fantasy_helper.pipeline.brain_report import AiStep
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily
 from fantasy_helper.pipeline.freshness import mark_snapshot_complete
@@ -100,6 +101,7 @@ def h(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Harness:
         monkeypatch.setattr(module.users, "get_owner", lambda _session: OWNER)
         monkeypatch.setattr(module, "_sleep", harness.sleeps.append)
     monkeypatch.setattr(cli_run, "heartbeat_from_settings", heartbeat)
+    monkeypatch.setattr(_runs, "check_app", lambda *_a, **_k: AppCheck(leagues=1, players=9))
     monkeypatch.setattr(cli_run, "record_run_safely", lambda _url, run: harness.logged.append(run))
     monkeypatch.setattr(cli_ingest, "_log_run", lambda _url, run: harness.logged.append(run))
     return harness
@@ -551,6 +553,24 @@ def test_the_weekly_run_never_pushes(
     assert result.exit_code == 0, result.output
     assert h.logged[0].status is RunStatus.SUCCEEDED
     assert pushes.calls == []
+
+
+def test_what_is_missing_in_the_app_is_a_warning_and_never_a_failure(
+    h: Harness, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    snapshot_from(monkeypatch, tmp_path, today())
+    monkeypatch.setattr(cli_run, "run_daily", daily_with_a_report(h))
+    monkeypatch.setattr(_runs, "notify_report_ready", Pushes(h, NotifyOutcome()))
+
+    def looked(*_a: object, **_k: object) -> AppCheck:
+        assert h.open_transactions == 0  # the report is committed: this is what the app gets
+        return AppCheck(leagues=1, players=9, no_photo=("Ada",))
+
+    monkeypatch.setattr(_runs, "check_app", looked)
+    result = runner.invoke(app, ["run", "daily"])
+    assert result.exit_code == 0, result.output
+    assert h.logged[0].status is RunStatus.DEGRADED
+    assert "Ada" not in result.output
 
 
 def test_the_push_settings_are_read_only_by_the_run_that_has_something_to_send(
