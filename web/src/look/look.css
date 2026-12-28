@@ -1668,6 +1668,11 @@
   height: 18px;
 }
 
+.lk-no-range {
+  color: var(--mute);
+  font-size: 14px;
+}
+
 .lk-range::before {
   position: absolute;
   inset: 8px 0;

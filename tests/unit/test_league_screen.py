@@ -2,6 +2,7 @@
 the engine gives it. The daily run's screens are tested against Postgres in tests/integration."""
 
 import math
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
@@ -123,6 +124,18 @@ def test_the_usual_range_is_one_spread_either_side_of_the_expected_game() -> Non
     assert performance(None).usual_range is None
     assert performance(GameDistribution(0.0, 0.0, 0.0)).usual_range is None  # not expected to play
     assert performance(GameDistribution(25.0, 0.0)).usual_range is None
+
+
+@pytest.mark.parametrize("expected", [None, GameDistribution(0.0, 0.0, 0.0)])
+def test_a_player_who_played_without_being_expected_to_still_has_a_range(
+    expected: GameDistribution | None,
+) -> None:
+    # Joel Embiid, 2026-12-28: listed out, played, and had a score with no bar beside it.
+    p = replace(performance(expected), usual=GameDistribution(24.0, 5.0))
+    assert p.usual_range == (19.0, 29.0)
+    assert p.usual_z == pytest.approx(1.2)
+    assert p.z is None  # he never becomes a surprise: nothing was expected of him
+    assert replace(p, played=False).usual_range is None
 
 
 # ------------------------------------------------------------------------- what can't be saved

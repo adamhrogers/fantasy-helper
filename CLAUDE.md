@@ -20,6 +20,7 @@ uv run fh raw upload [--dry-run]          # copy local raw snapshots to R2 (neve
 uv run fh ingest                          # load leagues + snapshots into the database (idempotent)
 uv run fh migrate                         # bring DATABASE_URL's schema to head (the deploy runs this in the cloud)
 uv run fh report open [weekly]            # show the latest report saved in the database
+uv run fh report check                     # look at the saved daily report as the app gets it: ranges and real photos (ADR 0054); free, read-only
 uv run fh report grades [--calls]         # score the engine's saved calls (ADR 0041); read-only, saves nothing
 uv run fh report rewrites [--weeks N]     # how often Claude's drafts were rejected, and why (ADR 0055); free, read-only
 uv run fh brain costs [--limit N]         # what each model attempt and preview cost, and the totals (ADR 0047); free, read-only
@@ -29,6 +30,7 @@ uv run fh openapi > web/openapi.json      # the API's committed schema (a test f
 cd web && npm ci                          # the phone app: install (Node 24 per web/.node-version; npm 11 per packageManager)
 cd web && npm run dev                     # run it locally; needs web/.env.local (copy web/.env.example)
 cd web && npm run typecheck && npm run lint && npm test && npm run build   # what web.yml runs on a PR
+cd web && npm run e2e                     # open the built app on made-up data and check every league and tab (needs FH_TEST_DATABASE_URL)
 cd web && npm run gen:api                 # regenerate src/api/schema.d.ts after web/openapi.json changes (CI fails on drift)
 uv run fh run daily [--dry-run] [--open]  # ingest, lock-or-pass calls (logged), recap cards, daily report page
 uv run fh run daily --ai                  # the same, then Claude writes each report's words (ADR 0052). PAID, and doesn't ask: Adam runs it, never Claude Code (docs/runbooks/ai-reports.md)

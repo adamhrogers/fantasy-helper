@@ -163,6 +163,7 @@ def category_screen(today: date) -> LeagueScreen:
                 night("Vic Wembley", 4.6, (2.7, 1.7), line="31 12 4 11 20"),
                 night("Pasqual Siakamoto", 1.8, (1.1, 1.5), line="22 7 3 9 13"),
                 night("Kevin Durante", 1.4, (1.3, 1.4), line="27 5 4 10 18"),
+                night("Joey Embleton", -1.5, (2.2, 1.8), line="11 5 1 4 13", expected=False),
                 night("Tyrell Maxwell", -1.2, (1.2, 1.9), line="9 3 5 3 14"),
             ),
             theirs=(
@@ -176,6 +177,7 @@ def category_screen(today: date) -> LeagueScreen:
             rostered("Vic Wembley", "C", {d[0]: starts, d[2]: starts}, 0),
             rostered("Pasqual Siakamoto", "PF", {d[1]: starts}, 0),
             rostered("Kevin Durante", "SF", {d[1]: starts, d[3]: starts}, 0),
+            rostered("Joey Embleton", "C", {d[1]: starts}, 0),
             rostered("Tyrell Maxwell", "SG", {d[1]: starts}, 0),
             rostered("Donovan Clingman", "BENCH", {d[1]: bench}, 0),
         ),

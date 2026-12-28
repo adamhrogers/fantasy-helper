@@ -1,0 +1,67 @@
+# Opens the built phone app in a real browser, on the real API and made-up data, and looks at every
+# league and tab (web/e2e): no empty photo circle, a usual range for everyone who played. Runs in
+# Safari's engine too, because Safari is what the app is used on.
+# Not a required check, the same as web.yml.
+name: App check
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "src/fantasy_helper/**"
+      - ".claude/skills/verify/**"
+      - .github/workflows/app-check.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Open the app and look
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      FH_TEST_DATABASE_URL: postgresql://fh:fh@localhost:5432/fh_test
+      E2E_SAFARI: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+
+      - name: Start Postgres
+        run: |
+          docker run -d --name postgres -p 5432:5432 \
+            -e POSTGRES_USER=fh -e POSTGRES_PASSWORD=fh -e POSTGRES_DB=fh_test postgres:17
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - run: npm ci
+        working-directory: web
+
+      - run: npx playwright install --with-deps chromium webkit
+        working-directory: web
+
+      # Over TCP: while the image sets itself up, its temporary server answers on the socket only.
+      - name: Wait for Postgres
+        run: |
+          for _ in $(seq 1 60); do
+            if docker exec postgres pg_isready -q -h localhost -U fh -d fh_test; then exit 0; fi
+            sleep 1
+          done
+          docker logs postgres
+          exit 1
+
+      - run: npm run e2e
+        working-directory: web

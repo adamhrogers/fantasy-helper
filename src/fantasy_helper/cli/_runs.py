@@ -10,6 +10,7 @@ from uuid import UUID
 import typer
 
 from fantasy_helper.adapters import cloud_run
+from fantasy_helper.adapters._http import make_client
 from fantasy_helper.cli._common import REPORTED_EXIT, transaction
 from fantasy_helper.config import Settings
 from fantasy_helper.delivery.push import sender_from_settings
@@ -17,6 +18,7 @@ from fantasy_helper.domain._base import new_id
 from fantasy_helper.domain.reports import ReportDocument, ReportKind
 from fantasy_helper.domain.runs import RunKind, RunRecord, RunStatus
 from fantasy_helper.observability.events import RunEvents
+from fantasy_helper.pipeline.app_check import check_app
 from fantasy_helper.pipeline.ingest import MissingSnapshotError
 from fantasy_helper.pipeline.notify import notify_report_ready
 from fantasy_helper.pipeline.retry import RunStoppedError, outcome, run_with_retries
@@ -169,3 +171,19 @@ def push_report_ready(
         events.step("Push sent", notified.detail())
     typer.echo(f"push: {notified.detail()}")
     return list(notified.problems)
+
+
+def check_what_went_out(
+    events: RunEvents, *, url: str, reports: Sequence[ReportDocument]
+) -> list[str]:
+    """Look at the committed daily reports as the app gets them (pipeline/app_check.py). Returns
+    the warnings for the run's ending: it never fails a run, and never holds back the push."""
+    if not reports:
+        return []
+    found = check_app(
+        lambda: transaction(url), make_client,
+        user_id=reports[0].user_id, for_date=reports[0].for_date,
+    )  # fmt: skip
+    events.step("App checked", found.detail())
+    typer.echo(f"app check: {found.detail()}")
+    return found.problems()
