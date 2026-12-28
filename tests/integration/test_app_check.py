@@ -116,6 +116,16 @@ def test_a_player_espn_has_no_number_for_has_no_photo(session: Session, world: W
     assert look(session, world.league.user_id, good).no_photo == ("Player B",)
 
 
+def test_the_rest_of_season_players_photos_are_checked_too(session: Session, world: World) -> None:
+    stranger = {"player_id": str(uuid4()), "name": "Breakout Player"}
+    add = {
+        "recommendation_id": str(uuid4()), "add": stranger, "gain": 2.0, "ahead": 0.6,
+        "drop": {"player_id": str(world.players["A"]), "name": "Player A"},
+    }  # fmt: skip
+    change_screen(session, lambda s: {**s, "season": {"moves": [add], "judged": 1}})
+    assert look(session, world.league.user_id, good).no_photo == ("Breakout Player",)
+
+
 @pytest.mark.parametrize("status", [503, 403])
 def test_a_photo_server_that_wont_answer_says_nothing_about_the_photos(
     session: Session, world: World, status: int

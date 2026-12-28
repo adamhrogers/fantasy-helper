@@ -133,6 +133,11 @@ def _players(screen: LeagueScreen) -> dict[UUID, str]:
         *(screen.night.players() if screen.night else ()),
         *((*screen.locks.mine, *screen.locks.theirs) if screen.locks else ()),
         *(player for move in screen.moves for player in (move.add, move.drop)),
+        *(
+            player
+            for move in (screen.season.moves if screen.season else ())
+            for player in (move.add, move.drop)
+        ),
     ]
     return {player.player_id: player.name for player in shown}
 

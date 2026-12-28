@@ -25,7 +25,7 @@ from fantasy_helper.engine.recap import GameValue, league_sd
 from fantasy_helper.engine.season_value import Outlook, fringe, rest_of_season
 from fantasy_helper.facts.availability import sitting
 from fantasy_helper.facts.lock_in import MissingFactsError
-from fantasy_helper.facts.weekly import IR, WeeklySheet
+from fantasy_helper.facts.weekly import BENCHED, IR, WeeklySheet
 from fantasy_helper.storage.repositories import league_data, nba, players
 from fantasy_helper.storage.tables import PlayerGameStatRow, stat_line
 
@@ -70,9 +70,15 @@ class SeasonSheet:
 
 
 def load_season(
-    session: Session, ws: WeeklySheet, *, now: datetime, box_scores: Sequence[PlayerGameStatRow]
+    session: Session,
+    ws: WeeklySheet,
+    *,
+    now: datetime,
+    box_scores: Sequence[PlayerGameStatRow],
+    keep: frozenset[UUID] = frozenset(),
 ) -> SeasonSheet | None:
-    """None in the season's first `FIRST_DAYS` days, or before the schedule is loaded."""
+    """None in the season's first `FIRST_DAYS` days, or before the schedule is loaded. `keep` is
+    never suggested as a drop: the players this morning's calls say to lock."""
     league, scoring = ws.league, ws.rules.scoring
     today = now.astimezone(NBA_TIMEZONE).date()
     opening = nba.season_start(session, league.season)
@@ -100,12 +106,14 @@ def load_season(
     snapshot = nba.latest_projection_snapshot(
         session, Provider.ESPN, ProjectionScope.SEASON, None, now
     )
-    if snapshot is None:
-        raise MissingFactsError("no ESPN season projections loaded yet")
     projected = {
         row.player_id: value.parts(stat_line(row))
-        for row in nba.projection_rows(session, snapshot, sorted({*games, *mine}))
+        for row in (
+            nba.projection_rows(session, snapshot, sorted({*games, *mine})) if snapshot else ()
+        )
     }
+    if snapshot is None or not projected:
+        raise MissingFactsError("no ESPN season projections loaded yet")
     unprojected = fringe(list(projected.values()))
     hurt = sitting(session, free)
 
@@ -136,14 +144,20 @@ def load_season(
             left_out["idle"] += 1
         else:
             judged.append(player(pid))
-    # A lock tapped this week is his score for the week: dropping him could throw it away.
-    locked = {p.player_id for p in ws.mine.players if p.locked_points is not None}
+    # His score for the week, which dropping him could throw away: a lock already tapped, or a
+    # starter's last game of the week while it can still be locked.
+    counts = {
+        p.player_id
+        for p in ws.mine.players
+        if p.locked_points is not None
+        or (p.lockable_points is not None and not p.week.games and p.slot not in BENCHED)
+    }
     return SeasonSheet(
         day=today,
         points=value.is_points,
         mine=tuple(player(pid) for pid in sorted(mine)),
         droppable=frozenset(
-            pid for pid in mine if enough(pid) and recent(pid) and pid not in locked
+            pid for pid in mine if enough(pid) and recent(pid) and pid not in counts | keep
         ),
         free_agents=tuple(judged),
         left_out=LeftOut(**left_out),

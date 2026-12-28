@@ -5,6 +5,7 @@ team, has three big games. B is my weakest player with three games. The season i
 here, so the tests let it start on day one, except the one about that rule.
 """
 
+import dataclasses
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 
@@ -19,7 +20,10 @@ from fantasy_helper.domain.records import ProjectionRecord
 from fantasy_helper.domain.reports import Card, CardKind
 from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.domain.stats import Stat
+from fantasy_helper.engine.lock_in import decide
+from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.facts import season as season_facts
+from fantasy_helper.facts.weekly import load_weekly
 from fantasy_helper.pipeline import daily as daily_pipeline
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary
 from fantasy_helper.pipeline.ingest import IngestReport
@@ -44,7 +48,7 @@ from tests.integration.test_daily_recap import (
     key,
 )
 from tests.integration.test_daily_sheets import run_league
-from tests.integration.test_weekly_chart import add_thursday_and_friday
+from tests.integration.test_weekly_chart import FRI, THU, add_thursday_and_friday
 
 pytestmark = pytest.mark.db
 
@@ -243,7 +247,11 @@ def test_a_failure_is_a_warning_and_the_report_still_ships(
     assert any("rest of season adds failed" in p for p in problems)
 
 
-def test_without_espns_projections_nothing_is_guessed(session: Session) -> None:
+@pytest.mark.parametrize("snapshot_left", [False, True])
+def test_without_espns_projections_nothing_is_guessed(
+    session: Session, snapshot_left: bool
+) -> None:
+    """Whether the whole snapshot is missing or only its rows."""
     world = breakout_world(session)
     session.execute(
         delete(ProjectionValueRow).where(
@@ -252,8 +260,87 @@ def test_without_espns_projections_nothing_is_guessed(session: Session) -> None:
             )
         )
     )
-    session.execute(delete(ProjectionSnapshotRow).where(ProjectionSnapshotRow.provider == "espn"))
+    if not snapshot_left:
+        session.execute(
+            delete(ProjectionSnapshotRow).where(ProjectionSnapshotRow.provider == "espn")
+        )
     out = run_league(session, world.league, NOW)
     assert out.season_calls == 0
     assert out.season_failure is not None
     assert logged(session, world) == []
+
+
+def test_a_player_the_report_says_to_lock_is_never_the_drop(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = decide
+
+    def always_lock(*args, **kwargs):  # type: ignore[no-untyped-def]
+        decision = real(*args, **kwargs)
+        return decision and dataclasses.replace(decision, action=Action.LOCK)
+
+    world = breakout_world(session, platform=Platform.SLEEPER, lock_in=True)
+    lineup_games(session, world)
+    monkeypatch.setattr(daily_pipeline, "decide", always_lock)
+    out = run_league(session, world.league, NOW)
+    to_lock = {
+        r.claim.moves[0].player_id
+        for r in recs.for_league(session, world.league.id)
+        if r.call_type is CallType.LOCK_OR_PASS
+    }
+    assert world.players["B"] in to_lock
+    assert out.season_failure is None
+    assert not to_lock & {r.claim.moves[1].player_id for r in logged(session, world)}
+
+
+def lineup_games(session: Session, world: World) -> None:
+    """Projections for my starters' games on Thursday and Friday, so each has a call to make."""
+    nba.load_projections(
+        session, provider=Provider.SLEEPER, scope=ProjectionScope.WEEK, season=2027, period="1",
+        pulled_at=NOW - timedelta(minutes=30), raw_key="rest-of-week",
+        rows=[
+            (ProjectionRecord(player=key(name), games=1.0, game_date=day,
+                              per_game={Stat.POINTS: 20.0}), world.players[name])
+            for name in ("A", "B") for day in (THU, FRI)
+        ],
+    )  # fmt: skip
+
+
+def test_a_starters_last_game_of_the_week_isnt_dropped_while_it_can_be_locked(
+    session: Session,
+) -> None:
+    world = breakout_world(session, platform=Platform.SLEEPER, lock_in=True)
+    box_scores = nba.box_scores(session, 2027)
+    week = load_weekly(session, world.league, now=NOW, box_scores=box_scores)
+    b = world.players["B"]
+
+    def droppable(**changes: object) -> bool:
+        mine = tuple(
+            dataclasses.replace(p, **changes) if p.player_id == b else p  # type: ignore[arg-type]
+            for p in week.mine.players
+        )
+        ws = dataclasses.replace(week, mine=dataclasses.replace(week.mine, players=mine))
+        sheet = season_facts.load_season(session, ws, now=NOW, box_scores=box_scores)
+        assert sheet is not None
+        return b in sheet.droppable
+
+    over = PlayerWeek(b, (), ())
+    assert droppable(lockable_points=None, locked_points=None)
+    assert not droppable(lockable_points=14.0, week=over)
+    assert droppable(lockable_points=14.0, week=over, slot="BENCH")
+    assert not droppable(locked_points=14.0)
+
+
+def test_adds_already_logged_are_shown_when_the_locks_and_the_recap_break(
+    session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def broken(*_: object, **__: object) -> None:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(daily_pipeline, "_lock_in_cards", broken)
+    monkeypatch.setattr(daily_pipeline, "load_daily", broken)
+    world = breakout_world(session, platform=Platform.SLEEPER, lock_in=True)
+    out = run_league(session, world.league, NOW)
+    assert out.failure is not None
+    assert out.season_calls == 1
+    assert len(season_cards(out)) == 1

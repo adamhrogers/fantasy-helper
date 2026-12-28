@@ -31,6 +31,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from uuid import UUID
 
 import httpx
 from sqlalchemy.orm import Session
@@ -40,7 +41,7 @@ from fantasy_helper.domain.facts import DailyFactSheet, FactAdds
 from fantasy_helper.domain.holds import Hold, held_line
 from fantasy_helper.domain.league import League, LineupMode
 from fantasy_helper.domain.ports import Clock, SystemClock
-from fantasy_helper.domain.recommendations import Recommendation
+from fantasy_helper.domain.recommendations import Action, Recommendation
 from fantasy_helper.domain.reports import Card, ReportDocument
 from fantasy_helper.domain.runs import FailureKind
 from fantasy_helper.domain.screens import LeagueScreen, SeasonView
@@ -297,7 +298,13 @@ def _league_daily(
         out.odds, out.odds_failure = locked.odds, locked.forecast_failure
     season: SeasonView | None = None
     if week.sheet is not None and not out.held:
-        season = _season_adds(session, out, week.sheet, user, now, box_scores)
+        to_lock = frozenset(
+            m.player_id
+            for c in ([] if locked is None else locked.calls)
+            for m in c.call.claim.moves
+            if m.action is Action.LOCK
+        )
+        season = _season_adds(session, out, week.sheet, user, now, box_scores, to_lock)
         cards += [] if season is None else season_cards(season)
     # Lock cards or move cards still make a report when the recap can't be built.
     decisions = lock_in or out.moves > 0 or out.season_calls > 0 or bool(out.held)
@@ -340,7 +347,7 @@ def _league_daily(
             broken=_broken(out),
         ),
     )
-    if not cards or (out.failure is not None and out.recap_cards == 0):
+    if not cards or (out.failure is not None and out.recap_cards == 0 and out.season_calls == 0):
         return out  # nothing worth saving: no calls and no recap (it failed, or was skipped)
     try:
         with session.begin_nested():
@@ -435,6 +442,7 @@ def _season_adds(
     user: User,
     now: datetime,
     box_scores: Sequence[PlayerGameStatRow],
+    to_lock: frozenset[UUID],
 ) -> SeasonView | None:
     """Log the rest of season adds and return what to show (ADR 0061). None early in the season,
     with no game left this week to log them before, or when it breaks."""
@@ -442,7 +450,7 @@ def _season_adds(
         return None
     try:
         with session.begin_nested():
-            sheet = load_season(session, ws, now=now, box_scores=box_scores)
+            sheet = load_season(session, ws, now=now, box_scores=box_scores, keep=to_lock)
             if sheet is None:
                 return None
             results = [
