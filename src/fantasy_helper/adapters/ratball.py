@@ -11,14 +11,18 @@ the season. They are never compared with each other.
 import csv
 import io
 import math
+import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
 import httpx
 from pydantic import SecretStr
 
-from fantasy_helper.adapters._http import RawResponse, get_raw
+from fantasy_helper.adapters import _http
+from fantasy_helper.adapters._http import RETRY_STATUSES, RawResponse
+from fantasy_helper.domain.ports import SystemClock
 
 SOURCE = "ratball"
 DATASET = "daily_file"
@@ -29,7 +33,10 @@ STATS = (
 )  # fmt: skip
 COLUMNS = ("source", "as_of", "player_id", "name", "team", "games_left", *STATS)
 MIN_PLAYERS = 300  # for each source: there were 516 and 486 on 2026-12-28
-TIMEOUT_SECONDS = 20.0
+ATTEMPTS = 3
+TIMEOUT_SECONDS = 20.0  # for each read
+TOTAL_SECONDS = 60.0  # for a whole answer
+MAX_BYTES = 5_000_000  # it was 112 KB on 2026-12-28
 
 
 @dataclass(frozen=True)
@@ -39,14 +46,42 @@ class Checked:
     problem: str | None  # what looks wrong, without any of the file's own words
 
 
-def daily_file(client: httpx.Client, url: SecretStr) -> RawResponse:
-    return get_raw(
-        client,
-        source=SOURCE,
-        dataset=DATASET,
-        url=url.get_secret_value(),
-        timeout=TIMEOUT_SECONDS,
-    )
+def daily_file(
+    client: httpx.Client, url: SecretStr, *, monotonic: Callable[[], float] = time.monotonic
+) -> RawResponse:
+    """The file, or the last answer that wasn't one. Unlike `get_raw`, an answer has a limit on its
+    whole time and its size: httpx only limits each read, and an endless one would hold the
+    snapshot job until it's killed. Raises httpx.TransportError when no attempt gets an answer."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            status, body = _read(client, url, monotonic)
+        except httpx.TransportError:
+            if attempt == ATTEMPTS:
+                raise
+        else:
+            if status not in RETRY_STATUSES or attempt == ATTEMPTS:
+                return RawResponse(
+                    source=SOURCE, dataset=DATASET, url=url.get_secret_value(), params={},
+                    headers={}, status_code=status, body=body, fetched_at=SystemClock().now(),
+                    attempts=attempt,
+                )  # fmt: skip
+        _http._sleep(2.0 * attempt)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _read(
+    client: httpx.Client, url: SecretStr, monotonic: Callable[[], float]
+) -> tuple[int, bytes]:
+    deadline = monotonic() + TOTAL_SECONDS
+    body = bytearray()
+    with client.stream("GET", url.get_secret_value(), timeout=TIMEOUT_SECONDS) as response:
+        for chunk in response.iter_bytes():
+            body += chunk
+            if len(body) > MAX_BYTES:
+                raise httpx.ReadError("an answer far too long")
+            if monotonic() > deadline:
+                raise httpx.ReadTimeout("the answer took too long")
+    return response.status_code, bytes(body)
 
 
 def check(body: bytes, today: date) -> Checked:
@@ -68,12 +103,22 @@ def check(body: bytes, today: date) -> Checked:
         return Checked(len(rows), None, "a player is listed twice under one source")
     try:
         days = {date.fromisoformat(row["as_of"]) for row in rows}
-        good = all(math.isfinite(float(row[stat])) for row in rows for stat in STATS)
-    except (TypeError, ValueError):  # a short row leaves its last columns empty (None)
+        good = all(row["player_id"].isdecimal() for row in rows) and all(
+            math.isfinite(value := float(row[stat])) and value >= 0
+            for row in rows
+            for stat in STATS
+        )
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+    ):  # a short row leaves its last columns empty (None)
         good, days = False, set()
     if not good:
         return Checked(len(rows), None, "some values can't be read")
     oldest = min(days)
+    if max(days) > today + timedelta(days=1):  # or a wrong date would hide a stale file
+        return Checked(len(rows), max(days), f"it's dated {max(days)}, in the future")
     # It may not be made yet when the morning snapshot runs, so yesterday's is fine.
     if oldest < today - timedelta(days=1):
         return Checked(len(rows), oldest, f"it hasn't been updated since {oldest}")

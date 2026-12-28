@@ -4,10 +4,10 @@
 
 ## Decision
 - **What:** one file a day that RatBall's owner made for this, fetched by both snapshot jobs. It holds RatBall's own projections and DARKO's for every player (516 on 2026-12-28), with minutes, makes and attempts, and the NBA's player ID. No login.
-- **Its address is private.** It opens without a login and this repository is public, so Adam chose to keep it out (2026-12-28). It's the setting `FH_RATBALL_FILE_URL`, in Secret Manager as `fh-ratball-file-url`, and only the snapshot jobs can read it. In the cloud, a missing one is a warning. It isn't in the saved file's details either.
+- **Its address is private.** It opens without a login and this repository is public, so Adam chose to keep it out (2026-12-28). It's the setting `FH_RATBALL_FILE_URL`, in Secret Manager as `fh-ratball-file-url`, and only the snapshot jobs can read it. The secret needs a value before the change that mounts it is merged: Cloud Run won't deploy or start a job whose secret has none, so replace it, never just disable it. The manual GitHub snapshot only warns without it. It isn't in the saved file's details either.
 - **The sign-in is gone.** The RatBall login, its client document, the daily run's step and `fh league ratball` from ADR 0060 are removed. They never saved anything.
 - **It isn't one of the snapshot's datasets.** The daily and weekly runs start only when every dataset of the morning set saved (ADR 0028), and a failed one is retried for up to seven minutes. No report reads RatBall's file, so a bad morning there must not cost or delay one. It's saved after the daily run has been started, and a problem is a warning of its own.
-- **Raw only.** The file goes to the private raw store as it came, under `ratball/daily_file`. It's checked first: the columns, at least 300 players a source, no player twice, readable numbers, and a date no older than yesterday. A file that fails a check is still saved, and the phone hears.
+- **Raw only.** The file goes to the private raw store as it came, under `ratball/daily_file`. It's checked first: the columns, at least 300 players a source, no player twice, player IDs and numbers that make sense, and a date from yesterday to tomorrow. Its download has a time and a size limit. A file that fails a check is still saved, and the phone hears.
 - **The accuracy comparison lives in the lab,** a separate private repository that reads the saved files. The app loads RatBall or DARKO only if one proves better than what it uses.
 
 ## Why

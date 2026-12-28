@@ -180,58 +180,70 @@ def snapshot(
             typer.echo(f"✗ {exc}", err=True)
             what = "the raw store isn't configured"
             raise alert_crash(settings, RunKind.SNAPSHOT, label, what) from exc
-        store_problem = _check_store(store)
-        record = _run_log(settings)
         try:
-            with make_client() as client:
-                result = run_snapshot(
-                    run_set,
-                    client=client,
-                    store=store,
-                    notifier=notifier_from_settings(settings),
-                    record=record,
-                    only=frozenset(only) if only else None,
-                    game_log_depth=game_log_depth,
-                    progress=settings.notify_progress,
-                )
-        except Exception as exc:
-            log.exception("snapshot_crashed", error=type(exc).__name__)
-            raise alert_crash(
-                settings, RunKind.SNAPSHOT, label, f"an unexpected {type(exc).__name__}"
-            ) from exc
-        for r in result.results:
-            if r.reused:
-                detail = "already saved today"
-            else:
-                detail = f"{r.items:>5} items {r.bytes / 1024:>6.0f} KB" if r.key else ""
-            typer.echo(f"{'✓' if r.ok else '✗'} {r.label:<28} {detail}  {r.error or ''}".rstrip())
-        ok = sum(1 for r in result.results if r.ok)
-        if record is None:
-            logged = "run not logged (no DATABASE_URL)"
-        else:
-            logged = "run logged" if result.recorded else "run NOT logged"
-        typer.echo(
-            f"{result.run.status.value}: {ok}/{len(result.results)} datasets saved, {logged}"
-        )
-        if store_problem is not None:
-            typer.echo(f"✗ raw store check: {store_problem}", err=True)
-            events_from_settings(settings, RunKind.SNAPSHOT, label=label).failed(
-                f"{store_problem}. The snapshot ran anyway, but its files may not be where ingest "
-                "looks. Check FH_R2_ENDPOINT and the R2 keys (docs/runbooks/cloud-snapshots.md).",
-                title=f"{label}: raw store check failed",
-                urgent=True,
-            )
-            raise typer.Exit(code=REPORTED_EXIT)
-        try:
-            if run_set is SnapshotSet.MORNING and not only:  # a partial backfill completes nothing
-                _hand_over(settings, store, result, label)
-        finally:  # after the daily run is started, so it can't hold up a report
+            _snapshot(settings, store, run_set, label, only=only, game_log_depth=game_log_depth)
+        except Exception:  # every way it can end but being killed (a typer.Exit is one of these)
             if not only:
                 _save_ratball(settings, store)
-        if result.run.status is not RunStatus.SUCCEEDED or (
-            record is not None and not result.recorded
-        ):
-            raise typer.Exit(code=REPORTED_EXIT)  # the run's own events already said why
+            raise
+        # The daily run has been started by now, so RatBall can't hold up a report (ADR 0062).
+        if not only:
+            _save_ratball(settings, store)
+
+
+def _snapshot(
+    settings: Settings,
+    store: RawStore,
+    run_set: SnapshotSet,
+    label: str,
+    *,
+    only: list[str] | None,
+    game_log_depth: int,
+) -> None:
+    store_problem = _check_store(store)
+    record = _run_log(settings)
+    try:
+        with make_client() as client:
+            result = run_snapshot(
+                run_set,
+                client=client,
+                store=store,
+                notifier=notifier_from_settings(settings),
+                record=record,
+                only=frozenset(only) if only else None,
+                game_log_depth=game_log_depth,
+                progress=settings.notify_progress,
+            )
+    except Exception as exc:
+        log.exception("snapshot_crashed", error=type(exc).__name__)
+        raise alert_crash(
+            settings, RunKind.SNAPSHOT, label, f"an unexpected {type(exc).__name__}"
+        ) from exc
+    for r in result.results:
+        if r.reused:
+            detail = "already saved today"
+        else:
+            detail = f"{r.items:>5} items {r.bytes / 1024:>6.0f} KB" if r.key else ""
+        typer.echo(f"{'✓' if r.ok else '✗'} {r.label:<28} {detail}  {r.error or ''}".rstrip())
+    ok = sum(1 for r in result.results if r.ok)
+    if record is None:
+        logged = "run not logged (no DATABASE_URL)"
+    else:
+        logged = "run logged" if result.recorded else "run NOT logged"
+    typer.echo(f"{result.run.status.value}: {ok}/{len(result.results)} datasets saved, {logged}")
+    if store_problem is not None:
+        typer.echo(f"✗ raw store check: {store_problem}", err=True)
+        events_from_settings(settings, RunKind.SNAPSHOT, label=label).failed(
+            f"{store_problem}. The snapshot ran anyway, but its files may not be where ingest "
+            "looks. Check FH_R2_ENDPOINT and the R2 keys (docs/runbooks/cloud-snapshots.md).",
+            title=f"{label}: raw store check failed",
+            urgent=True,
+        )
+        raise typer.Exit(code=REPORTED_EXIT)
+    if run_set is SnapshotSet.MORNING and not only:  # a partial backfill completes nothing
+        _hand_over(settings, store, result, label)
+    if result.run.status is not RunStatus.SUCCEEDED or (record is not None and not result.recorded):
+        raise typer.Exit(code=REPORTED_EXIT)  # the run's own events already said why
 
 
 def _save_ratball(settings: Settings, store: RawStore) -> None:

@@ -2,7 +2,7 @@
 rows are made up: the repo is public, so RatBall's numbers can't be in it."""
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -11,7 +11,7 @@ import pytest
 from pydantic import SecretStr
 
 from fantasy_helper.adapters import _http
-from fantasy_helper.adapters.ratball import check
+from fantasy_helper.adapters.ratball import MAX_BYTES, check, daily_file
 from fantasy_helper.pipeline.ratball import save_daily_file
 from fantasy_helper.storage.raw_store import LocalRawStore, RawStoreUnavailableError
 
@@ -49,6 +49,9 @@ def test_a_whole_file_from_today_or_yesterday_passes() -> None:
         (made_up().replace("DARKO,2026-12-29,1,", "DARKO,2026-12-29,2,"), "listed twice"),
         (made_up().replace("30.0,20.0", "30.0,", 1), "some values can't be read"),
         (made_up().replace("30.0,20.0", "30.0,nan", 1), "some values can't be read"),
+        (made_up(as_of="2027-12-29"), "it's dated 2027-12-29, in the future"),
+        (made_up().replace("2026-12-29,1,", "2026-12-29,,", 1), "some values can't be read"),
+        (made_up().replace("30.0,20.0", "30.0,-2.0", 1), "some values can't be read"),
         (made_up()[:-12], "some values can't be read"),  # cut off partway through the last row
         ("<!DOCTYPE html><p>Sign in</p>", "19 of 19 columns are missing"),
         ("", "19 of 19 columns are missing"),
@@ -120,3 +123,32 @@ def test_an_outage_is_a_problem_and_never_an_error(
     unsaved = save(store, lambda _r: httpx.Response(200, text=made_up()))
     assert unsaved == ("Not saved.", "the raw store (R2) was unreachable")
     assert store.keys("ratball", "daily_file") == []
+
+
+def test_an_endless_answer_ends_on_time() -> None:
+    """httpx limits each read, not the whole answer, so this would hold the job."""
+    seconds = [0.0]
+
+    def drip() -> Iterator[bytes]:
+        while True:
+            seconds[0] += 15
+            yield b"a"
+
+    transport = httpx.MockTransport(lambda _r: httpx.Response(200, content=drip()))
+    with _http.make_client(transport=transport) as client, pytest.raises(httpx.ReadTimeout):
+        daily_file(client, URL, monotonic=lambda: seconds[0])
+    assert seconds[0] == 3 * 75  # three attempts, a minute each
+
+
+def test_a_huge_answer_is_dropped(tmp_path: Path) -> None:
+    store = LocalRawStore(tmp_path)
+    big = b"a" * (MAX_BYTES + 1)
+    assert save(store, lambda _r: httpx.Response(200, content=big)) == (
+        "Not saved.", "couldn't connect",
+    )  # fmt: skip
+
+
+def test_a_blip_is_asked_again(tmp_path: Path) -> None:
+    answers = [httpx.Response(503), httpx.Response(200, text=made_up())]
+    saved, _ = save(LocalRawStore(tmp_path), lambda _r: answers.pop(0))
+    assert (saved, answers) == ("600 rows saved.", [])

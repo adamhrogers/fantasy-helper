@@ -365,6 +365,27 @@ def test_a_missing_ratball_address_is_heard_about_only_in_the_cloud(
     assert ("its address isn't set (FH_RATBALL_FILE_URL)" in result.output) == heard
 
 
+@pytest.mark.parametrize("how", ["crash", "store"])
+def test_a_snapshot_that_breaks_early_doesnt_cost_ratballs_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    _Chain(monkeypatch, tmp_path)
+    monkeypatch.setenv("FH_RATBALL_FILE_URL", "https://ratball.example/file")
+    monkeypatch.setattr(cli_main, "save_daily_file", lambda *_a: ("600 rows saved.", None))
+
+    def snapshot(*_a: object, **_k: object) -> SnapshotResult:
+        if how == "crash":
+            raise RuntimeError("a bug")
+        return _morning()
+
+    monkeypatch.setattr(cli_main, "run_snapshot", snapshot)
+    if how == "store":
+        monkeypatch.setattr(cli_main, "_check_store", lambda _s: "the wrong bucket")
+    result = runner.invoke(app, ["snapshot", "--set", "morning"])
+    assert result.exit_code == REPORTED_EXIT
+    assert "✓ ratball.daily_file: 600 rows saved." in result.output
+
+
 def test_a_backfill_leaves_ratball_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _Chain(monkeypatch, tmp_path)
     monkeypatch.setattr(cli_main, "run_snapshot", lambda *_a, **_k: _morning())
