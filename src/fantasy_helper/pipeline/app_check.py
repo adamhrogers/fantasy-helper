@@ -9,26 +9,29 @@ It only looks. It never raises and never changes a report, and what it says for 
 only (ADR 0011). Names are for the owner's own terminal (`fh report check`).
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from uuid import UUID
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters.espn.photos import has_photo
-from fantasy_helper.domain.reports import ReportKind
-from fantasy_helper.domain.screens import LeagueScreen
+from fantasy_helper.domain.reports import ReportDocument, ReportKind
+from fantasy_helper.domain.screens import LeagueScreen, ScreenMode
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.repositories import reports as saved_reports
+from fantasy_helper.storage.tables import PlayerGameStatRow
 
 log = get_logger(__name__)
 
 PHOTOS_AT_ONCE = 8
 PHOTO_SECONDS = 30.0  # for all of them: the morning's next job waits for this one
+MANY_PHOTOS = 3  # this many missing is never just a player ESPN has no picture of
 
 
 @dataclass(frozen=True)
@@ -37,7 +40,12 @@ class AppCheck:
     no_screen: int = 0  # reports the app can only show as plain cards
     players: int = 0
     no_range: tuple[str, ...] = ()  # played, and has no usual range or no mark
+    first_games: int = 0  # no range by design: his first game, and nobody projected him
+    no_night: int = 0  # screens that say last night's recap couldn't be built
     no_photo: tuple[str, ...] = ()  # ESPN has no number for him, or no picture at that number
+    # Of those, the ones the report before this showed too. The app shows their initials, and a
+    # player ESPN never photographed would otherwise warn every morning (ADR 0026).
+    no_photo_again: int = 0
     photos_unknown: int = 0  # ESPN couldn't be asked
     broke: str | None = None  # the check itself failed: the kind of error, never its text
 
@@ -46,11 +54,15 @@ class AppCheck:
         if self.broke is not None:
             return [f"the saved report couldn't be checked ({self.broke})"]
         ranges, photos = len(self.no_range), len(self.no_photo)
+        if photos < MANY_PHOTOS:
+            photos -= self.no_photo_again
         lines = []
         if self.no_screen:
             lines.append(
                 f"in the app, {self.no_screen} league report(s) can't be drawn as a screen"
             )
+        if self.no_night:
+            lines.append(f"in the app, {self.no_night} league(s) have no recap of last night")
         if ranges:
             lines.append(f"in the app, {ranges} player(s) played but have no usual range")
         if photos:
@@ -65,7 +77,8 @@ class AppCheck:
         )
         return (
             f"{self.leagues} league reports, {self.players} players: {len(self.no_range)} without "
-            f"a usual range, {len(self.no_photo)} without a photo.{unknown}"
+            f"a usual range ({self.first_games} more in a first game), {len(self.no_photo)} "
+            f"without a photo.{unknown}"
         )
 
 
@@ -82,17 +95,25 @@ def check_app(
         with open_session() as session:
             # The API's own read, so an answer the app would get is what is looked at.
             served = saved_reports.for_phone(session, user_id, ReportKind.DAILY, for_date)
-        screens = [report.screen for report in served.reports if report.screen is not None]
+            screens = [r.screen for r in served.reports if r.screen and _can_be_drawn(r.screen)]
+            bare = {pid: name for screen in screens for pid, name in _without_range(screen)}
+            nights = [screen.night.day for screen in screens if screen.night]
+            known = _played_before(session, bare.keys(), max(nights)) if nights else set()
+            before = _shown_before(session, user_id, served.reports)
         names = {pid: name for screen in screens for pid, name in _players(screen).items()}
         numbers = {pid: served.espn_ids[pid] for pid in names if pid in served.espn_ids}
         with open_client() as client:
             missing, unknown = _photos(client, numbers, photo_seconds)
+        without = (names.keys() - numbers.keys()) | missing
         found = AppCheck(
             leagues=len(served.reports),
             no_screen=len(served.reports) - len(screens),
             players=len(names),
-            no_range=tuple(sorted({n for screen in screens for n in _without_range(screen)})),
-            no_photo=tuple(sorted(names[pid] for pid in (names.keys() - numbers.keys()) | missing)),
+            no_range=tuple(sorted(name for pid, name in bare.items() if pid in known)),
+            first_games=len(bare.keys() - known),
+            no_night=sum(screen.night is None for screen in screens),
+            no_photo=tuple(sorted(names[pid] for pid in without)),
+            no_photo_again=len(without & before),
             photos_unknown=unknown,
         )
     except Exception as exc:
@@ -116,12 +137,40 @@ def _players(screen: LeagueScreen) -> dict[UUID, str]:
     return {player.player_id: player.name for player in shown}
 
 
-def _without_range(screen: LeagueScreen) -> list[str]:
+def _can_be_drawn(screen: LeagueScreen) -> bool:
+    """The app's own rule (`web/src/lib/screen.ts:screenOf`): anything else is shown as cards."""
+    return screen.mode is not ScreenMode.LOCK_IN or screen.locks is not None
+
+
+def _without_range(screen: LeagueScreen) -> list[tuple[UUID, str]]:
     return [
-        p.name
+        (p.player_id, p.name)
         for p in (screen.night.players() if screen.night else ())
         if p.value is not None and (p.low is None or p.high is None or p.mark is None)
     ]
+
+
+def _played_before(session: Session, player_ids: Iterable[UUID], night: date) -> set[UUID]:
+    """The players with an earlier game: their own games are enough for a range."""
+    return set(
+        session.scalars(
+            select(PlayerGameStatRow.player_id).where(
+                PlayerGameStatRow.player_id.in_(list(player_ids)),
+                PlayerGameStatRow.game_date < night,
+                PlayerGameStatRow.played,
+            )
+        )
+    )
+
+
+def _shown_before(session: Session, user_id: UUID, reports: Sequence[ReportDocument]) -> set[UUID]:
+    """Everyone the day before's screens showed."""
+    if not reports:
+        return set()
+    earlier = saved_reports.for_phone(
+        session, user_id, ReportKind.DAILY, reports[0].for_date - timedelta(days=1)
+    )
+    return {pid for r in earlier.reports if r.screen is not None for pid in _players(r.screen)}
 
 
 def _photos(

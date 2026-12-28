@@ -105,7 +105,7 @@ def check(
     for title, names in (("No usual range", found.no_range), ("No photo", found.no_photo)):
         if names:
             typer.echo(f"{title}: {', '.join(names)}")
-    if found.problems():
+    if found.problems() or found.no_photo:
         raise typer.Exit(code=1)
 
 

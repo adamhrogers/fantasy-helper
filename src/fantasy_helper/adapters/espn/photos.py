@@ -25,6 +25,6 @@ def has_photo(client: httpx.Client, espn_id: str, *, timeout: float = 5.0) -> bo
         client, source="espn", dataset="photo", url=PHOTO_URL.format(id=espn_id), attempts=2,
         backoff_seconds=0.5, timeout=timeout,
     )  # fmt: skip
-    if response.status_code >= 500 or response.status_code == 429:
+    if response.status_code not in (200, 404):  # refused or broken: only a 404 means "no photo"
         raise httpx.TransportError(f"photo server answered {response.status_code}")
     return response.ok and response.body.startswith(PNG) and len(response.body) >= MIN_BYTES

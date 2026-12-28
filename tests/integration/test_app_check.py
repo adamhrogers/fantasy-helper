@@ -2,7 +2,9 @@
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from datetime import timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
@@ -13,8 +15,13 @@ from sqlalchemy.orm import Session
 from fantasy_helper.adapters import _http
 from fantasy_helper.adapters.espn.photos import MIN_BYTES, PHOTO_URL, PNG
 from fantasy_helper.pipeline.app_check import AppCheck, check_app
-from fantasy_helper.storage.tables import PlayerExternalIdRow, PlayerRow, ReportRow
-from tests.integration.test_daily_recap import NOW, World
+from fantasy_helper.storage.tables import (
+    PlayerExternalIdRow,
+    PlayerGameStatRow,
+    PlayerRow,
+    ReportRow,
+)
+from tests.integration.test_daily_recap import NOW, WED, World
 from tests.integration.test_daily_sheets import run_league
 from tests.integration.test_stream_calls import streaming_world
 
@@ -109,26 +116,77 @@ def test_a_player_espn_has_no_number_for_has_no_photo(session: Session, world: W
     assert look(session, world.league.user_id, good).no_photo == ("Player B",)
 
 
-def test_a_photo_server_that_is_down_says_nothing_about_the_photos(
-    session: Session, world: World
+@pytest.mark.parametrize("status", [503, 403])
+def test_a_photo_server_that_wont_answer_says_nothing_about_the_photos(
+    session: Session, world: World, status: int
 ) -> None:
-    found = look(session, world.league.user_id, lambda _r: httpx.Response(503))
+    found = look(session, world.league.user_id, lambda _r: httpx.Response(status))
     assert found.photos_unknown == found.players
     assert found.problems() == []
     assert "couldn't be asked" in found.detail()
 
 
+def change_screen(session: Session, change: Callable[[dict[str, Any]], dict[str, Any]]) -> None:
+    row = session.scalars(select(ReportRow).where(ReportRow.screen.is_not(None))).one()
+    new = change(dict(row.screen or {}))
+    session.execute(update(ReportRow).where(ReportRow.id == row.id).values(screen=new))
+    session.expire_all()
+
+
+def no_range_for_the_first(screen: dict[str, Any]) -> dict[str, Any]:
+    first, *others = screen["night"]["mine"]
+    bare = {**first, "low": None, "high": None, "mark": None, "usual": None}
+    return {**screen, "night": {**screen["night"], "mine": [bare, *others], "top": []}}
+
+
 def test_a_player_who_played_with_no_range_is_caught(session: Session, world: World) -> None:
     # What the 2026-12-28 report held for Joel Embiid: a score, and no range or mark.
-    row = session.scalars(select(ReportRow).where(ReportRow.screen.is_not(None))).one()
-    screen = dict(row.screen or {})
-    first = {**screen["night"]["mine"][0], "low": None, "high": None, "mark": None, "usual": None}
-    screen["night"] = {**screen["night"], "mine": [first, *screen["night"]["mine"][1:]]}
-    session.execute(update(ReportRow).where(ReportRow.id == row.id).values(screen=screen))
-    session.expire_all()
+    change_screen(session, no_range_for_the_first)
     found = look(session, world.league.user_id, good)
-    assert found.no_range == (first["name"],)
+    assert len(found.no_range) == 1
     assert found.problems() == ["in the app, 1 player(s) played but have no usual range"]
+
+
+def test_a_first_game_has_no_range_by_design_and_is_no_warning(
+    session: Session, world: World
+) -> None:
+    change_screen(session, no_range_for_the_first)
+    session.execute(delete(PlayerGameStatRow).where(PlayerGameStatRow.game_date < WED))
+    found = look(session, world.league.user_id, good)
+    assert (found.no_range, found.first_games) == ((), 1)
+    assert found.problems() == []
+
+
+def test_a_player_espn_never_photographed_warns_once(session: Session, world: World) -> None:
+    session.execute(
+        delete(PlayerExternalIdRow).where(PlayerExternalIdRow.player_id == world.players["B"])
+    )
+    today = session.scalars(select(ReportRow).where(ReportRow.screen.is_not(None))).one()
+    copy = {c.key: getattr(today, c.key) for c in ReportRow.__table__.columns}
+    session.add(
+        ReportRow(**{**copy, "id": uuid4(), "for_date": today.for_date - timedelta(days=1)})
+    )
+    session.flush()
+    found = look(session, world.league.user_id, good)
+    assert found.no_photo == ("Player B",)  # `fh report check` still names him
+    assert found.problems() == []
+    # Many at once is never just that.
+    gone = look(session, world.league.user_id, lambda _r: httpx.Response(404))
+    assert gone.problems() == [f"in the app, {gone.players} player(s) have no photo"]
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        ({"mode": "lock_in", "locks": None}, "1 league report(s) can't be drawn as a screen"),
+        ({"night": None}, "1 league(s) have no recap of last night"),
+    ],
+)
+def test_a_screen_the_app_shows_without_a_part_is_caught(
+    session: Session, world: World, change: dict[str, Any], problem: str
+) -> None:
+    change_screen(session, lambda screen: {**screen, **change})
+    assert look(session, world.league.user_id, good).problems() == [f"in the app, {problem}"]
 
 
 def test_a_report_the_app_cant_draw_is_caught(session: Session, world: World) -> None:
