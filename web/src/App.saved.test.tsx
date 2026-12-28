@@ -1,11 +1,13 @@
 // Opening on the copy saved on the phone (ADR 0059): shown at once, replaced by the server's answer,
 // and never left behind for someone who isn't signed in.
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { ReportsOut } from './api/types';
+import { useDashboard } from './useDashboard';
 import { readSaved, save } from './lib/saved';
-import { LEAGUE_A, ME, NOW, card, fail, fakeApi, fakeAuth, ok, report, reports } from './test-fixtures';
+import { LEAGUE_A, LEAGUE_B, ME, NOW, card, fail, fakeApi, fakeAuth, ok, report, reports } from './test-fixtures';
 
 const titled = (title: string, day = '2026-11-16') =>
   reports(day, [report(LEAGUE_A, { id: title, for_date: day, cards: [card({ title })] })]);
@@ -59,6 +61,43 @@ describe('opening the app again', () => {
     expect(await screen.findByText('Couldn’t refresh. Showing what loaded on Sun, Nov 15.')).toBeInTheDocument();
     expect(screen.getByText('Saved card')).toBeInTheDocument();
   });
+
+  it('doesn’t claim today’s report wasn’t built when it couldn’t ask', async () => {
+    saveCopy(titled('Saved card', '2026-11-15'));
+    const down = async () => fail('network');
+    render(<App auth={fakeAuth(true)} api={fakeApi({ me: down, reports: down, locks: down })} codeSignIn={false} />);
+    await userEvent.click(await screen.findByRole('button', { name: /Couldn’t refresh/ }));
+    expect(screen.getByText('This report is from Sun, Nov 15.')).toBeInTheDocument();
+    expect(screen.queryByText(/hasn’t been built/)).toBeNull();
+  });
+});
+
+describe('the saved locks', () => {
+  const target = (player: string) => ({ league_id: LEAGUE_B.id, player_id: player, game_id: 'game' });
+  const told = (player: string) => ({ ...target(player), locked_at: '2026-11-15T15:00:00Z' });
+
+  it('give way to the new report’s own when the server’s can’t be loaded', async () => {
+    save({ me: ME, daily: titled('Saved card'), locks: { locks: [told('old')] }, at: NOW });
+    const { result } = renderHook(({ api }) => useDashboard(api), {
+      initialProps: { api: fakeApi({ locks: async () => fail('server') }) },
+    });
+    expect(result.current.locks).toEqual({ locks: [told('old')] });
+    await waitFor(() => expect(result.current.refreshing).toBe(false));
+    expect(result.current.locks).toBeNull(); // null: the report's own locks stand in
+  });
+
+  it('are replaced by the server’s even when a lock is tapped before it answers', async () => {
+    save({ me: ME, daily: titled('Saved card'), locks: { locks: [] }, at: NOW });
+    let first: (result: unknown) => void = () => undefined;
+    const locks = vi
+      .fn()
+      .mockImplementationOnce(() => new Promise((resolve) => (first = resolve)))
+      .mockImplementation(async () => ok({ locks: [told('elsewhere'), told('tapped')] }));
+    const { result } = renderHook(({ api }) => useDashboard(api), { initialProps: { api: fakeApi({ locks }) } });
+    await act(async () => void (await result.current.lock(target('tapped'))));
+    await act(async () => first(ok({ locks: [told('elsewhere')] })));
+    await waitFor(() => expect(result.current.locks?.locks.map((l) => l.player_id)).toEqual(['elsewhere', 'tapped']));
+  });
 });
 
 describe('someone who isn’t signed in', () => {
@@ -79,6 +118,17 @@ describe('someone who isn’t signed in', () => {
     expect(await screen.findByRole('form', { name: 'Sign in' })).toBeInTheDocument();
     answer(ok(titled('Late card')));
     await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(readSaved()).toBeNull();
+  });
+
+  it('loses it the moment they sign out, however long the sign-out takes', async () => {
+    saveCopy();
+    const auth = checking();
+    auth.signOut.mockImplementation(() => new Promise(() => undefined));
+    render(<App auth={auth} api={fakeApi({ reports: () => new Promise(() => undefined) })} codeSignIn={false} />);
+    await userEvent.click(screen.getByRole('button', { name: /Test League A/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('form', { name: 'Sign in' })).toBeInTheDocument();
     expect(readSaved()).toBeNull();
   });
 

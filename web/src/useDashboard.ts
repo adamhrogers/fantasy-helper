@@ -61,26 +61,54 @@ export function useDashboard(api: Api): Dashboard {
   // How many taps (lock or undo) have succeeded. A load whose count changed while it was running
   // may have read the locks before a tap: its locks answer is old, and the tap is newer.
   const taps = useRef(0);
+  // The saved copy's locks may be days old, so they count only until the server answers.
+  const locksAreOld = useRef(saved !== null);
 
   const keep = useCallback(([meResult, dailyResult, locksResult]: Awaited<ReturnType<typeof fetchAll>>, locksAreCurrent: boolean) => {
     setMe((before) => merge(before, meResult));
     setDaily((before) => merge(before, dailyResult));
     // The locks only decide whether a card shows "Locked": a load that fails keeps what was known.
-    if (locksResult.ok && locksAreCurrent) setLocks(locksResult.data);
+    // Saved ones don't outlive a new report, though: the locks that report knew are newer.
+    if (locksResult.ok && locksAreCurrent) {
+      setLocks(locksResult.data);
+      locksAreOld.current = false;
+    } else if (dailyResult.ok && locksAreCurrent && locksAreOld.current) {
+      setLocks(null);
+      locksAreOld.current = false;
+    }
     // Only a load that fully worked counts as fresh: after a failed one, coming back to the app
     // tries again at once.
     if (meResult.ok && dailyResult.ok) lastLoad.current = Date.now();
     setRefreshing(false);
   }, []);
 
+  /** The locks as the server has them once every tap so far is in: after a tap that landed during a
+   *  load, whose own answer may be from before it. */
+  const reloadLocks = useCallback(async () => {
+    for (let tries = 0; tries < 3; tries += 1) {
+      const mine = generation.current;
+      const before = taps.current;
+      const result = await api.locks();
+      if (!result.ok || mine !== generation.current) return;
+      if (before === taps.current) {
+        setLocks(result.data);
+        locksAreOld.current = false;
+        return;
+      }
+    }
+  }, [api]);
+
   const start = useCallback(() => {
     const mine = ++generation.current;
     const tapsAtStart = taps.current;
     void fetchAll(api).then((answers) => {
       // A newer load started: this answer is old. A tap succeeded meanwhile: only its locks are.
-      if (mine === generation.current) keep(answers, tapsAtStart === taps.current);
+      if (mine !== generation.current) return;
+      const locksAreCurrent = tapsAtStart === taps.current;
+      keep(answers, locksAreCurrent);
+      if (!locksAreCurrent && locksAreOld.current) void reloadLocks(); // the tap went on top of saved ones
     });
-  }, [api, keep]);
+  }, [api, keep, reloadLocks]);
 
   const lock = useCallback(
     async (target: LockTarget) => {

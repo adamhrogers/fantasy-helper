@@ -20,8 +20,9 @@ export interface PushControl {
 
 /** This phone's notification state and the two taps that change it. Checking the state also saves
  *  the phone's current address with the server, which is what mends a subscription the browser
- *  replaced. So call this where it runs each time the app opens, not only when a menu does. */
-export function usePush(api: Api, setup: PushSetup = {}): PushControl {
+ *  replaced. So call this where it runs each time the app opens, not only when a menu does. It checks
+ *  once, so it waits until the server is `reachable`: a check that failed would mend nothing. */
+export function usePush(api: Api, setup: PushSetup = {}, reachable = true): PushControl {
   const [platform] = useState(() => setup.platform ?? browserPlatform());
   const [device] = useState(() => setup.device ?? currentDevice());
   const [state, setState] = useState<PushState>('checking');
@@ -29,6 +30,7 @@ export function usePush(api: Api, setup: PushSetup = {}): PushControl {
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!reachable) return;
     let current = true;
     void checkState(api, platform, device).then((next) => {
       if (current) setState(next);
@@ -36,7 +38,7 @@ export function usePush(api: Api, setup: PushSetup = {}): PushControl {
     return () => {
       current = false;
     };
-  }, [api, platform, device]);
+  }, [api, platform, device, reachable]);
 
   const run = useCallback((action: (api: Api, platform: PushPlatform) => Promise<Result>) => {
     setBusy(true);

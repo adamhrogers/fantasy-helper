@@ -301,7 +301,12 @@ show() {
   step "The chain"; printf '%s\n' "${CHAINED[@]}" | sed 's/^\(.*\):\(.*\)$/\2 -> \1/'
   step "Schedules"; gcloud scheduler jobs list --location "$SCHEDULER_LOCATION" || echo "(none yet)"
   step "Keeping the API awake"
-  gcloud monitoring uptime list-configs --filter "displayName=$WARM_CHECK" --format 'table(displayName,period)' || echo "(not set up: scripts/gcp-setup.sh warm)"
+  # An empty list isn't an error to gcloud, so look at what it printed.
+  if check="$(gcloud monitoring uptime list-configs --filter "displayName=$WARM_CHECK" --format 'value(displayName,period)')"; then
+    echo "${check:-(not set up: scripts/gcp-setup.sh warm)}"
+  else
+    echo "(couldn't look: see the error above)"
+  fi
   step "Secrets (versions, never values)"
   for secret in "${SECRETS[@]}"; do
     printf '%-28s %s enabled version(s)\n' "$secret" \

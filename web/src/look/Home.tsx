@@ -115,7 +115,11 @@ function warningsOf(daily: Resource<ReportsOut>, state: Freshness, entries: Entr
     lines.push(`Couldn’t refresh. Showing what loaded ${loadedWhen(daily.at, timeZone, now)}.`);
   }
   if (daily.data && state.state === 'empty') lines.push('No report has been built yet.');
-  if (state.state === 'stale') lines.push(checking ? `This report is from ${formatDay(state.forDate)}. Checking for today’s…` : `This report is from ${formatDay(state.forDate)}. Today’s hasn’t been built yet.`);
+  if (state.state === 'stale') {
+    // After a refresh that failed, nobody knows whether today's was built.
+    const today = checking ? ' Checking for today’s…' : daily.error ? '' : ' Today’s hasn’t been built yet.';
+    lines.push(`This report is from ${formatDay(state.forDate)}.${today}`);
+  }
   // One league failing overnight must show whichever league is open: its deadlines don't wait.
   const missing = entries.filter((entry) => !entry.report).map((entry) => entry.name);
   if (state.state === 'current' && report && missing.length > 0) lines.push(`No report was built today for ${missing.join(' or ')}.`);
@@ -229,7 +233,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
   const openTime = useOpenTimeText();
-  const notifications = usePush(api, push); // here, not in the menu: see usePush
+  const notifications = usePush(api, push, current); // here, not in the menu: see usePush
   const [installDismissed, setInstallDismissed] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);

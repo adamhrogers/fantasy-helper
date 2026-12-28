@@ -1,5 +1,5 @@
 import { createClient, isAuthRetryableFetchError, type AuthError } from '@supabase/supabase-js';
-import { remembered } from '../look/device';
+import { forgetItem, remembered } from '../look/device';
 import type { AuthClient, AuthFailure, AuthResult } from './types';
 
 /** Turns Supabase's error into one of the few reasons the screen has words for. */
@@ -75,7 +75,11 @@ export function supabaseAuth(url: string, publishableKey: string): AuthClient {
     async signOut() {
       // This device only (and no network needed, so it works offline): Supabase's default ends the
       // person's sessions on every device.
-      await client.auth.signOut({ scope: 'local' });
+      const done = client.auth.signOut({ scope: 'local' });
+      // It first waits for a token refresh that is under way, for up to half a minute on a bad
+      // connection. Closing the app meanwhile must not leave the person signed in.
+      const slow = setTimeout(() => forgetItem(storageKey), 1000);
+      await done.finally(() => clearTimeout(slow));
     },
   };
 }

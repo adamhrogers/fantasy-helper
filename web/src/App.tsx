@@ -21,16 +21,22 @@ export interface AppProps {
 }
 
 export function App({ auth, api, codeSignIn, push }: AppProps) {
-  const status = useAuthStatus(auth);
+  const checked = useAuthStatus(auth);
+  // Signing out can wait on a slow connection. The screen and the saved report don't wait for it.
+  const [leaving, setLeaving] = useState(false);
+  if (leaving && checked === 'signed-out') setLeaving(false);
+  const status = leaving ? 'signed-out' : checked;
   const [theme, flipTheme] = useTheme();
   const [notice, setNotice] = useState<string | null>(null);
 
   const expired = useCallback(() => {
     setNotice('Your sign-in expired. Please sign in again.');
+    setLeaving(true);
     void auth.signOut();
   }, [auth]);
   const signOut = useCallback(() => {
     setNotice(null);
+    setLeaving(true);
     void auth.signOut();
   }, [auth]);
 

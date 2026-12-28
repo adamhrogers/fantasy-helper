@@ -1,5 +1,5 @@
 import type { LocksOut, Me, ReportsOut } from '../api/types';
-import { remember, remembered } from '../look/device';
+import { forgetItem, remember, remembered } from '../look/device';
 
 // The last screen's data, kept on this phone so the app opens on it at once and then replaces it
 // with what the server says now (ADR 0059). It is only ever shown to someone still signed in on this
@@ -36,9 +36,5 @@ export function readSaved(): Saved | null {
 }
 
 export function forget(): void {
-  try {
-    window.localStorage.removeItem(SAVED_KEY);
-  } catch {
-    // Storage is switched off, so nothing was saved.
-  }
+  forgetItem(SAVED_KEY);
 }
