@@ -246,7 +246,7 @@ describe('the rest of the season', () => {
 });
 
 describe('moves', () => {
-  it('labels a day to day player in a move, and says what it did to his number', async () => {
+  it('labels a day to day player in a move, and says what it means', async () => {
     const first = move(1);
     const { user } = await open({ moves: [first, move(2)], day_to_day: [first.add.player_id] });
     const moves = screen.getByRole('region', { name: 'Moves' });
@@ -254,7 +254,7 @@ describe('moves', () => {
     const button = within(moves).getByRole('button', { name: /^Add Added Player1, .*\. Added Player1 is day to day\.$/ });
     expect(button).toHaveTextContent('Day to day');
     await user.click(button);
-    expect(within(moves).getByText('Added Player1 is listed day to day, so he is projected lower this week.')).toBeInTheDocument();
+    expect(within(moves).getByText('Added Player1 is listed day to day, so he may miss a game.')).toBeInTheDocument();
   });
 
   it('labels the dropped player too, and opens a screen saved before the label', async () => {

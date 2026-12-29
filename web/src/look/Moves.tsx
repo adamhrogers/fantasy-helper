@@ -50,7 +50,7 @@ function Reasons({ move, listed, later, start }: { move: ScreenMove; listed: Scr
       <p>{sentence(`Add ${move.add.name}, drop ${move.drop.name}`)}</p>
       {listed.map((player) => (
         <p key={player.player_id} className="lk-reason lk-reason-against">
-          <Icon name="warning" weight={2.2} /> <span>{player.name} is listed day to day, so he is projected lower this week.</span>
+          <Icon name="warning" weight={2.2} /> <span>{player.name} is listed day to day, so he may miss a game.</span>
         </p>
       ))}
       {why && (

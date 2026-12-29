@@ -188,7 +188,8 @@ function RosterTab({ screen, locks, espnIds }: TabProps) {
     const lock = locked.get(player.player_id);
     return lock ? [lock] : weekNotes(player, screen.mode, screen.week_start);
   };
-  const dayToDay = screen.day_to_day ?? [];
+  // One locked since the report was saved has nothing left to lower.
+  const dayToDay = (screen.day_to_day ?? []).filter((id) => !locked.has(id));
   const nights = new Map((screen.night?.mine ?? []).map((player) => [player.player_id, player]));
   const played = screen.roster.flatMap((player) => {
     const night = nights.get(player.player_id);
