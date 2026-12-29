@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Api, ApiError } from '../api/client';
+import { useEffect, useState } from 'react';
+import type { Api } from '../api/client';
 import type { FoundPlayer, Take } from '../api/types';
 import { LoadProblem } from '../components/Notices';
 import { formatDay, todayIn } from '../lib/freshness';
-import { bodyOf, draftFrom, LASTS, NEW_DRAFT, REASON_MAX, sortTakes, SURE, sureWord, untilWhen, type Draft } from '../lib/takes';
+import { draftFrom, LASTS, NEW_DRAFT, REASON_MAX, sortTakes, SURE, sureWord, untilWhen, type Draft } from '../lib/takes';
+import type { TakesState } from '../useTakes';
 import { Face } from './Face';
 import { Icon } from './icons';
 import { useSheet } from './useSheet';
@@ -74,39 +75,20 @@ function Choice({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
-function TakeForm({ api, draft, onChange, onSaved, onCancel }: { api: Api; draft: Draft; onChange: (draft: Draft) => void; onSaved: () => void; onCancel: () => void }) {
-  const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // The same take sent again (a lost answer, a second tap) keeps its id, so it is saved once. A take
-  // that was changed since gets a new one.
-  const sent = useRef({ words: '', id: '' });
-  const set = (change: Partial<Draft>) => {
-    setProblem(null);
-    onChange({ ...draft, ...change });
-  };
-
-  async function save() {
-    const ready = bodyOf(draft);
-    if ('missing' in ready) return setProblem(ready.missing);
-    const words = JSON.stringify(ready.body);
-    if (sent.current.words !== words) sent.current = { words, id: crypto.randomUUID() };
-    setBusy(true);
-    setProblem(null);
-    const result = await api.saveTake(sent.current.id, ready.body);
-    setBusy(false);
-    if (result.ok) onSaved();
-    else setProblem(result.error.message);
-  }
-
+function TakeForm({ api, state, draft }: { api: Api; state: TakesState; draft: Draft }) {
+  const { saving, problem } = state;
+  const set = (change: Partial<Draft>) => state.setDraft({ ...draft, ...change });
   const { player } = draft;
   return (
     <form
       className="lk-take-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) void save();
+        void state.save();
       }}
     >
+      {/* Nothing changes while it is being saved. */}
+      <fieldset className="lk-take-fields" disabled={saving}>
       {player ? (
         <div className="lk-picked">
           <PlayerFace id={player.id} name={player.name} espnId={player.espn_id} />
@@ -160,14 +142,13 @@ function TakeForm({ api, draft, onChange, onSaved, onCancel }: { api: Api; draft
         </p>
       )}
       <div className="lk-take-actions">
-        <button type="submit" disabled={busy}>
-          {busy ? 'Saving…' : 'Save take'}
-        </button>
-        <button type="button" className="link" onClick={onCancel}>
+        <button type="submit">{saving ? 'Saving…' : 'Save take'}</button>
+        <button type="button" className="link" onClick={() => state.setDraft(null)}>
           Cancel
         </button>
       </div>
       <p className="lk-muted">A saved take keeps its date and can’t be edited or deleted, so it can be graded later. You can change your mind with a new one.</p>
+      </fieldset>
     </form>
   );
 }
@@ -200,22 +181,12 @@ function TakeRow({ take, timeZone, onChange }: { take: Take; timeZone: string; o
 }
 
 /** The user's takes in every league, over the page: read them, write one, or replace one. */
-export function Takes({ api, now, timeZone, draft, onDraft, onClose }: { api: Api; now: Date; timeZone: string; draft: Draft | null; onDraft: (draft: Draft | null) => void; onClose: () => void }) {
+export function Takes({ api, state, now, timeZone, onClose }: { api: Api; state: TakesState; now: Date; timeZone: string; onClose: () => void }) {
   const sheet = useSheet(onClose);
-  const [takes, setTakes] = useState<Take[] | null>(null);
-  const [error, setError] = useState<ApiError | null>(null);
   const [older, setOlder] = useState(false);
-
-  const load = useCallback(
-    () =>
-      api.takes().then((result) => {
-        if (result.ok) setTakes(result.data.takes);
-        setError(result.ok ? null : result.error);
-      }),
-    [api],
-  );
+  const { takes, error, load, draft, setDraft } = state;
   useEffect(() => {
-    void load();
+    void load(); // each time it opens
   }, [load]);
 
   const { current, earlier } = sortTakes(takes ?? [], now);
@@ -231,19 +202,10 @@ export function Takes({ api, now, timeZone, draft, onDraft, onClose }: { api: Ap
         </div>
         <div className="lk-sheet-body">
           {draft ? (
-            <TakeForm
-              api={api}
-              draft={draft}
-              onChange={onDraft}
-              onCancel={() => onDraft(null)}
-              onSaved={() => {
-                onDraft(null);
-                void load();
-              }}
-            />
+            <TakeForm api={api} state={state} draft={draft} />
           ) : (
             <>
-              <button type="button" onClick={() => onDraft(NEW_DRAFT)}>
+              <button type="button" onClick={() => setDraft(NEW_DRAFT)}>
                 New take
               </button>
               {error && <LoadProblem error={error} onRetry={() => void load()} />}
@@ -252,7 +214,7 @@ export function Takes({ api, now, timeZone, draft, onDraft, onClose }: { api: Ap
               {current.length > 0 && (
                 <ul className="lk-takes">
                   {current.map((take) => (
-                    <TakeRow key={take.id} take={take} timeZone={timeZone} onChange={() => onDraft(draftFrom(take))} />
+                    <TakeRow key={take.id} take={take} timeZone={timeZone} onChange={() => setDraft(draftFrom(take))} />
                   ))}
                 </ul>
               )}

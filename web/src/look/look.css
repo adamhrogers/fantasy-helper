@@ -1850,15 +1850,19 @@
 }
 
 /* The page's own form styles are for the sign-in screen. */
-.lk-take-form,
+.lk-take-fields,
 .lk-field,
 .lk-takes {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 
-.lk-take-form {
+.lk-take-fields {
   gap: 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .lk-field {

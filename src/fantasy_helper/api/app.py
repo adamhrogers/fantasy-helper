@@ -237,9 +237,11 @@ def save_take(
     double tap or a retry saves one take. A saved take is never edited: the same id with
     different words is a 409."""
     now = utc_now()
-    season = nba.season_under_way(session, now) if body.horizon_days is None else None
-    if body.horizon_days is None and season is None:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "no games left this season")
+    season = None
+    if body.horizon_days is None:
+        season = takes.saved_season(session, user.id, take_id) or nba.season_under_way(session, now)
+        if season is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "no games left this season")
     take = Take(
         id=take_id,
         user_id=user.id,

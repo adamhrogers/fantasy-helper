@@ -67,3 +67,9 @@ export function untilWhen(take: Take, timeZone: string): string {
   if (take.horizon_days === null) return 'Rest of season';
   return take.window_end ? `Until ${formatDay(todayIn(timeZone, new Date(take.window_end)))}` : '';
 }
+
+/** The take at the end of the line that starts with this one, or null when nothing replaced it. */
+export function latestAfter(takes: Take[], id: string): Take | null {
+  const next = takes.find((take) => take.supersedes_id === id);
+  return next ? (latestAfter(takes, next.id) ?? next) : null;
+}

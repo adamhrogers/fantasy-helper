@@ -338,6 +338,27 @@ def test_a_projection_pull_with_no_rows_is_read_once(session: Session, tmp_path:
     assert ingest() == (0, 0)
 
 
+def test_last_seasons_schedule_keeps_its_season_after_the_summer(
+    session: Session, tmp_path: Path
+) -> None:
+    """On August 1 the newest schedule file can still be last season's. A season take is up with
+    that season's last game, so its games must not move to the next season (ADR 0013)."""
+
+    class August:
+        def now(self) -> datetime:
+            return datetime(2027, 8, 1, 14, tzinfo=UTC)
+
+    owner = setup_owner(session)
+    store = seed_snapshots(tmp_path / "raw")
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+    run_ingest(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+    last_tip = nba.season_last_tip(session, 2027)
+    assert last_tip is not None
+    run_ingest(session, client, store=store, user=owner, key=KEY, clock=August())
+    assert nba.season_last_tip(session, 2027) == last_tip
+    assert nba.season_last_tip(session, 2028) is None
+
+
 def test_a_league_renamed_on_its_platform_is_renamed_here(
     session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

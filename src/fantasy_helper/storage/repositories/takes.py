@@ -96,6 +96,14 @@ def _same_take(saved: SavedTake, sent: Take, *, player_exists: bool) -> SavedTak
     return saved
 
 
+def saved_season(session: Session, user_id: UUID, take_id: UUID) -> int | None:
+    """The season this user's take was saved for, so sending it again after that season's last
+    game still finds the same take. None for a take that isn't saved, or that holds for days."""
+    return session.scalar(
+        select(TakeRow.season).where(TakeRow.user_id == user_id, TakeRow.id == take_id)
+    )
+
+
 def list_for_user(session: Session, user_id: UUID) -> list[SavedTake]:
     """All of this user's takes, newest first, the replaced ones included (both get graded)."""
     return _saved(session, user_id)

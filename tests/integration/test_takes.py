@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete, func, select, text
+from sqlalchemy import Engine, delete, func, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 from starlette.types import Message, Receive, Scope, Send
@@ -150,6 +150,27 @@ def test_a_take_for_the_rest_of_the_season_is_up_with_its_last_game(
     shorter = put(client, ana, uuid4(), body(two_players[0], supersedes_id=take_id)).json()
     assert [t["horizon_days"] for t in listed(client, ana)] == [14, None]
     assert shorter["supersedes_id"] == str(take_id)
+
+
+def test_a_retry_after_the_seasons_last_game_still_finds_the_take(
+    client: TestClient, engine: Engine, people: tuple[Person, Person],
+    two_players: tuple[UUID, UUID], season_games: tuple[datetime, datetime],
+) -> None:  # fmt: skip
+    ana, ben = people
+    take_id = uuid4()
+    sent = body(two_players[0], horizon_days=None)
+    assert put(client, ana, take_id, sent).status_code == 200
+    this_season = NbaGameRow.season == 2027
+    with Session(engine) as session, session.begin():  # the season is over, the next one is known
+        session.execute(
+            update(NbaGameRow).where(this_season)
+            .values(tip_utc=NbaGameRow.tip_utc - timedelta(days=100))
+        )  # fmt: skip
+    again = put(client, ana, take_id, sent)
+    assert again.status_code == 200
+    assert again.json() == listed(client, ana)[0]
+    assert put(client, ana, take_id, sent | {"conviction": 1}).status_code == 409
+    assert put(client, ben, take_id, sent).status_code == 409  # and says nothing about hers
 
 
 def test_how_long_a_take_holds_is_never_guessed(

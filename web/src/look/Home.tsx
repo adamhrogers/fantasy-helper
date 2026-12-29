@@ -12,9 +12,9 @@ import { formatDay, formatTime, freshness, todayIn, type Freshness } from '../li
 import { locksToDecide, lockWeek } from '../lib/locks';
 import { useOpenTime, useOpenTimeText } from '../lib/openTime';
 import type { EspnIds } from '../lib/players';
-import type { Draft } from '../lib/takes';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
 import type { Resource } from '../useDashboard';
+import { useTakes } from '../useTakes';
 import { usePush, type PushSetup } from '../usePush';
 import { Categories } from './Categories';
 import { LEAGUE_KEY, remember, remembered, type Theme } from './device';
@@ -237,7 +237,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
   const [takesOpen, setTakesOpen] = useState(false);
-  const [draft, setDraft] = useState<Draft | null>(null); // here, so closing the sheet keeps what was typed
+  const takes = useTakes(api); // here, not in the sheet: see useTakes
   const openTime = useOpenTimeText();
   const notifications = usePush(api, push, current); // here, not in the menu: see usePush
   const [installDismissed, setInstallDismissed] = useState(false);
@@ -373,7 +373,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
           </div>
         )}
       </div>
-      {takesOpen && <Takes api={api} now={now} timeZone={me.timezone} draft={draft} onDraft={setDraft} onClose={closeTakes} />}
+      {takesOpen && <Takes api={api} state={takes} now={now} timeZone={me.timezone} onClose={closeTakes} />}
       {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}
     </div>
   );

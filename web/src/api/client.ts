@@ -7,6 +7,8 @@ export type ApiErrorKind = 'unauthorized' | 'forbidden' | 'network' | 'server';
 export interface ApiError {
   kind: ApiErrorKind;
   message: string;
+  /** The server's answer, when it gave one that wasn't a success. */
+  status?: number;
 }
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: ApiError };
@@ -50,7 +52,6 @@ function failureFor(status: number): { ok: false; error: ApiError } {
   if (status === 403) return failure('forbidden', 'This sign-in isn’t set up for this app.');
   // Trying again won't change a refusal (for push: a browser whose push service isn't on the list).
   if (status === 404) return failure('server', 'The server couldn’t find that (status 404).');
-  if (status === 409) return failure('server', 'This was already changed somewhere else. Close it and open it again.');
   if (status === 422) return failure('server', 'The server didn’t accept this request (status 422).');
   return failure('server', `The server had a problem (status ${status}). Try again in a minute.`);
 }
@@ -82,7 +83,8 @@ export function createApi({ baseUrl, getToken, fetch: fetchImpl }: ApiOptions): 
       const { data, response } = await run({ Authorization: `Bearer ${token}` });
       if (response.ok && data !== undefined) return { ok: true, data };
       if (response.ok && empty !== undefined) return { ok: true, data: empty };
-      return failureFor(response.status);
+      const failed = failureFor(response.status);
+      return { ...failed, error: { ...failed.error, status: response.status } };
     } catch {
       return failure('network', 'Couldn’t reach the server. Check your connection and try again.');
     }
