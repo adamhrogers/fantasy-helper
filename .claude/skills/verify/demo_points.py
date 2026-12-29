@@ -29,6 +29,8 @@ from fantasy_helper.domain.screens import (
     ScreenMode,
     ScreenMove,
     ScreenPlayer,
+    SeasonMove,
+    SeasonView,
 )
 from fantasy_helper.domain.totals import RunningTotals, TeamTotals, TotalsPoint
 from fantasy_helper.reports.held import held_card
@@ -111,6 +113,31 @@ def rostered(name: str, slot: str, days: dict[date, DayStatus], over: float) -> 
     )  # fmt: skip
 
 
+def season_view(*, points: bool) -> SeasonView:
+    """Two adds for the rest of the season: with points, or (a categories league) with names."""
+    adds = (
+        ("Colton Murray-Bowles", "Corey Keller", 4.3, 0.71, (28.6, 20.0, 25.1, 21.7),
+         (21.0, 63.0, 66.0), ("REB", "BLK", "FG%", "STL"), ("3PM",)),
+        ("Shay Gilcrest-Alexandrov", "Ayo Dosanto", 1.6, 0.58, (24.4, 21.2, 23.0, 20.4),
+         (30.5, 18.0, 33.0), ("AST",), ()),
+    )  # fmt: skip
+    return SeasonView(
+        moves=tuple(
+            SeasonMove(
+                recommendation_id=pid(f"season {add} {points}"), add=player(add),
+                drop=player(drop), gain=gain, ahead=ahead,
+                add_value=worth[0] if points else None, drop_value=worth[1] if points else None,
+                add_average=worth[2] if points else None,
+                drop_average=worth[3] if points else None,
+                add_last=last if points else (), helps=() if points else helps,
+                costs=() if points else costs,
+            )
+            for add, drop, gain, ahead, worth, last, helps, costs in adds
+        ),
+        judged=214, hurt=31, few_games=40, idle=58,
+    )  # fmt: skip
+
+
 def full_screen(today: date) -> LeagueScreen:
     d = [today + timedelta(days=i) for i in range(4)]
     last = today - timedelta(days=1)
@@ -174,6 +201,7 @@ def full_screen(today: date) -> LeagueScreen:
                        add=player("Peyton Pritchett"), drop=player("Jabari Smithson Jr."),
                        gain=4.1, games_added=1, add_days=(d[1], d[3]), ahead=0.58),
         ),
+        season=season_view(points=True),
         night=LastNight(
             day=last, games=9, opponent=RIVALS, lineups_known=True, my_points=257.0,
             their_points=159.0, mine=mine, theirs=theirs, top=top,
@@ -221,6 +249,7 @@ def quiet_screen(today: date) -> LeagueScreen:
         games_left=games(today, [(6, 0, 7), (8, 0, 8), (6, 0, 6), (9, 0, 9), (8, 0, 8), (6, 0, 7),
                                  (7, 0, 7)]),
         adds=FactAdds(allowed=4, left=4),
+        season=SeasonView(judged=211, hurt=29, few_games=44, idle=60),
         night=LastNight(day=today - timedelta(days=1), games=0),
         roster=(rostered("Devonte Bookman", "UTIL", {today: DayStatus.STARTS}, 12.6),),
     )  # fmt: skip
@@ -261,7 +290,7 @@ def held_report(user_id: UUID, today: date, league_id: UUID) -> ReportDocument:
     held = (Hold.PLAYERS_UNMATCHED, Hold.PROJECTIONS_MISSING)
     screen = full_screen(today).model_copy(update={
         "moves": (), "matchup": None, "totals": None, "odds_call_id": None, "summary": None,
-        "recap": None, "warnings": (held_line(held),),
+        "recap": None, "season": None, "warnings": (held_line(held),),
     })  # fmt: skip
     recap = Card(id="recap", kind=CardKind.RECAP, title="Last night", body="A made-up recap.")
     return ReportDocument(user_id=user_id, league_id=league_id, kind=ReportKind.DAILY,

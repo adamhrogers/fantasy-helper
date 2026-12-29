@@ -33,6 +33,7 @@ from fantasy_helper.domain.screens import (
     RosterDay,
     RosterPlayer,
     ScreenMode,
+    SeasonView,
     Standing,
 )
 from fantasy_helper.engine.recap import (
@@ -71,6 +72,7 @@ class ScreenParts:
     locks: LockInSheet | None = None  # lock-in leagues
     lock_calls: Sequence[LoggedLockCall] = ()
     moves: Sequence[Recommendation] = ()  # the engine's plan, as logged and in its order
+    season: SeasonView | None = None  # the rest of season adds, as logged
     broken: Sequence[str] = field(default=())  # lines about parts that failed, for the warnings
 
 
@@ -99,6 +101,7 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         games_left=None if ws is None or forecast is None else _games_left(ws, forecast),
         adds=_adds(ws),
         moves=tuple(engine_screen_move(rec) for rec in parts.moves),
+        season=parts.season,
         night=None if parts.recap is None else _night(parts.recap),
         roster=() if ws is None else _roster(ws, forecast),
         locks=None if parts.locks is None else _locks(parts.locks, parts.lock_calls, ws),

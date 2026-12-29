@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LeagueScreen, LockTarget, LocksOut } from '../api/types';
 import { App } from '../App';
-import { card, categoryScreen, fail, fakeApi, fakeAuth, gameId, LEAGUE_A, LEAGUE_B, lockScreen, lockStarter, ME, move, night, ok, report, reports } from '../test-fixtures';
+import { card, categoryScreen, fail, fakeApi, fakeAuth, gameId, LEAGUE_A, LEAGUE_B, lockScreen, lockStarter, ME, move, night, ok, report, reports, seasonMove, seasonView } from '../test-fixtures';
 
 // The lock-in and categories leagues, through the whole app: the taps go through the
 // same dashboard state as the cards'.
@@ -43,6 +43,23 @@ const names = (section: string) =>
   within(region(section))
     .getAllByRole('button', { name: /^(?!I locked)/ })
     .map((button) => button.getAttribute('aria-label'));
+
+describe('the rest of season adds', () => {
+  it('are in a lock-in league too', async () => {
+    await open(LEAGUE_B, lockScreen({ season: seasonView() }));
+    expect(within(region('Rest of season')).getByRole('button', { name: /^Add Breakout Player1/ })).toBeInTheDocument();
+  });
+
+  it('name the categories an add helps and costs, without a number nobody could read', async () => {
+    const made = seasonMove(1, { add_value: null, drop_value: null, add_average: null, drop_average: null, add_last: [], helps: ['REB', 'BLK', 'FG%', 'STL'], costs: ['3PM'] });
+    const { user } = await open(CATS, categoryScreen({ season: seasonView({ moves: [made] }) }));
+    await user.click(screen.getByRole('button', { name: 'Add Breakout Player1, drop Fading Player1, helps REB, BLK, FG%. From the engine' }));
+    expect(screen.getByText('Helps REB, BLK, FG%, STL')).toBeInTheDocument();
+    expect(screen.getByText('Costs 3PM')).toBeInTheDocument();
+    expect(screen.getByText(/hasn’t been tested on past seasons for categories/)).toBeInTheDocument();
+    expect(screen.queryByText('points a game')).toBeNull();
+  });
+});
 
 describe('a lock-in league', () => {
   it('leads with the score from the locks tapped here, then decisions, locked players and the opponent', async () => {

@@ -22,6 +22,7 @@ import { Icon } from './icons';
 import { LockIn } from './LockIn';
 import { MoreSheet } from './MoreSheet';
 import { Moves } from './Moves';
+import { Season } from './Season';
 import { WeekGraph } from './WeekGraph';
 import './look.css';
 
@@ -336,6 +337,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
                 <WeekGraph screen={screen} />
               )}
               {(screen.mode === 'points' || screen.moves.length > 0) && <Moves screen={screen} espnIds={espnIds} />}
+              {screen.season && <Season view={screen.season} adds={screen.adds} espnIds={espnIds} />}
               {screen.mode === 'points' && screen.games_left && <GamesLeft games={screen.games_left} start={screen.week_start} opponent={opponent} />}
             </div>
           )}

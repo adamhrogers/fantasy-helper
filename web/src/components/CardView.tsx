@@ -11,6 +11,7 @@ import { PlayerPhoto } from './PlayerPhoto';
 // there shows up here as a type error instead of an unlabeled card.
 const KIND_LABELS: Record<Card['kind'], string> = {
   move: 'Move',
+  season_move: 'Rest of season',
   lock_or_pass: 'Lock or pass',
   signal: 'Signal',
   recap: 'Recap',

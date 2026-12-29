@@ -194,7 +194,7 @@ export interface components {
          * CardKind
          * @enum {string}
          */
-        CardKind: "move" | "lock_or_pass" | "signal" | "recap" | "league_moves" | "news" | "matchup" | "self_review" | "report_card" | "opponent_locks" | "head_to_head";
+        CardKind: "move" | "season_move" | "lock_or_pass" | "signal" | "recap" | "league_moves" | "news" | "matchup" | "self_review" | "report_card" | "opponent_locks" | "head_to_head";
         /** CategoryBar */
         CategoryBar: {
             /** Higher Is Better */
@@ -449,6 +449,7 @@ export interface components {
              * @default []
              */
             roster: components["schemas"]["RosterPlayer"][];
+            season?: components["schemas"]["SeasonView"] | null;
             /** Summary */
             summary?: string | null;
             totals?: components["schemas"]["RunningTotals"] | null;
@@ -822,6 +823,82 @@ export interface components {
              * Format: uuid
              */
             player_id: string;
+        };
+        /**
+         * SeasonMove
+         * @description One add and drop for the rest of the season, with the numbers logged in the registry
+         *     (ADR 0061). A categories league has no points to show: `helps` and `costs` name what changes.
+         */
+        SeasonMove: {
+            add: components["schemas"]["ScreenPlayer"];
+            /** Add Average */
+            add_average?: number | null;
+            /**
+             * Add Last
+             * @default []
+             */
+            add_last: number[];
+            /** Add Value */
+            add_value?: number | null;
+            /** Ahead */
+            ahead: number;
+            /**
+             * Costs
+             * @default []
+             */
+            costs: string[];
+            drop: components["schemas"]["ScreenPlayer"];
+            /** Drop Average */
+            drop_average?: number | null;
+            /** Drop Value */
+            drop_value?: number | null;
+            /** Gain */
+            gain: number;
+            /**
+             * Helps
+             * @default []
+             */
+            helps: string[];
+            /**
+             * Recommendation Id
+             * Format: uuid
+             */
+            recommendation_id: string;
+        };
+        /**
+         * SeasonView
+         * @description Free agents worth more than someone on my team for the rest of the season, whatever this
+         *     week's schedule says, and how many free agents who played this season weren't judged, and
+         *     why.
+         */
+        SeasonView: {
+            /**
+             * Few Games
+             * @default 0
+             */
+            few_games: number;
+            /**
+             * Hurt
+             * @default 0
+             */
+            hurt: number;
+            /**
+             * Idle
+             * @default 0
+             */
+            idle: number;
+            /** Judged */
+            judged: number;
+            /**
+             * Moves
+             * @default []
+             */
+            moves: components["schemas"]["SeasonMove"][];
+            /**
+             * Unmatched
+             * @default 0
+             */
+            unmatched: number;
         };
         /**
          * Standing

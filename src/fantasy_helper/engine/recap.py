@@ -117,15 +117,20 @@ class GameValue:
         return "points" if self.is_points else "category index"
 
     def of(self, line: StatLine) -> float:
+        return sum(self.parts(line).values())
+
+    def parts(self, line: StatLine) -> dict[str, float]:
+        """The same value, split by what it's made of: one entry a category, positive when it
+        helps, or the points as one entry."""
         if self.is_points:
-            return game_points(line, self.scoring)
-        total = 0.0
-        for b in self.baselines:
-            if b.sd <= 0:
-                continue
-            z = (_measure(b, line) - b.mean) / b.sd
-            total += z if b.category.higher_is_better else -z
-        return total
+            return {"points": game_points(line, self.scoring)}
+        return {
+            b.category.name: (_measure(b, line) - b.mean)
+            / b.sd
+            * (1 if b.category.higher_is_better else -1)
+            for b in self.baselines
+            if b.sd > 0
+        }
 
 
 def league_sd(histories: Sequence[Sequence[float]], min_games: int = 5) -> float:

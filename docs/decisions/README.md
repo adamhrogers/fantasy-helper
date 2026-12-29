@@ -71,6 +71,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0058](0058-player-news-from-espns-news-feed.md) | Player news comes from ESPN's public feed (RotoWire's notes), fetched by the daily run only for players with something new, saved raw first, and never able to stop a run | Accepted · 2026-12-25 |
 | [0059](0059-the-app-opens-on-its-last-report.md) | The app opens on its last report, and the server is kept awake | Accepted · 2026-12-28 |
 | [0060](0060-ratballs-projections-are-saved-before-anything-reads-them.md) | RatBall's and DARKO's projections for the ESPN leagues' teams are saved raw once a day, after the reports, before anything reads them | Superseded by 0062 · 2026-12-28 |
+| [0061](0061-rest-of-season-adds-in-every-league.md) | Rest of season adds, in every league | Accepted · 2026-12-28 |
 | [0062](0062-ratballs-daily-file-is-saved-outside-the-snapshot-set.md) | RatBall's daily file (its projections and DARKO's, every player) is saved raw once a morning, outside the snapshot set, so it can never stop a report | Accepted · 2026-12-28 |
 
 ## Template
