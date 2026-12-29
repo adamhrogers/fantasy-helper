@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { LockOut, LockTarget, LocksOut, Me, PushKey, ReportKind, ReportsOut, SubscriptionBody } from './types';
+import type { LockOut, LockTarget, LocksOut, Me, PlayersOut, PushKey, ReportKind, ReportsOut, SubscriptionBody, Take, TakeBody, TakesOut } from './types';
 
 export type ApiErrorKind = 'unauthorized' | 'forbidden' | 'network' | 'server';
 
@@ -20,6 +20,12 @@ export interface Api {
   lock(target: LockTarget): Promise<ApiResult<LockOut>>;
   /** Undo a tap; there is no body to read in the answer. */
   unlock(target: LockTarget): Promise<ApiResult<null>>;
+  /** All the user's takes, newest first, the replaced ones included. */
+  takes(): Promise<ApiResult<TakesOut>>;
+  /** Saves a take under an id the app made, so a retry of the same take saves it once. */
+  saveTake(id: string, take: TakeBody): Promise<ApiResult<Take>>;
+  /** Players whose name matches what was typed so far. */
+  findPlayers(typed: string): Promise<ApiResult<PlayersOut>>;
   /** The server's public push key, which the browser needs to make a subscription. */
   pushPublicKey(): Promise<ApiResult<PushKey>>;
   /** Saves this device's subscription (idempotent: the same address replaces itself). */
@@ -44,6 +50,7 @@ function failureFor(status: number): { ok: false; error: ApiError } {
   if (status === 403) return failure('forbidden', 'This sign-in isn’t set up for this app.');
   // Trying again won't change a refusal (for push: a browser whose push service isn't on the list).
   if (status === 404) return failure('server', 'The server couldn’t find that (status 404).');
+  if (status === 409) return failure('server', 'This was already changed somewhere else. Close it and open it again.');
   if (status === 422) return failure('server', 'The server didn’t accept this request (status 422).');
   return failure('server', `The server had a problem (status ${status}). Try again in a minute.`);
 }
@@ -89,6 +96,10 @@ export function createApi({ baseUrl, getToken, fetch: fetchImpl }: ApiOptions): 
     lock: (target) => call((headers) => client.PUT('/v1/locks', { body: target, headers })),
     unlock: (target) =>
       call<null>((headers) => client.DELETE('/v1/locks', { body: target, headers }), null),
+    takes: () => call((headers) => client.GET('/v1/takes', { headers })),
+    saveTake: (id, take) =>
+      call((headers) => client.PUT('/v1/takes/{take_id}', { params: { path: { take_id: id } }, body: take, headers })),
+    findPlayers: (typed) => call((headers) => client.GET('/v1/players', { params: { query: { q: typed } }, headers })),
     pushPublicKey: () => call((headers) => client.GET('/v1/push/public-key', { headers })),
     saveSubscription: (subscription) =>
       call((headers) => client.PUT('/v1/push/subscriptions', { body: subscription, headers })),

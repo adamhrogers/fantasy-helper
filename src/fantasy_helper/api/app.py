@@ -24,12 +24,14 @@ from fantasy_helper.domain.league import LineupMode
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.takes import SavedTake, Take
 from fantasy_helper.domain.users import User
+from fantasy_helper.identity import search
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.db import make_engine
 from fantasy_helper.storage.repositories import (
     game_locks,
     league_data,
     leagues,
+    nba,
     push_subscriptions,
     reports,
     takes,
@@ -193,14 +195,30 @@ def _take_out(saved: SavedTake) -> schemas.TakeOut:
         id=take.id,
         player_id=take.player_id,
         player_name=saved.player_name,
+        espn_id=saved.espn_id,
         direction=take.direction,
         horizon_days=take.horizon,
         conviction=take.conviction,
         text=take.text,
         created_at=take.created_at,
-        window_end=take.window_end,
+        window_end=saved.window_end,
         supersedes_id=take.supersedes_id,
         superseded_by_id=saved.superseded_by_id,
+    )
+
+
+@router.get("/v1/players", response_model=schemas.PlayersOut, tags=["players"])
+def search_players(
+    q: Annotated[str, Query(max_length=60)], _user: CurrentUser, session: DbSession
+) -> schemas.PlayersOut:
+    """Players whose name matches what was typed so far, for picking who a take is about."""
+    return schemas.PlayersOut(
+        players=[
+            schemas.PlayerOut(
+                id=p.id, name=p.name, team=p.team, positions=list(p.positions), espn_id=p.espn_id
+            )
+            for p in search.find_players(session, q)
+        ]
     )
 
 
@@ -218,13 +236,18 @@ def save_take(
     """Save a take, or replace an earlier one with it (ADR 0013). The app makes the id, so a
     double tap or a retry saves one take. A saved take is never edited: the same id with
     different words is a 409."""
+    now = utc_now()
+    season = nba.season_under_way(session, now) if body.horizon_days is None else None
+    if body.horizon_days is None and season is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "no games left this season")
     take = Take(
         id=take_id,
         user_id=user.id,
         player_id=body.player_id,
-        created_at=utc_now(),
+        created_at=now,
         direction=body.direction,
         horizon=body.horizon_days,
+        season=season,
         conviction=body.conviction,
         text=body.text,
         supersedes_id=body.supersedes_id,

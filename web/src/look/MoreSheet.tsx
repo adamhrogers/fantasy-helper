@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { LastNight, LeagueScreen, PlayerNight, ReportDocument, RosterPlayer } from '../api/types';
 import { ReportCards } from '../components/ReportCards';
 import type { EspnIds } from '../lib/players';
@@ -24,6 +24,7 @@ import {
 import { Face, type Badge } from './Face';
 import { GamesLeft } from './GamesLeft';
 import { Icon, type IconName } from './icons';
+import { useSheet } from './useSheet';
 
 const MARK_WORDS = { above: 'above usual', normal: 'normal', below: 'below usual' } as const;
 
@@ -347,25 +348,10 @@ const TABS: { id: string; name: string; icon: IconName; shown?: (props: TabProps
  *  (Home sets it), so focus and screen readers stay in here. */
 export function MoreSheet({ onClose, ...props }: TabProps & { onClose: () => void }) {
   const [picked, setPicked] = useState('night');
-  const sheet = useRef<HTMLDivElement>(null);
+  const sheet = useSheet(onClose);
   const body = useRef<HTMLDivElement>(null);
   const tabs = TABS.filter((tab) => tab.shown?.(props) ?? true);
   const current = tabs.find((tab) => tab.id === picked) ?? tabs[0];
-
-  useEffect(() => {
-    sheet.current?.focus();
-    const page = document.body.style;
-    const before = page.overflow;
-    page.overflow = 'hidden'; // the page behind doesn't scroll under the sheet
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => {
-      page.overflow = before;
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [onClose]);
 
   if (!current) return null;
   const View = current.view;

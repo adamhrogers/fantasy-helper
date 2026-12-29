@@ -107,7 +107,7 @@ class TakeIn(Strict):
 
     player_id: UUID
     direction: Direction
-    horizon_days: Horizon
+    horizon_days: Horizon | None  # null: for the rest of the season. Never left out.
     conviction: Conviction
     text: TakeText
     supersedes_id: UUID | None = None
@@ -117,12 +117,14 @@ class TakeOut(Strict):
     id: UUID
     player_id: UUID
     player_name: str
+    espn_id: str | None  # for his photo
     direction: Direction
-    horizon_days: Horizon
+    horizon_days: Horizon | None  # null: for the rest of the season
     conviction: int
     text: str
     created_at: UtcDatetime
-    window_end: UtcDatetime  # when the horizon is up and the take can be graded
+    # When the take is up and can be graded. Null if the season's schedule isn't loaded.
+    window_end: UtcDatetime | None
     supersedes_id: UUID | None
     superseded_by_id: UUID | None  # None while this is what the user thinks now
 
@@ -131,3 +133,17 @@ class TakesOut(Strict):
     """All the user's takes, newest first, the replaced ones included."""
 
     takes: list[TakeOut]
+
+
+class PlayerOut(Strict):
+    id: UUID
+    name: str
+    team: str | None  # none: a free agent in the NBA
+    positions: list[str]
+    espn_id: str | None  # for his photo
+
+
+class PlayersOut(Strict):
+    """The players a search found, best match first."""
+
+    players: list[PlayerOut]

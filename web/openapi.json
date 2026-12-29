@@ -480,6 +480,7 @@
         "type": "object"
       },
       "Horizon": {
+        "description": "A take that holds for some days. One for the rest of the season names the season instead.",
         "enum": [
           7,
           14,
@@ -1303,6 +1304,76 @@
         "title": "PlayerNight",
         "type": "object"
       },
+      "PlayerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "espn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espn Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "positions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "team",
+          "positions",
+          "espn_id"
+        ],
+        "title": "PlayerOut",
+        "type": "object"
+      },
+      "PlayersOut": {
+        "additionalProperties": false,
+        "description": "The players a search found, best match first.",
+        "properties": {
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerOut"
+            },
+            "title": "Players",
+            "type": "array"
+          }
+        },
+        "required": [
+          "players"
+        ],
+        "title": "PlayersOut",
+        "type": "object"
+      },
       "PushKey": {
         "additionalProperties": false,
         "properties": {
@@ -1916,7 +1987,14 @@
             "$ref": "#/components/schemas/Direction"
           },
           "horizon_days": {
-            "$ref": "#/components/schemas/Horizon"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Horizon"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "player_id": {
             "format": "uuid",
@@ -1936,7 +2014,7 @@
             "title": "Supersedes Id"
           },
           "text": {
-            "maxLength": 280,
+            "maxLength": 500,
             "minLength": 1,
             "title": "Text",
             "type": "string"
@@ -1967,8 +2045,26 @@
           "direction": {
             "$ref": "#/components/schemas/Direction"
           },
+          "espn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espn Id"
+          },
           "horizon_days": {
-            "$ref": "#/components/schemas/Horizon"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Horizon"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "format": "uuid",
@@ -2013,15 +2109,23 @@
             "type": "string"
           },
           "window_end": {
-            "format": "date-time",
-            "title": "Window End",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
           }
         },
         "required": [
           "id",
           "player_id",
           "player_name",
+          "espn_id",
           "direction",
           "horizon_days",
           "conviction",
@@ -2327,6 +2431,55 @@
         "summary": "Me",
         "tags": [
           "app"
+        ]
+      }
+    },
+    "/v1/players": {
+      "get": {
+        "description": "Players whose name matches what was typed so far, for picking who a take is about.",
+        "operationId": "search_players_v1_players_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 60,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Players",
+        "tags": [
+          "players"
         ]
       }
     },

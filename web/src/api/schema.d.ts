@@ -67,6 +67,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Players
+         * @description Players whose name matches what was typed so far, for picking who a take is about.
+         */
+        get: operations["search_players_v1_players_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/push/public-key": {
         parameters: {
             query?: never;
@@ -341,6 +361,7 @@ export interface components {
         };
         /**
          * Horizon
+         * @description A take that holds for some days. One for the rest of the season names the season instead.
          * @enum {integer}
          */
         Horizon: 7 | 14 | 30;
@@ -667,6 +688,30 @@ export interface components {
             /** Value */
             value?: number | null;
         };
+        /** PlayerOut */
+        PlayerOut: {
+            /** Espn Id */
+            espn_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Positions */
+            positions: string[];
+            /** Team */
+            team: string | null;
+        };
+        /**
+         * PlayersOut
+         * @description The players a search found, best match first.
+         */
+        PlayersOut: {
+            /** Players */
+            players: components["schemas"]["PlayerOut"][];
+        };
         /** PushKey */
         PushKey: {
             /** Public Key */
@@ -932,7 +977,7 @@ export interface components {
             /** Conviction */
             conviction: number;
             direction: components["schemas"]["Direction"];
-            horizon_days: components["schemas"]["Horizon"];
+            horizon_days: components["schemas"]["Horizon"] | null;
             /**
              * Player Id
              * Format: uuid
@@ -953,7 +998,9 @@ export interface components {
              */
             created_at: string;
             direction: components["schemas"]["Direction"];
-            horizon_days: components["schemas"]["Horizon"];
+            /** Espn Id */
+            espn_id: string | null;
+            horizon_days: components["schemas"]["Horizon"] | null;
             /**
              * Id
              * Format: uuid
@@ -972,11 +1019,8 @@ export interface components {
             supersedes_id: string | null;
             /** Text */
             text: string;
-            /**
-             * Window End
-             * Format: date-time
-             */
-            window_end: string;
+            /** Window End */
+            window_end: string | null;
         };
         /**
          * TakesOut
@@ -1152,6 +1196,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    search_players_v1_players_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

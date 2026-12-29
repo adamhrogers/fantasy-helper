@@ -147,6 +147,7 @@ def seed(session: Session) -> None:
         session.add(PlayerRow(id=player_id, full_name=name, nba_team="DEN", positions=["PG"]))
         session.add(nba_game(game_id, utc_now() - timedelta(days=1)))
     session.add(nba_game(uuid4(), utc_now()))  # so today has a first game
+    session.add(nba_game(uuid4(), utc_now() + timedelta(days=100)))  # the season's last
     seed_points_leagues(session, user.id)
     seed_other_leagues(session, user.id)
     seed_photos(session)

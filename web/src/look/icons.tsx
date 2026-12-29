@@ -20,6 +20,7 @@ export const ICONS = {
   games: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
   cards: 'M5 6h14v12H5zM5 10h14',
   refresh: 'M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6',
+  take: 'M5 20l1-4L16.5 5.5l3 3L9 19zM14 8l3 3',
   out: 'M14 5h5v14h-5M4 12h10M10 8l4 4-4 4',
 } as const;
 

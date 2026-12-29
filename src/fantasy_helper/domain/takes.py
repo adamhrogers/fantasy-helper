@@ -1,15 +1,16 @@
 """Your watchlist and takes: beliefs about players, dated and graded over time.
 
-Each take has a direction and a horizon so code can grade it without an LLM (decision D7).
+Each take has a direction and says how long it holds, so code can grade it without an LLM
+(decision D7).
 """
 
 import unicodedata
 from datetime import datetime, timedelta
 from enum import IntEnum, StrEnum
-from typing import Annotated
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, Field, StringConstraints
+from pydantic import AfterValidator, Field, StringConstraints, model_validator
 
 from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id
 
@@ -24,6 +25,8 @@ class Direction(StrEnum):
 
 
 class Horizon(IntEnum):
+    """A take that holds for some days. One for the rest of the season names the season instead."""
+
     DAYS_7 = 7
     DAYS_14 = 14
     DAYS_30 = 30
@@ -40,9 +43,11 @@ def _one_line(value: str) -> str:
     return value
 
 
+TAKE_TEXT_MAX = 500  # characters: a reason, in a few sentences
+
 TakeText = Annotated[
     str,
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=280),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=TAKE_TEXT_MAX),
     AfterValidator(_one_line),
 ]
 
@@ -56,21 +61,25 @@ class WatchlistEntry(DomainModel):
 
 
 class Take(DomainModel):
-    """A dated, immutable belief. Editing a take creates a new one that supersedes it."""
+    """A dated, immutable belief. Editing a take creates a new one that supersedes it. It holds
+    for `horizon` days, or for the rest of `season`: always exactly one of the two."""
 
     id: UUID = Field(default_factory=new_id)
     user_id: UUID
     player_id: UUID
     created_at: UtcDatetime
     direction: Direction
-    horizon: Horizon
+    horizon: Horizon | None
+    season: int | None = None
     conviction: Conviction
-    text: TakeText
+    text: TakeText  # why the user thinks so
     supersedes_id: UUID | None = None
 
-    @property
-    def window_end(self) -> datetime:
-        return self.created_at + timedelta(days=int(self.horizon))
+    @model_validator(mode="after")
+    def _one_length(self) -> Self:
+        if (self.horizon is None) == (self.season is None):
+            raise ValueError("a take holds for some days or for the rest of a season")
+        return self
 
 
 class SavedTake(DomainModel):
@@ -78,4 +87,13 @@ class SavedTake(DomainModel):
 
     take: Take
     player_name: str
+    espn_id: str | None = None  # for his photo
+    season_last_tip: UtcDatetime | None = None  # a season take's last game, as scheduled now
     superseded_by_id: UUID | None = None
+
+    @property
+    def window_end(self) -> datetime | None:
+        """When the take is up. None only if its season's schedule isn't loaded."""
+        if self.take.horizon is None:
+            return self.season_last_tip
+        return self.take.created_at + timedelta(days=int(self.take.horizon))

@@ -630,8 +630,9 @@ class TakeRow(Base):
         Index("ix_takes_user_id_created_at", "user_id", "created_at"),
         CheckConstraint("direction IN ('beat', 'trail')", name="direction_known"),
         CheckConstraint("horizon_days IN (7, 14, 30)", name="horizon_known"),
+        CheckConstraint("num_nonnulls(horizon_days, season) = 1", name="days_or_season"),
         CheckConstraint("conviction BETWEEN 1 AND 5", name="conviction_one_to_five"),
-        CheckConstraint("char_length(text) BETWEEN 1 AND 280", name="text_length"),
+        CheckConstraint("char_length(text) BETWEEN 1 AND 500", name="text_length"),
         CheckConstraint("supersedes_id <> id", name="not_its_own_replacement"),
     )
 
@@ -640,7 +641,8 @@ class TakeRow(Base):
     player_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("players.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     direction: Mapped[str] = mapped_column(Text)
-    horizon_days: Mapped[int] = mapped_column(Integer)
+    horizon_days: Mapped[int | None] = mapped_column(Integer)
+    season: Mapped[int | None] = mapped_column(Integer)  # held for the rest of it, not for days
     conviction: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
     supersedes_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)

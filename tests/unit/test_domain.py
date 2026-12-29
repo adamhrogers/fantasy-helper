@@ -30,7 +30,7 @@ from fantasy_helper.domain.recommendations import (
 )
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind
 from fantasy_helper.domain.stats import Stat
-from fantasy_helper.domain.takes import Direction, Horizon, Take
+from fantasy_helper.domain.takes import Direction, Horizon, SavedTake, Take
 from fantasy_helper.domain.trades import Trade, TradeSide
 from fantasy_helper.domain.users import EspnCredentials, User
 
@@ -152,8 +152,22 @@ class TestRegistry:
 
 
 class TestTakes:
-    def test_window_end_follows_the_horizon(self) -> None:
-        assert make_take().window_end == NOW + timedelta(days=14)
+    def test_a_take_is_up_after_its_days_or_with_its_season(self) -> None:
+        last_tip = NOW + timedelta(days=100)
+        days = SavedTake(take=make_take(), player_name="A", season_last_tip=last_tip)
+        assert days.window_end == NOW + timedelta(days=14)
+        season = make_take(horizon=None, season=2027)
+        assert SavedTake(take=season, player_name="A", season_last_tip=last_tip).window_end == (
+            last_tip
+        )
+        assert SavedTake(take=season, player_name="A").window_end is None  # no schedule loaded
+
+    @pytest.mark.parametrize("season", [None, 2027])
+    def test_a_take_holds_for_days_or_a_season_never_both_or_neither(
+        self, season: int | None
+    ) -> None:
+        with pytest.raises(ValidationError, match="rest of a season"):
+            make_take(horizon=None if season is None else Horizon.DAYS_7, season=season)
 
     @pytest.mark.parametrize("conviction", [0, 6])
     def test_conviction_is_one_to_five(self, conviction: int) -> None:
@@ -165,7 +179,7 @@ class TestTakes:
             make_take(text="  up \U0001f468\u200d\U0001f373 ").text
             == "up \U0001f468\u200d\U0001f373"
         )
-        for wrong in ("", "   ", "two\nlines", "a\x00b", "a\u2028b", "x" * 281):
+        for wrong in ("", "   ", "two\nlines", "a\x00b", "a\u2028b", "x" * 501):
             with pytest.raises(ValidationError):
                 make_take(text=wrong)
 

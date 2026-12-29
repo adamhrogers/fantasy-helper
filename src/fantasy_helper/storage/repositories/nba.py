@@ -237,6 +237,14 @@ def season_start(session: Session, season: int) -> date | None:
     return nba_game_date(tip) if tip is not None else None
 
 
+def season_under_way(session: Session, now: datetime) -> int | None:
+    """The season of the next game to tip. None once the last one has, or with no schedule."""
+    return session.scalar(
+        select(NbaGameRow.season).where(NbaGameRow.tip_utc > now).order_by(NbaGameRow.tip_utc)
+        .limit(1)
+    )  # fmt: skip
+
+
 def season_last_tip(session: Session, season: int) -> datetime | None:
     """The last scheduled game's tip-off. None before the schedule is loaded."""
     return session.scalar(select(func.max(NbaGameRow.tip_utc)).where(NbaGameRow.season == season))

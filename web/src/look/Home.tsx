@@ -12,6 +12,7 @@ import { formatDay, formatTime, freshness, todayIn, type Freshness } from '../li
 import { locksToDecide, lockWeek } from '../lib/locks';
 import { useOpenTime, useOpenTimeText } from '../lib/openTime';
 import type { EspnIds } from '../lib/players';
+import type { Draft } from '../lib/takes';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
 import type { Resource } from '../useDashboard';
 import { usePush, type PushSetup } from '../usePush';
@@ -23,6 +24,7 @@ import { LockIn } from './LockIn';
 import { MoreSheet } from './MoreSheet';
 import { Moves } from './Moves';
 import { Season } from './Season';
+import { Takes } from './Takes';
 import { WeekGraph } from './WeekGraph';
 import './look.css';
 
@@ -234,12 +236,16 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const [chosen, setChosen] = useState(() => remembered(LEAGUE_KEY));
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
+  const [takesOpen, setTakesOpen] = useState(false);
+  const [draft, setDraft] = useState<Draft | null>(null); // here, so closing the sheet keeps what was typed
   const openTime = useOpenTimeText();
   const notifications = usePush(api, push, current); // here, not in the menu: see usePush
   const [installDismissed, setInstallDismissed] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const closeMenu = useCallback(() => setMenu(false), []);
   const closeMore = useCallback(() => setMore(false), []);
+  const closeTakes = useCallback(() => setTakesOpen(false), []);
+  const pickButton = useRef<HTMLButtonElement>(null);
 
   // Back to the button that opened the sheet, once the page behind it can take focus again.
   const wasOpen = useRef(false);
@@ -247,6 +253,12 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
     if (wasOpen.current && !more) moreButton.current?.focus();
     wasOpen.current = more;
   }, [more]);
+
+  const takesWereOpen = useRef(false);
+  useEffect(() => {
+    if (takesWereOpen.current && !takesOpen) pickButton.current?.focus(); // the menu it was in is closed
+    takesWereOpen.current = takesOpen;
+  }, [takesOpen]);
 
   const today = todayIn(me.timezone, now);
   const reports = daily.data;
@@ -274,10 +286,10 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
 
   return (
     <div className="lk">
-      <div inert={more}>
+      <div inert={more || takesOpen}>
         <UpdateBar />
         <header className="lk-top">
-          <button type="button" className="lk-plain lk-pick" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+          <button type="button" className="lk-plain lk-pick" ref={pickButton} aria-expanded={menu} onClick={() => setMenu(!menu)}>
             <span className="lk-pick-name">
               <h1 className={(entry?.name.length ?? 0) > 18 ? 'lk-long' : ''}>{entry?.name ?? 'Fantasy Helper'}</h1>
               {entry?.type && <span className="lk-muted">{entry.type}</span>}
@@ -296,6 +308,17 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
           {menu && (
             <Menu entries={entries} current={entry?.id} loaded={reports !== null} stale={state.state !== 'current'} locks={lockActions.locks} now={now} onPick={pick} onClose={closeMenu}>
               <div className="lk-settings">
+                <button
+                  type="button"
+                  className="lk-plain lk-setting"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setMenu(false);
+                    setTakesOpen(true);
+                  }}
+                >
+                  <Icon name="take" weight={2.2} /> My takes
+                </button>
                 <button type="button" className="lk-plain lk-setting" onClick={onRefresh} disabled={refreshing}>
                   <Icon name="refresh" weight={2.2} /> {refreshing ? 'Refreshing…' : 'Refresh'}
                 </button>
@@ -350,6 +373,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
           </div>
         )}
       </div>
+      {takesOpen && <Takes api={api} now={now} timeZone={me.timezone} draft={draft} onDraft={setDraft} onClose={closeTakes} />}
       {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}
     </div>
   );

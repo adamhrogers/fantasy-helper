@@ -16,6 +16,7 @@ import type {
   ScreenMove,
   SeasonMove,
   SeasonView,
+  Take,
 } from './api/types';
 import { vi } from 'vitest';
 
@@ -88,6 +89,9 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
     locks: vi.fn(async () => ok({ locks: [] })),
     lock: vi.fn(async (target: LockTarget) => ok({ ...target, locked_at: '2026-11-16T15:00:00Z' })),
     unlock: vi.fn(async () => ok(null)),
+    takes: vi.fn(async () => ok({ takes: [] })),
+    saveTake: vi.fn(async () => ok(take(1))),
+    findPlayers: vi.fn(async () => ok({ players: [] })),
     pushPublicKey: vi.fn(async () => ok({ public_key: PUSH_KEY })),
     saveSubscription: vi.fn(async (body: { endpoint: string }) => ok({ endpoint: body.endpoint })),
     removeSubscription: vi.fn(async () => ok(null)),
@@ -98,6 +102,9 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
     locks: ReturnType<typeof vi.fn>;
     lock: ReturnType<typeof vi.fn>;
     unlock: ReturnType<typeof vi.fn>;
+    takes: ReturnType<typeof vi.fn>;
+    saveTake: ReturnType<typeof vi.fn>;
+    findPlayers: ReturnType<typeof vi.fn>;
     pushPublicKey: ReturnType<typeof vi.fn>;
     saveSubscription: ReturnType<typeof vi.fn>;
     removeSubscription: ReturnType<typeof vi.fn>;
@@ -146,6 +153,13 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 
 export function night(n: number, name: string, overrides: Partial<PlayerNight> = {}): PlayerNight {
   return { player_id: id(n), name, started: true, slot: 'UTIL', value: 30, expected: 28, low: 20, high: 36, mark: 'normal', line: {}, ...overrides };
+}
+
+export function take(n: number, overrides: Partial<Take> = {}): Take {
+  return {
+    id: id(9000 + n), player_id: id(n), player_name: `Player ${n}`, espn_id: null, direction: 'beat', horizon_days: null, conviction: 4,
+    text: 'His minutes went up', created_at: '2026-11-04T15:00:00Z', window_end: '2027-04-11T19:30:00Z', supersedes_id: null, superseded_by_id: null, ...overrides,
+  };
 }
 
 export function rostered(n: number, name: string, overrides: Partial<RosterPlayer> = {}): RosterPlayer {
