@@ -37,6 +37,11 @@ class GameDistribution:
     def expected(self) -> float:
         return self.play_probability * self.mean
 
+    @property
+    def variance(self) -> float:
+        """Of the 0-or-Normal game, the chance he sits included."""
+        return self.play_probability * (self.sd**2 + self.mean**2) - self.expected**2
+
 
 def normal_cdf(x: float) -> float:
     return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))

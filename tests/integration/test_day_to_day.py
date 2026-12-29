@@ -1,14 +1,20 @@
 """A day to day player is good for 76% of his projection in the week ahead (ADR 0063)."""
 
+import math
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from fantasy_helper.engine.distributions import normal_cdf
 from fantasy_helper.facts.weekly import WeekPlayer, load_weekly
+from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
+from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
+from fantasy_helper.storage.repositories import users
 from fantasy_helper.storage.tables import InjuryObservationRow
 from tests.integration.test_daily_recap import CATEGORY_RULES, NOW, World, build_world
+from tests.integration.test_stream_calls import streaming_world
 from tests.integration.test_weekly_chart import add_thursday_and_friday, overview
 
 pytestmark = pytest.mark.db
@@ -71,3 +77,25 @@ def test_a_categories_league_counts_his_games_at_the_same_rate(session: Session)
     add_thursday_and_friday(session, world)
     report(session, world, "day_to_day")
     assert player_a(session, world).expected == pytest.approx(2 * 0.76)
+
+
+def test_adding_a_day_to_day_player_is_a_less_certain_call(session: Session) -> None:
+    world = streaming_world(session)
+    add = world.players["I"]
+    session.add(InjuryObservationRow(
+        player_id=add, provider="espn", status="day_to_day",
+        observed_at=NOW - timedelta(hours=1), note="",
+    ))  # fmt: skip
+    session.flush()
+    ws = by_player_id(load_weekly(session, world.league, now=NOW))
+    user = users.get_by_id(session, world.league.user_id)
+    assert user is not None
+    moves = fact_moves(ws, stream_setup(ws).moves)
+    calls = [c for _, c in stream_calls(ws, moves, user=user, now=NOW)]
+    call = next(c for c in calls if c.claim.moves[0].player_id == add)
+    games = [g for _, g in next(f for f in ws.free_agents if f.player_id == add).week.games]
+    assert {g.play_probability for g in games} == {0.76}
+    spread = math.sqrt(sum(g.variance for g in games))
+    assert spread > math.sqrt(sum(g.sd**2 for g in games))
+    assert call.expected_value is not None
+    assert call.confidence == pytest.approx(normal_cdf(call.expected_value / spread), abs=0.001)

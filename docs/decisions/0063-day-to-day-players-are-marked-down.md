@@ -3,7 +3,7 @@
 **Status:** Accepted · 2026-12-28 · builds on ADRs 0011 and 0061
 
 ## Decision
-- **A player whose latest status is day to day is good for 76% of his projection** in each game left this week. The model says he plays with a 76% chance and scores as usual when he does (`GameDistribution.play_probability`), so his spread and the chance to win allow for it too.
+- **A player whose latest status is day to day is good for 76% of his projection** in each game left this week. The model says he plays with a 76% chance and scores as usual when he does (`GameDistribution.play_probability`), so his spread, an add's confidence and the chance to win allow for it too. Claude's prompt says a player "is projected for" that number, not that he "averages" it.
 - **Where:** the weekly sheet (`facts/weekly.py`), so adds, drops, both teams' projected totals, the chance to win and player values. In every league. A categories league counts his games at the same rate.
 - **Not in** lock or pass calls, rest of season adds, or last night's "expected". None of those was tested.
 - **One number for one status.** We store questionable, doubtful and probable all as day to day.
@@ -35,4 +35,4 @@ Doing the same in lock or pass calls was replayed too. It changed no choice's re
 ## Consequences
 - The test used the raw projection. The app blends it with his own average first, and takes the 24% off the blend.
 - The simple add rule the calls are graded against sees the lower number too.
-- The app doesn't say on the screen that a player was marked down.
+- The app doesn't say on the screen that a player was marked down, and Claude isn't told.
