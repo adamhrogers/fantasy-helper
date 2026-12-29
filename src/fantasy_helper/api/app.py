@@ -20,7 +20,7 @@ from fantasy_helper.api.auth import AuthError, TokenVerifier, supabase_verifier
 from fantasy_helper.config import Settings
 from fantasy_helper.config.settings import origins
 from fantasy_helper.domain._base import utc_now
-from fantasy_helper.domain.league import LineupMode
+from fantasy_helper.domain.league import LineupMode, ScoringType
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.stats import Stat
 from fantasy_helper.domain.takes import SavedTake, Take
@@ -242,16 +242,29 @@ def _per_game(line: Mapping[Stat, float] | None) -> schemas.PerGameOut | None:
     "/v1/players/{player_id}/numbers", response_model=schemas.PlayerNumbersOut, tags=["players"]
 )
 def get_player_numbers(
-    player_id: UUID, _user: CurrentUser, session: DbSession
+    player_id: UUID, user: CurrentUser, session: DbSession, league_id: UUID | None = None
 ) -> schemas.PlayerNumbersOut:
-    """His averages so far and what the app expects from here on, to write a take against. A
-    player nobody knows has no numbers, like one who hasn't played."""
-    numbers = player_numbers.load(session, player_id, now=utc_now())
+    """His averages so far and what the app expects from here on, to write a take against, with
+    his fantasy points when `league_id` is a points league. A player nobody knows has no numbers,
+    like one who hasn't played."""
+    scoring = None
+    if league_id is not None:
+        if leagues.get_for_user(session, user.id, league_id) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such league")
+        rules = league_data.latest_rules(session, league_id)
+        if rules is not None and rules[1].scoring.scoring_type is ScoringType.POINTS:
+            scoring = rules[1].scoring
+    numbers = player_numbers.load(session, player_id, now=utc_now(), scoring=scoring)
     return schemas.PlayerNumbersOut(
         games=numbers.games,
         so_far=_per_game(numbers.so_far),
         expected=_per_game(numbers.expected),
         projection=numbers.projection,
+        fantasy_points=None
+        if scoring is None
+        else schemas.FantasyPointsOut(
+            so_far=numbers.fantasy_so_far, expected=numbers.fantasy_expected
+        ),
     )
 
 

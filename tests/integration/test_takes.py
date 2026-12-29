@@ -17,10 +17,20 @@ from sqlalchemy.orm import Session
 from starlette.types import Message, Receive, Scope, Send
 
 from fantasy_helper.domain._base import utc_now
+from fantasy_helper.domain.league import (
+    CategoryRule,
+    LeagueRules,
+    LineupMode,
+    RosterSlot,
+    ScoringBonus,
+    ScoringRules,
+    ScoringType,
+)
 from fantasy_helper.domain.player import IdSource
-from fantasy_helper.domain.records import PlayerKey
+from fantasy_helper.domain.records import PlayerKey, RulesRecord
+from fantasy_helper.domain.stats import Stat
 from fantasy_helper.domain.takes import Direction, Horizon, Take
-from fantasy_helper.storage.repositories import players, takes
+from fantasy_helper.storage.repositories import league_data, players, takes
 from fantasy_helper.storage.tables import (
     NbaGameRow,
     PlayerExternalIdRow,
@@ -342,22 +352,34 @@ def test_a_take_can_be_only_a_player_and_words(
         assert put(client, ana, uuid4(), sent).status_code == 422
 
 
+def save_scoring(session: Session, person: Person, scoring: ScoringRules) -> None:
+    rules = LeagueRules(team_count=10, scoring=scoring, lineup_mode=LineupMode.DAILY,
+                        roster_slots=(RosterSlot.named("UTIL", 1),))  # fmt: skip
+    league_data.save_rules(session, person.league.id, RulesRecord(rules=rules), utc_now())
+
+
 def test_a_players_numbers_are_his_average_and_the_apps_estimate(
     client: TestClient, engine: Engine, people: tuple[Person, Person],
     two_players: tuple[UUID, UUID], season_games: tuple[datetime, datetime],
 ) -> None:  # fmt: skip
-    ana, _ = people
+    ana, ben = people
     him, unprojected = two_players
     star, bench, snapshot = uuid4(), uuid4(), uuid4()
 
-    def numbers(player: UUID) -> dict[str, Any]:
-        got = client.get(f"/v1/players/{player}/numbers", headers=ana.headers())
+    def numbers(player: UUID, **asked: Any) -> dict[str, Any]:
+        got = client.get(f"/v1/players/{player}/numbers", headers=ana.headers(), params=asked)
         assert got.status_code == 200
         found: dict[str, Any] = got.json()
         return found
 
     assert client.get(f"/v1/players/{him}/numbers").status_code == 401
-    nothing = {"games": 0, "so_far": None, "expected": None, "projection": None}
+    nothing = {
+        "games": 0,
+        "so_far": None,
+        "expected": None,
+        "projection": None,
+        "fantasy_points": None,
+    }
     assert numbers(him) == numbers(uuid4()) == nothing
 
     with Session(engine) as session, session.begin():
@@ -400,6 +422,32 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
         estimate = (10 * older + 25 + 9 * 4) / (older + 1 + 4)
         assert after["expected"]["points"] == pytest.approx(estimate)
         assert (after["projection"], numbers(unprojected)["projection"]) == ("espn", "stand_in")
+        # In a points league his fantasy points too: here a point counts double, plus 5 for 20.
+        assert numbers(him, league_id=ana.league.id) == after  # its rules aren't loaded yet
+        with Session(engine) as session, session.begin():
+            doubled = ScoringRules(
+                scoring_type=ScoringType.POINTS,
+                weights={Stat.POINTS: 2.0},
+                bonuses=(ScoringBonus(stat=Stat.POINTS, threshold=20, points=5),),
+            )
+            save_scoring(session, ana, doubled)
+        fantasy = numbers(him, league_id=ana.league.id)
+        assert fantasy["expected"] == after["expected"]
+        assert fantasy["fantasy_points"]["so_far"] == (20 + 55) / 2
+        assert fantasy["fantasy_points"]["expected"] == pytest.approx(
+            (20 * older + 55 + 18 * 4) / (older + 1 + 4)
+        )
+        with Session(engine) as session, session.begin():
+            cats = ScoringRules(
+                scoring_type=ScoringType.CATEGORIES,
+                categories=(CategoryRule(name="PTS", stat=Stat.POINTS),),
+            )
+            save_scoring(session, ana, cats)
+        assert numbers(him, league_id=ana.league.id)["fantasy_points"] is None
+        for league in (ben.league.id, uuid4()):  # someone else's looks the same as none
+            asked = client.get(f"/v1/players/{him}/numbers", headers=ana.headers(),
+                               params={"league_id": str(league)})  # fmt: skip
+            assert asked.status_code == 404
         # One ESPN doesn't project is taken to be like the least of those it does.
         assert numbers(unprojected)["expected"]["points"] == pytest.approx(
             (10 * older + 25 + 2 * 4) / (older + 1 + 4)

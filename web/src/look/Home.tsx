@@ -373,7 +373,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
           </div>
         )}
       </div>
-      {takesOpen && <Takes api={api} state={takes} now={now} timeZone={me.timezone} onClose={closeTakes} />}
+      {takesOpen && <Takes api={api} state={takes} league={me.leagues.find((league) => league.id === entry?.id) ?? null} now={now} timeZone={me.timezone} onClose={closeTakes} />}
       {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}
     </div>
   );

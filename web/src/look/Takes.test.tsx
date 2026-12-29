@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FoundPlayer, Take, TakeBody } from '../api/types';
 import { App } from '../App';
-import { fail, fakeApi, fakeAuth, NUMBERS, ok, take } from '../test-fixtures';
+import { fail, fakeApi, fakeAuth, LEAGUE_A, NUMBERS, ok, take } from '../test-fixtures';
 
 const NOW = new Date('2026-11-16T15:00:00Z');
 const refused = (status: number) => ({ ok: false as const, error: { kind: 'server' as const, message: 'The server didn’t accept this.', status } });
@@ -88,16 +88,23 @@ describe('writing a take', () => {
   it('shows his numbers so far and what the app expects, as soon as he is picked', async () => {
     const { api, user } = await open();
     await fill(user);
-    expect(api.playerNumbers).toHaveBeenCalledExactlyOnceWith(COLTON.id);
+    expect(api.playerNumbers).toHaveBeenCalledExactlyOnceWith(COLTON.id, LEAGUE_A.id); // the league that is open
     const table = screen.getByRole('table', { name: 'His numbers a game' });
-    expect(within(table).getByRole('row', { name: /^So far/ })).toHaveTextContent('So far27.414.27.12.31.20.90.6');
-    expect(within(table).getByRole('row', { name: /^Expected/ })).toHaveTextContent('Expected28.915.67.42.51.11.00.7');
-    expect(screen.getByText(/his 28 games this season/)).toBeInTheDocument();
+    expect(within(table).getByRole('row', { name: /^So far/ })).toHaveTextContent('So far31.427.414.27.12.31.20.90.6');
+    expect(within(table).getByRole('row', { name: /^Expected/ })).toHaveTextContent('Expected33.228.915.67.42.51.11.00.7');
+    expect(screen.getByText(/his 28 games this season.*FPTS is fantasy points in Test League A\.$/)).toBeInTheDocument();
+  });
+
+  it('leaves fantasy points out where the league has none', async () => {
+    const { user } = await open([], { playerNumbers: vi.fn(async () => ok({ ...NUMBERS, fantasy_points: null })) });
+    await fill(user);
+    expect(within(screen.getByRole('table', { name: 'His numbers a game' })).getByRole('row', { name: /^Expected/ })).toHaveTextContent('Expected28.915.6');
+    expect(screen.queryByText(/FPTS/)).toBeNull();
   });
 
   it.each([
     ['couldn’t be loaded', async () => fail('network', 'No connection.')],
-    ['has no numbers', async () => ok({ games: 0, so_far: null, expected: null, projection: null })],
+    ['has no numbers', async () => ok({ games: 0, so_far: null, expected: null, projection: null, fantasy_points: { so_far: null, expected: null } })],
     ['has none for him', async () => ok({ ...NUMBERS, projection: 'stand_in' as const })],
     ['is ESPN’s projection', async () => ok({ ...NUMBERS, games: 0, so_far: null })],
   ])('says when his line %s, and saves all the same', async (words, playerNumbers) => {

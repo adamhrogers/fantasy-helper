@@ -1936,6 +1936,10 @@
   text-align: right;
 }
 
+.lk-numbers .lk-fantasy {
+  font-weight: 700;
+}
+
 .lk-numbers thead th {
   color: var(--mute);
   font-size: 12px;

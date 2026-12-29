@@ -96,8 +96,9 @@ export interface paths {
         };
         /**
          * Get Player Numbers
-         * @description His averages so far and what the app expects from here on, to write a take against. A
-         *     player nobody knows has no numbers, like one who hasn't played.
+         * @description His averages so far and what the app expects from here on, to write a take against, with
+         *     his fantasy points when `league_id` is a points league. A player nobody knows has no numbers,
+         *     like one who hasn't played.
          */
         get: operations["get_player_numbers_v1_players__player_id__numbers_get"];
         put?: never;
@@ -335,6 +336,16 @@ export interface components {
             their_untold?: number | null;
             /** Win Probability */
             win_probability?: number | null;
+        };
+        /**
+         * FantasyPointsOut
+         * @description Per game, in one league's scoring.
+         */
+        FantasyPointsOut: {
+            /** Expected */
+            expected: number | null;
+            /** So Far */
+            so_far: number | null;
         };
         /**
          * GameDay
@@ -733,6 +744,7 @@ export interface components {
          */
         PlayerNumbersOut: {
             expected: components["schemas"]["PerGameOut"] | null;
+            fantasy_points: components["schemas"]["FantasyPointsOut"] | null;
             /** Games */
             games: number;
             /** Projection */
@@ -1284,7 +1296,9 @@ export interface operations {
     };
     get_player_numbers_v1_players__player_id__numbers_get: {
         parameters: {
-            query?: never;
+            query?: {
+                league_id?: string | null;
+            };
             header?: never;
             path: {
                 player_id: string;

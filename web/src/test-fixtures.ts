@@ -163,6 +163,7 @@ export const NUMBERS: PlayerNumbers = {
   so_far: { minutes: 27.4, points: 14.2, rebounds: 7.1, assists: 2.3, steals: 1.2, blocks: 0.9, threes: 0.6 },
   expected: { minutes: 28.9, points: 15.6, rebounds: 7.4, assists: 2.5, steals: 1.1, blocks: 1, threes: 0.7 },
   projection: 'espn',
+  fantasy_points: { so_far: 31.4, expected: 33.2 },
 };
 
 export function take(n: number, overrides: Partial<Take> = {}): Take {

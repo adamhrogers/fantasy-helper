@@ -153,6 +153,13 @@ class PerGameOut(Strict):
     threes: float
 
 
+class FantasyPointsOut(Strict):
+    """Per game, in one league's scoring."""
+
+    so_far: float | None
+    expected: float | None
+
+
 class PlayerNumbersOut(Strict):
     """What a take about him argues with."""
 
@@ -162,6 +169,8 @@ class PlayerNumbersOut(Strict):
     # What `expected` adds to his own games: ESPN's projection, or for a player it doesn't
     # project, the average of its lowest ones.
     projection: Literal["espn", "stand_in"] | None
+    # In the league asked about. Null without one, or in a categories league.
+    fantasy_points: FantasyPointsOut | None
 
 
 class PlayersOut(Strict):

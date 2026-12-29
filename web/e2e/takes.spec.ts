@@ -15,6 +15,7 @@ test('a take for the rest of the season is saved, read back and replaced', async
   await sheet.getByRole('button', { name: /^Joey Embleton/ }).click();
   const numbers = sheet.getByRole('table', { name: 'His numbers a game' });
   await expect(numbers.getByRole('row', { name: /^Expected/ })).toBeVisible();
+  await expect(numbers.getByRole('columnheader', { name: 'FPTS' })).toBeVisible(); // the first league counts points
   await sheet.getByRole('button', { name: 'Better' }).click();
   await sheet.getByRole('button', { name: /^4 of 5/ }).click();
   const why = `He is healthy again, ${Date.now()}`; // another browser may have run this already

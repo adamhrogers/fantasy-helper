@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Api } from '../api/client';
-import type { FoundPlayer, PerGame, PlayerNumbers, Take } from '../api/types';
+import type { FoundPlayer, Me, PerGame, PlayerNumbers, Take } from '../api/types';
 import { LoadProblem } from '../components/Notices';
 import { formatDay, todayIn } from '../lib/freshness';
 import { draftFrom, LASTS, NEW_DRAFT, sortTakes, SURE, sureWord, untilWhen, WORDS_MAX, type Draft } from '../lib/takes';
@@ -66,6 +66,9 @@ function PlayerPicker({ api, onPick }: { api: Api; onPick: (player: FoundPlayer)
   );
 }
 
+/** The league open behind the sheet: whose scoring the fantasy points are in. */
+type OpenLeague = Pick<Me['leagues'][number], 'id' | 'name'>;
+
 const COLUMNS: { stat: keyof PerGame; short: string; long: string }[] = [
   { stat: 'minutes', short: 'MIN', long: 'Minutes' },
   { stat: 'points', short: 'PTS', long: 'Points' },
@@ -82,25 +85,27 @@ const PLUS = {
 };
 
 /** His averages so far and what the app expects from here on: what a take about him argues with. */
-function Numbers({ api, playerId }: { api: Api; playerId: string }) {
+function Numbers({ api, playerId, league }: { api: Api; playerId: string; league: OpenLeague | null }) {
+  const leagueId = league?.id;
   const [answer, setAnswer] = useState<{ playerId: string; numbers: PlayerNumbers | null } | null>(null);
   useEffect(() => {
     let old = false; // another player was picked since
-    void api.playerNumbers(playerId).then((result) => {
+    void api.playerNumbers(playerId, leagueId).then((result) => {
       if (!old) setAnswer({ playerId, numbers: result.ok ? result.data : null });
     });
     return () => {
       old = true;
     };
-  }, [api, playerId]);
+  }, [api, playerId, leagueId]);
 
   if (answer?.playerId !== playerId) return <p className="lk-muted">Loading his numbers…</p>;
   if (!answer.numbers) return <p className="lk-muted">His numbers couldn’t be loaded. You can still save a take.</p>;
-  const { games, so_far, expected, projection } = answer.numbers;
+  const { games, so_far, expected, projection, fantasy_points } = answer.numbers;
   if (!so_far && !expected) return <p className="lk-muted">The app has no numbers for him this season.</p>;
-  const row = (name: string, line: PerGame) => (
+  const row = (name: string, line: PerGame, fantasy: number | null | undefined) => (
     <tr>
       <th scope="row">{name}</th>
+      {fantasy_points && <td className="lk-fantasy">{fantasy?.toFixed(1)}</td>}
       {COLUMNS.map(({ stat }) => (
         <td key={stat}>{line[stat].toFixed(1)}</td>
       ))}
@@ -112,6 +117,11 @@ function Numbers({ api, playerId }: { api: Api; playerId: string }) {
         <thead>
           <tr>
             <td />
+            {fantasy_points && (
+              <th scope="col">
+                <abbr title="Fantasy points">FPTS</abbr>
+              </th>
+            )}
             {COLUMNS.map(({ stat, short, long }) => (
               <th key={stat} scope="col">
                 <abbr title={long}>{short}</abbr>
@@ -120,14 +130,15 @@ function Numbers({ api, playerId }: { api: Api; playerId: string }) {
           </tr>
         </thead>
         <tbody>
-          {so_far && row('So far', so_far)}
-          {expected && row('Expected', expected)}
+          {so_far && row('So far', so_far, fantasy_points?.so_far)}
+          {expected && row('Expected', expected, fantasy_points?.expected)}
         </tbody>
       </table>
       <p className="lk-muted">
         {so_far
           ? `Per game. “So far” is his ${games === 1 ? 'one game' : `${games} games`} this season. “Expected” is the app’s estimate from here: those games, the latest counting most${projection ? PLUS[projection] : ''}.`
           : 'Per game. He hasn’t played this season, so “Expected” is ESPN’s projection.'}
+        {fantasy_points && league && ` FPTS is fantasy points in ${league.name}.`}
       </p>
     </div>
   );
@@ -147,7 +158,7 @@ function Choice({ label, optional = false, children }: { label: string; optional
   );
 }
 
-function TakeForm({ api, state, draft }: { api: Api; state: TakesState; draft: Draft }) {
+function TakeForm({ api, state, draft, league }: { api: Api; state: TakesState; draft: Draft; league: OpenLeague | null }) {
   const { saving, problem } = state;
   const set = (change: Partial<Draft>) => state.setDraft({ ...draft, ...change });
   const { player } = draft;
@@ -175,7 +186,7 @@ function TakeForm({ api, state, draft }: { api: Api; state: TakesState; draft: D
       ) : (
         <PlayerPicker api={api} onPick={(picked) => set({ player: picked })} />
       )}
-      {player && <Numbers api={api} playerId={player.id} />}
+      {player && <Numbers api={api} playerId={player.id} league={league} />}
       <label className="lk-label">
         What’s your take?
         <textarea
@@ -262,7 +273,7 @@ function TakeRow({ take, timeZone, onChange }: { take: Take; timeZone: string; o
 }
 
 /** The user's takes in every league, over the page: read them, write one, or replace one. */
-export function Takes({ api, state, now, timeZone, onClose }: { api: Api; state: TakesState; now: Date; timeZone: string; onClose: () => void }) {
+export function Takes({ api, state, league, now, timeZone, onClose }: { api: Api; state: TakesState; league: OpenLeague | null; now: Date; timeZone: string; onClose: () => void }) {
   const sheet = useSheet(onClose);
   const [older, setOlder] = useState(false);
   const { takes, error, load, draft, setDraft } = state;
@@ -283,7 +294,7 @@ export function Takes({ api, state, now, timeZone, onClose }: { api: Api; state:
         </div>
         <div className="lk-sheet-body">
           {draft ? (
-            <TakeForm api={api} state={state} draft={draft} />
+            <TakeForm api={api} state={state} draft={draft} league={league} />
           ) : (
             <>
               <button type="button" onClick={() => setDraft(NEW_DRAFT)}>

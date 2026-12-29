@@ -372,6 +372,40 @@
         "title": "FactMatchup",
         "type": "object"
       },
+      "FantasyPointsOut": {
+        "additionalProperties": false,
+        "description": "Per game, in one league's scoring.",
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "so_far": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "So Far"
+          }
+        },
+        "required": [
+          "so_far",
+          "expected"
+        ],
+        "title": "FantasyPointsOut",
+        "type": "object"
+      },
       "GameDay": {
         "additionalProperties": false,
         "description": "The NBA schedule for one date, the same for every league: how many games, and when the\nfirst tips. The phone shows it once at the top of a day's reports.",
@@ -1363,6 +1397,16 @@
               }
             ]
           },
+          "fantasy_points": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FantasyPointsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "games": {
             "title": "Games",
             "type": "integer"
@@ -1397,7 +1441,8 @@
           "games",
           "so_far",
           "expected",
-          "projection"
+          "projection",
+          "fantasy_points"
         ],
         "title": "PlayerNumbersOut",
         "type": "object"
@@ -2611,7 +2656,7 @@
     },
     "/v1/players/{player_id}/numbers": {
       "get": {
-        "description": "His averages so far and what the app expects from here on, to write a take against. A\nplayer nobody knows has no numbers, like one who hasn't played.",
+        "description": "His averages so far and what the app expects from here on, to write a take against, with\nhis fantasy points when `league_id` is a points league. A player nobody knows has no numbers,\nlike one who hasn't played.",
         "operationId": "get_player_numbers_v1_players__player_id__numbers_get",
         "parameters": [
           {
@@ -2622,6 +2667,23 @@
               "format": "uuid",
               "title": "Player Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "league_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "League Id"
             }
           }
         ],
