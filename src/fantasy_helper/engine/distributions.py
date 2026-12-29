@@ -20,6 +20,7 @@ from fantasy_helper.engine.scoring import projected_points
 PRIOR_GAMES = 5.0  # how many games' worth of weight the prior spread gets
 PROJECTION_GAMES = 10.0  # how many games' worth of evidence a projection is
 DEFAULT_CV = 0.32  # spread / mean of a game's fantasy points, used until there's data
+DAY_TO_DAY_PLAYS = 0.76  # how much of his projection a day to day player is good for (ADR 0063)
 MIN_PRIOR_SAMPLE = 30  # players with 5+ games needed before the league's own prior is trusted
 
 
@@ -111,16 +112,19 @@ def game_distribution(
     history: Sequence[float],
     stat_sds: dict[Stat, float],
     prior_cv: float,
+    play_probability: float = 1.0,
 ) -> GameDistribution:
     """One upcoming game. `projection` is the provider's per-game stat line; an empty one means
-    the provider doesn't expect him to play."""
+    the provider doesn't expect him to play. `play_probability` is for a game he may miss."""
     if not projection:
         return GameDistribution(mean=0.0, sd=0.0, play_probability=0.0)
     projected = projected_points(projection, scoring) + expected_bonus(
         projection, scoring, stat_sds
     )
     mean = blended_mean(projected, history)
-    return GameDistribution(mean=mean, sd=shrunk_sd(history, mean, prior_cv))
+    return GameDistribution(
+        mean=mean, sd=shrunk_sd(history, mean, prior_cv), play_probability=play_probability
+    )
 
 
 def blended_mean(projected: float, history: Sequence[float]) -> float:

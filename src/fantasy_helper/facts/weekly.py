@@ -35,10 +35,15 @@ from fantasy_helper.domain.league import (
 )
 from fantasy_helper.domain.locks import first_locked_game
 from fantasy_helper.domain.player import Position
-from fantasy_helper.engine.distributions import GameDistribution, game_distribution, league_cv
+from fantasy_helper.engine.distributions import (
+    DAY_TO_DAY_PLAYS,
+    GameDistribution,
+    game_distribution,
+    league_cv,
+)
 from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.engine.scoring import game_points
-from fantasy_helper.facts.availability import sitting
+from fantasy_helper.facts.availability import day_to_day, sitting
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
 from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
@@ -190,6 +195,7 @@ def load_weekly(
     ids = list(rostered) + fa_ids
     profiles = players.profiles(session, ids)
     book = ProjectionBook(session, snapshots, ids, sitting(session, ids))
+    may_miss = day_to_day(session, ids)
     history, prior_cv, by_day, by_game = _scored_history(session, league, rules, box_scores)
     locked_points = _locked_points(
         session, league, lock_in, week_start, today, day_of_game, by_game
@@ -208,6 +214,7 @@ def load_weekly(
         name, team, positions = profiles[pid]
         games = []
         no_projection: list[date] = []
+        plays = DAY_TO_DAY_PLAYS if pid in may_miss else 1.0
         for tip, day in sorted(games_by_team.get(team or "", [])):
             if slot == FREE_AGENT and tip <= now:
                 continue  # a free agent can't be added in time for a game that's started
@@ -216,11 +223,11 @@ def load_weekly(
                 no_projection.append(day)
                 continue
             if not rules.scoring.weights:  # categories: a game counts as a game
-                dist = GameDistribution(1.0, 0.0, 1.0 if projection else 0.0)
+                dist = GameDistribution(1.0, 0.0, plays if projection else 0.0)
             else:
                 dist = game_distribution(
                     projection, rules.scoring, history=history.get(pid, []),
-                    stat_sds={}, prior_cv=prior_cv,
+                    stat_sds={}, prior_cv=prior_cv, play_probability=plays,
                 )  # fmt: skip
             games.append((day, dist))
         pos = tuple(Position(p) for p in positions)
