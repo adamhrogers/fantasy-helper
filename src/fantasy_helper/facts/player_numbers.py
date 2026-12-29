@@ -13,6 +13,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.league import ScoringRules, ScoringType
 from fantasy_helper.domain.projections import ProjectionScope, Provider
 from fantasy_helper.domain.stats import Stat, StatLine
@@ -50,8 +51,13 @@ def load(
     season = nba.season_under_way(session, now)
     if season is None:
         return PlayerNumbers(0, None, None, None)
-    games = [stat_line(row) for row in nba.box_scores(session, season, [player_id]) if row.played]
-    source, projected = _projection(session, player_id, now=now, stand_in=bool(games))
+    today = now.astimezone(NBA_TIMEZONE).date()
+    games = [
+        stat_line(row)
+        for row in nba.box_scores(session, season, [player_id])
+        if row.played and row.game_date < today
+    ]
+    source, projected = _projection(session, player_id, now=now, season=season, played=bool(games))
 
     def numbers(parts: Parts) -> tuple[dict[str, float] | None, dict[str, float] | None]:
         """His average so far and the estimate from here on, of what `parts` makes of a game."""
@@ -78,11 +84,12 @@ def load(
 
 
 def _projection(
-    session: Session, player_id: UUID, *, now: datetime, stand_in: bool
+    session: Session, player_id: UUID, *, now: datetime, season: int, played: bool
 ) -> tuple[Literal["espn", "stand_in"] | None, list[StatLine]]:
     """ESPN's for the season. A player it doesn't project is taken to be like the least of those
-    it does, as in the adds, but only to go with games of his own (`stand_in`): then it's every
-    line ESPN has, to pick the least from."""
+    it does, as in the adds, but only to go with games of his own (`played`). Then it's the line of
+    everyone who has played this season, to pick the least from. (The adds also count a league's
+    own players who haven't played yet, which a page about every league can't.)"""
     snapshot = nba.latest_projection_snapshot(
         session, Provider.ESPN, ProjectionScope.SEASON, None, now
     )
@@ -90,9 +97,11 @@ def _projection(
         return None, []
     if his := nba.projection_rows(session, snapshot, [player_id]):
         return "espn", [stat_line(his[0])]
-    if not stand_in:
+    if not played:
         return None, []
-    return "stand_in", [stat_line(row) for row in nba.projection_rows(session, snapshot)]
+    active = nba.played_before(session, season, now.astimezone(NBA_TIMEZONE).date())
+    rows = nba.projection_rows(session, snapshot, sorted(active))
+    return "stand_in", [stat_line(row) for row in rows]
 
 
 def _shown(line: StatLine) -> dict[str, float]:

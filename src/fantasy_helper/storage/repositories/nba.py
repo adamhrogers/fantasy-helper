@@ -297,6 +297,21 @@ def box_scores(
     return list(session.scalars(query.order_by(PlayerGameStatRow.game_date)))
 
 
+def played_before(session: Session, season: int, day: date) -> set[UUID]:
+    """Everyone with a game played this season before that day."""
+    return set(
+        session.scalars(
+            select(PlayerGameStatRow.player_id)
+            .where(
+                PlayerGameStatRow.season == season,
+                PlayerGameStatRow.played,
+                PlayerGameStatRow.game_date < day,
+            )
+            .distinct()
+        )
+    )
+
+
 def latest_projection_snapshot(
     session: Session,
     provider: Provider,
@@ -315,13 +330,16 @@ def latest_projection_snapshot(
 
 
 def projection_rows(
-    session: Session, snapshot_id: UUID, player_ids: Sequence[UUID] | None = None
+    session: Session, snapshot_id: UUID, player_ids: Sequence[UUID]
 ) -> list[ProjectionValueRow]:
-    """One pull's rows, for some players or (None) everyone in it."""
-    query = select(ProjectionValueRow).where(ProjectionValueRow.snapshot_id == snapshot_id)
-    if player_ids is not None:
-        query = query.where(ProjectionValueRow.player_id.in_(player_ids))
-    return list(session.scalars(query))
+    return list(
+        session.scalars(
+            select(ProjectionValueRow).where(
+                ProjectionValueRow.snapshot_id == snapshot_id,
+                ProjectionValueRow.player_id.in_(player_ids),
+            )
+        )
+    )
 
 
 def games_between(

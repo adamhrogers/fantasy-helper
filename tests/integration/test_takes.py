@@ -130,7 +130,8 @@ def test_a_take_is_saved_replaced_and_listed(
 def season_games(engine: Engine) -> Iterator[tuple[datetime, datetime]]:
     """This season's next and last games. Last season's and next season's are there too."""
     soon, last = utc_now() + timedelta(hours=5), utc_now() + timedelta(days=90)
-    tips = ((2026, soon - timedelta(days=300)), (2027, soon - timedelta(days=2)), (2027, soon),
+    tips = ((2026, soon - timedelta(days=300)), (2027, soon - timedelta(days=6)),
+            (2027, soon - timedelta(days=4)), (2027, soon - timedelta(days=2)), (2027, soon),
             (2027, last), (2028, last + timedelta(days=200)))  # fmt: skip
     ids = [uuid4() for _ in tips]
     with Session(engine) as session, session.begin():
@@ -364,7 +365,7 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
 ) -> None:  # fmt: skip
     ana, ben = people
     him, unprojected = two_players
-    star, bench, snapshot = uuid4(), uuid4(), uuid4()
+    star, bench, ghost, snapshot = uuid4(), uuid4(), uuid4(), uuid4()
 
     def numbers(player: UUID, **asked: Any) -> dict[str, Any]:
         got = client.get(f"/v1/players/{player}/numbers", headers=ana.headers(), params=asked)
@@ -383,7 +384,7 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
     assert numbers(him) == numbers(uuid4()) == nothing
 
     with Session(engine) as session, session.begin():
-        for n, player in enumerate((star, bench)):
+        for n, player in enumerate((star, bench, ghost)):
             session.add(PlayerRow(id=player, full_name=f"Extra {n}", positions=["C"]))
         # Pulled ahead of any other test's.
         session.add(
@@ -391,7 +392,7 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
                                   pulled_at=utc_now(), raw_key=f"take-{snapshot}")
         )  # fmt: skip
         session.flush()
-        for player, points in ((him, 9.0), (star, 30.0), (bench, 2.0)):
+        for player, points in ((him, 9.0), (star, 30.0), (bench, 2.0), (ghost, 0.5)):
             session.add(ProjectionValueRow(snapshot_id=snapshot, player_id=player, pts=points))
     try:
         before = numbers(him)
@@ -405,10 +406,10 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
                 select(NbaGameRow).where(NbaGameRow.espn_game_id.like("take-%"))
                 .order_by(NbaGameRow.tip_utc)
             ).all()  # fmt: skip
-            # Last season's doesn't count, nor does a game he sat out.
-            lines: tuple[float | None, ...] = (99.0, 10.0, 25.0, None)
+            # Last season's doesn't count, nor does a game he sat out, nor one from today.
+            lines: tuple[float | None, ...] = (99.0, None, 10.0, 25.0, 60.0)
             for game, scored in zip(games, lines, strict=False):
-                for player in (him, unprojected):
+                for player in (him, unprojected, star, bench):
                     session.add(
                         PlayerGameStatRow(
                             player_id=player, game_id=game.id, season=game.season,
@@ -448,19 +449,21 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
             asked = client.get(f"/v1/players/{him}/numbers", headers=ana.headers(),
                                params={"league_id": str(league)})  # fmt: skip
             assert asked.status_code == 404
-        # One ESPN doesn't project is taken to be like the least of those it does.
+        # One ESPN doesn't project is taken to be like the least of those it does who have played.
         assert numbers(unprojected)["expected"]["points"] == pytest.approx(
             (10 * older + 25 + 2 * 4) / (older + 1 + 4)
         )
     finally:
         with Session(engine) as session, session.begin():
             session.execute(
-                delete(PlayerGameStatRow).where(PlayerGameStatRow.player_id.in_(two_players))
+                delete(PlayerGameStatRow).where(
+                    PlayerGameStatRow.player_id.in_([*two_players, star, bench])
+                )
             )
             session.execute(
                 delete(ProjectionSnapshotRow).where(ProjectionSnapshotRow.id == snapshot)
             )
-            session.execute(delete(PlayerRow).where(PlayerRow.id.in_([star, bench])))
+            session.execute(delete(PlayerRow).where(PlayerRow.id.in_([star, bench, ghost])))
 
 
 def test_a_take_must_be_complete(
