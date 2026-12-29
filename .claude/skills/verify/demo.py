@@ -50,7 +50,15 @@ from fantasy_helper.storage import migrate
 from fantasy_helper.storage.db import make_engine, normalize_url
 from fantasy_helper.storage.repositories import game_locks, league_data, leagues, users
 from fantasy_helper.storage.repositories import reports as saved_reports
-from fantasy_helper.storage.tables import NbaGameRow, PlayerExternalIdRow, PlayerRow, ReportRow
+from fantasy_helper.storage.tables import (
+    NbaGameRow,
+    PlayerExternalIdRow,
+    PlayerGameStatRow,
+    PlayerRow,
+    ProjectionSnapshotRow,
+    ProjectionValueRow,
+    ReportRow,
+)
 
 API = "http://localhost:8010"
 WEB = "http://localhost:5183"
@@ -151,6 +159,7 @@ def seed(session: Session) -> None:
     seed_points_leagues(session, user.id)
     seed_other_leagues(session, user.id)
     seed_photos(session)
+    seed_numbers(session)
 
 
 def seed_photos(session: Session) -> None:
@@ -174,6 +183,34 @@ def seed_photos(session: Session) -> None:
                     player_id=UUID(player_id), match_method="primary",
                 )
             )  # fmt: skip
+
+
+def seed_numbers(session: Session) -> None:
+    """Past games and a season projection for the player the takes check writes about. Everyone
+    else has neither, which the take form says."""
+    session.flush()
+    him = session.scalars(
+        select(PlayerRow.id).where(PlayerRow.full_name == "Joey Embleton")
+    ).first()
+    if him is None:
+        raise SystemExit("Joey Embleton isn't in the demo data anymore")
+    snapshot = ProjectionSnapshotRow(id=uuid4(), provider="espn", scope="season", season=2027,
+                                     pulled_at=utc_now(), raw_key="demo")  # fmt: skip
+    session.add(snapshot)
+    session.flush()
+    session.add(ProjectionValueRow(snapshot_id=snapshot.id, player_id=him, minutes=31, pts=22.4,
+                                   reb=9.1, ast=3.8, stl=0.9, blk=1.3, fg3m=1.2))  # fmt: skip
+    for n in range(12, 0, -1):
+        game = nba_game(uuid4(), utc_now() - timedelta(days=2 * n + 1))
+        session.add(game)
+        session.flush()
+        session.add(
+            PlayerGameStatRow(
+                player_id=him, game_id=game.id, season=2027, scoring_period=1, played=True,
+                game_date=game.tip_utc.astimezone(NBA_TIMEZONE).date(), minutes=36 - n / 2,
+                pts=30 - n, reb=11 - n % 4, ast=4 + n % 3, stl=n % 2, blk=1 + n % 2, fg3m=n % 3,
+            )
+        )  # fmt: skip
 
 
 def players_in(value: Any) -> Iterator[tuple[str, str]]:

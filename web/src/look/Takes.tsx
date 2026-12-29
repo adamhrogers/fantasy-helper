@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { Api } from '../api/client';
-import type { FoundPlayer, Take } from '../api/types';
+import type { FoundPlayer, PerGame, PlayerNumbers, Take } from '../api/types';
 import { LoadProblem } from '../components/Notices';
 import { formatDay, todayIn } from '../lib/freshness';
-import { draftFrom, LASTS, NEW_DRAFT, REASON_MAX, sortTakes, SURE, sureWord, untilWhen, type Draft } from '../lib/takes';
+import { draftFrom, LASTS, NEW_DRAFT, sortTakes, SURE, sureWord, untilWhen, WORDS_MAX, type Draft } from '../lib/takes';
 import type { TakesState } from '../useTakes';
 import { Face } from './Face';
 import { Icon } from './icons';
@@ -66,10 +66,77 @@ function PlayerPicker({ api, onPick }: { api: Api; onPick: (player: FoundPlayer)
   );
 }
 
-function Choice({ label, children }: { label: string; children: React.ReactNode }) {
+const COLUMNS: { stat: keyof PerGame; short: string; long: string }[] = [
+  { stat: 'minutes', short: 'MIN', long: 'Minutes' },
+  { stat: 'points', short: 'PTS', long: 'Points' },
+  { stat: 'rebounds', short: 'REB', long: 'Rebounds' },
+  { stat: 'assists', short: 'AST', long: 'Assists' },
+  { stat: 'steals', short: 'STL', long: 'Steals' },
+  { stat: 'blocks', short: 'BLK', long: 'Blocks' },
+  { stat: 'threes', short: '3PM', long: 'Threes made' },
+];
+
+/** His averages so far and what the app expects from here on: what a take about him argues with. */
+function Numbers({ api, playerId }: { api: Api; playerId: string }) {
+  const [answer, setAnswer] = useState<{ playerId: string; numbers: PlayerNumbers | null } | null>(null);
+  useEffect(() => {
+    let old = false; // another player was picked since
+    void api.playerNumbers(playerId).then((result) => {
+      if (!old) setAnswer({ playerId, numbers: result.ok ? result.data : null });
+    });
+    return () => {
+      old = true;
+    };
+  }, [api, playerId]);
+
+  if (answer?.playerId !== playerId) return <p className="lk-muted">Loading his numbers…</p>;
+  if (!answer.numbers) return <p className="lk-muted">His numbers couldn’t be loaded. You can still save a take.</p>;
+  const { games, so_far, expected } = answer.numbers;
+  if (!so_far && !expected) return <p className="lk-muted">The app has no numbers for him this season.</p>;
+  const row = (name: string, line: PerGame) => (
+    <tr>
+      <th scope="row">{name}</th>
+      {COLUMNS.map(({ stat }) => (
+        <td key={stat}>{line[stat].toFixed(1)}</td>
+      ))}
+    </tr>
+  );
+  return (
+    <div className="lk-field">
+      <table className="lk-numbers" aria-label="His numbers a game">
+        <thead>
+          <tr>
+            <td />
+            {COLUMNS.map(({ stat, short, long }) => (
+              <th key={stat} scope="col">
+                <abbr title={long}>{short}</abbr>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {so_far && row('So far', so_far)}
+          {expected && row('Expected', expected)}
+        </tbody>
+      </table>
+      <p className="lk-muted">
+        {so_far
+          ? `Per game. “So far” is his ${games === 1 ? 'one game' : `${games} games`} this season. “Expected” is the app’s estimate from here: those games, the latest counting most, plus a little of ESPN’s projection.`
+          : 'Per game. He hasn’t played this season, so “Expected” is ESPN’s projection.'}
+      </p>
+    </div>
+  );
+}
+
+function Choice({ label, optional = false, children }: { label: string; optional?: boolean; children: React.ReactNode }) {
   return (
     <div className="lk-field" role="group" aria-label={label}>
-      <span className="lk-label">{label}</span>
+      <span className="lk-label">
+        <span>
+          {label}
+          {optional && <span className="lk-optional"> Optional</span>}
+        </span>
+      </span>
       {children}
     </div>
   );
@@ -103,16 +170,17 @@ function TakeForm({ api, state, draft }: { api: Api; state: TakesState; draft: D
       ) : (
         <PlayerPicker api={api} onPick={(picked) => set({ player: picked })} />
       )}
-      <Choice label="Compared with his projections, he’ll be">
-        <div className="lk-choices">
-          <button type="button" className="lk-choice lk-choice-up" aria-pressed={draft.direction === 'beat'} onClick={() => set({ direction: 'beat' })}>
-            <Icon name="up" /> Better
-          </button>
-          <button type="button" className="lk-choice lk-choice-down" aria-pressed={draft.direction === 'trail'} onClick={() => set({ direction: 'trail' })}>
-            <Icon name="down" /> Worse
-          </button>
-        </div>
-      </Choice>
+      {player && <Numbers api={api} playerId={player.id} />}
+      <label className="lk-label">
+        What’s your take?
+        <textarea
+          rows={5}
+          value={draft.words}
+          maxLength={WORDS_MAX}
+          placeholder="Say it your way: his role, his minutes, who’s out, what you’d do with him"
+          onChange={(event) => set({ words: event.target.value })}
+        />
+      </label>
       <Choice label="For how long?">
         <div className="lk-choices">
           {LASTS.map(({ value, name }) => (
@@ -122,20 +190,27 @@ function TakeForm({ api, state, draft }: { api: Api; state: TakesState; draft: D
           ))}
         </div>
       </Choice>
-      <Choice label="How sure are you?">
+      <Choice label="Against “Expected”, he’ll be" optional>
+        <div className="lk-choices">
+          <button type="button" className="lk-choice lk-choice-up" aria-pressed={draft.direction === 'beat'} onClick={() => set({ direction: draft.direction === 'beat' ? null : 'beat' })}>
+            <Icon name="up" /> Better
+          </button>
+          <button type="button" className="lk-choice lk-choice-down" aria-pressed={draft.direction === 'trail'} onClick={() => set({ direction: draft.direction === 'trail' ? null : 'trail' })}>
+            <Icon name="down" /> Worse
+          </button>
+        </div>
+        <p className="lk-muted">Pick one if it fits, so the take can be scored later. Tap it again to clear it.</p>
+      </Choice>
+      <Choice label="How sure are you?" optional>
         <div className="lk-choices lk-choices-five">
           {SURE.map((word, i) => (
-            <button key={word} type="button" className="lk-choice" aria-label={`${i + 1} of 5, ${word}`} aria-pressed={draft.sure === i + 1} onClick={() => set({ sure: i + 1 })}>
+            <button key={word} type="button" className="lk-choice" aria-label={`${i + 1} of 5, ${word}`} aria-pressed={draft.sure === i + 1} onClick={() => set({ sure: draft.sure === i + 1 ? null : i + 1 })}>
               {i + 1}
             </button>
           ))}
         </div>
-        <p className="lk-muted">{draft.sure ? sureWord(draft.sure) : '1 is a hunch, 5 is certain'}</p>
+        <p className="lk-muted">{sureWord(draft.sure) || '1 is a hunch, 5 is certain'}</p>
       </Choice>
-      <label className="lk-label">
-        Why?
-        <textarea rows={4} value={draft.reason} maxLength={REASON_MAX} placeholder="His minutes went up and he should keep them" onChange={(event) => set({ reason: event.target.value })} />
-      </label>
       {problem && (
         <p className="banner banner-stale" role="alert">
           {problem}
@@ -147,7 +222,7 @@ function TakeForm({ api, state, draft }: { api: Api; state: TakesState; draft: D
           Cancel
         </button>
       </div>
-      <p className="lk-muted">A saved take keeps its date and can’t be edited or deleted, so it can be graded later. You can change your mind with a new one.</p>
+      <p className="lk-muted">A saved take keeps its date and can’t be edited or deleted, so it stays an honest record. You can change your mind with a new one.</p>
       </fieldset>
     </form>
   );
@@ -157,14 +232,15 @@ function TakeForm({ api, state, draft }: { api: Api; state: TakesState; draft: D
 
 function TakeRow({ take, timeZone, onChange }: { take: Take; timeZone: string; onChange?: () => void }) {
   const better = take.direction === 'beat';
+  const badge = take.direction && (better ? 'above' : 'below');
   const said = `Said ${formatDay(todayIn(timeZone, new Date(take.created_at)))}`;
   return (
     <li className="lk-take" aria-label={`Take on ${take.player_name}`}>
       <div className="lk-take-top">
-        <Face player={{ player_id: take.player_id, name: take.player_name }} espnIds={take.espn_id ? { [take.player_id]: take.espn_id } : {}} badge={better ? 'above' : 'below'} />
+        <Face player={{ player_id: take.player_id, name: take.player_name }} espnIds={take.espn_id ? { [take.player_id]: take.espn_id } : {}} badge={badge} />
         <span className="lk-take-who">
           <b>{take.player_name}</b>
-          <span className={better ? 'lk-take-up' : 'lk-take-down'}>{better ? 'Better' : 'Worse'} than projected</span>
+          {take.direction && <span className={better ? 'lk-take-up' : 'lk-take-down'}>{better ? 'Better' : 'Worse'} than expected</span>}
         </span>
       </div>
       <p className="lk-take-why">{take.text}</p>
@@ -210,7 +286,7 @@ export function Takes({ api, state, now, timeZone, onClose }: { api: Api; state:
               </button>
               {error && <LoadProblem error={error} onRetry={() => void load()} />}
               {!takes && !error && <p className="lk-quiet">Loading…</p>}
-              {takes && current.length === 0 && <p className="lk-quiet">No takes right now. Say who you think will beat his projections, or fall short, and why.</p>}
+              {takes && current.length === 0 && <p className="lk-quiet">No takes right now. Pick a player and say what you think, in your own words.</p>}
               {current.length > 0 && (
                 <ul className="lk-takes">
                   {current.map((take) => (
@@ -235,7 +311,7 @@ export function Takes({ api, state, now, timeZone, onClose }: { api: Api; state:
                   )}
                 </>
               )}
-              {takes && <p className="lk-muted">Your takes are private and saved for grading. They don’t change the report’s advice yet.</p>}
+              {takes && <p className="lk-muted">Your takes are private. They don’t change the report’s advice yet.</p>}
             </>
           )}
         </div>

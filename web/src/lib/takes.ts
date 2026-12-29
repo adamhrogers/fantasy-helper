@@ -2,7 +2,7 @@
 import type { FoundPlayer, Take, TakeBody } from '../api/types';
 import { formatDay, todayIn } from './freshness';
 
-export const REASON_MAX = 500; // the server's limit (domain/takes.py)
+export const WORDS_MAX = 1000; // the server's limit (domain/takes.py)
 
 /** null is the rest of the season. */
 export type Lasts = TakeBody['horizon_days'];
@@ -15,22 +15,24 @@ export const LASTS: { value: Lasts; name: string }[] = [
 
 export const SURE = ['A hunch', 'Leaning', 'Fairly sure', 'Very sure', 'Certain'] as const;
 
-export function sureWord(conviction: number): string {
-  return SURE[conviction - 1] ?? '';
+export function sureWord(conviction: number | null): string {
+  return (conviction && SURE[conviction - 1]) || '';
 }
 
-/** A take as it is being written. Nothing is picked for the user but how long it lasts. */
+/** A take as it is being written: a player and the user's own words. The rest is optional, and
+ *  nothing is picked for the user but how long it lasts. */
 export interface Draft {
   player: FoundPlayer | null;
-  direction: TakeBody['direction'] | null;
+  /** Against what the app expects of him. */
+  direction: TakeBody['direction'];
   lasts: Lasts;
   sure: number | null;
-  reason: string;
+  words: string;
   /** The take this one replaces. */
   replaces: string | null;
 }
 
-export const NEW_DRAFT: Draft = { player: null, direction: null, lasts: null, sure: null, reason: '', replaces: null };
+export const NEW_DRAFT: Draft = { player: null, direction: null, lasts: null, sure: null, words: '', replaces: null };
 
 /** Changing one's mind starts from the take as it was. */
 export function draftFrom(take: Take): Draft {
@@ -39,7 +41,7 @@ export function draftFrom(take: Take): Draft {
     direction: take.direction,
     lasts: take.horizon_days,
     sure: take.conviction,
-    reason: take.text,
+    words: take.text,
     replaces: take.id,
   };
 }
@@ -47,11 +49,9 @@ export function draftFrom(take: Take): Draft {
 /** What to send, or what is still missing. */
 export function bodyOf(draft: Draft): { body: TakeBody } | { missing: string } {
   const { player, direction, sure } = draft;
-  const text = draft.reason.replace(/\s+/g, ' ').trim(); // a take is one line
+  const text = draft.words.replace(/\s+/g, ' ').trim(); // a take is one line
   if (!player) return { missing: 'Pick a player.' };
-  if (!direction) return { missing: 'Say if he’ll be better or worse than projected.' };
-  if (!sure) return { missing: 'Say how sure you are.' };
-  if (!text) return { missing: 'Say why you think so.' };
+  if (!text) return { missing: 'Write your take first.' };
   return {
     body: { player_id: player.id, direction, horizon_days: draft.lasts, conviction: sure, text, supersedes_id: draft.replaces },
   };

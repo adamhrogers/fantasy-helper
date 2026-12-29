@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { LockOut, LockTarget, LocksOut, Me, PlayersOut, PushKey, ReportKind, ReportsOut, SubscriptionBody, Take, TakeBody, TakesOut } from './types';
+import type { LockOut, LockTarget, LocksOut, Me, PlayerNumbers, PlayersOut, PushKey, ReportKind, ReportsOut, SubscriptionBody, Take, TakeBody, TakesOut } from './types';
 
 export type ApiErrorKind = 'unauthorized' | 'forbidden' | 'network' | 'server';
 
@@ -28,6 +28,8 @@ export interface Api {
   saveTake(id: string, take: TakeBody): Promise<ApiResult<Take>>;
   /** Players whose name matches what was typed so far. */
   findPlayers(typed: string): Promise<ApiResult<PlayersOut>>;
+  /** A player's averages so far, and what the app expects from here on. */
+  playerNumbers(id: string): Promise<ApiResult<PlayerNumbers>>;
   /** The server's public push key, which the browser needs to make a subscription. */
   pushPublicKey(): Promise<ApiResult<PushKey>>;
   /** Saves this device's subscription (idempotent: the same address replaces itself). */
@@ -102,6 +104,7 @@ export function createApi({ baseUrl, getToken, fetch: fetchImpl }: ApiOptions): 
     saveTake: (id, take) =>
       call((headers) => client.PUT('/v1/takes/{take_id}', { params: { path: { take_id: id } }, body: take, headers })),
     findPlayers: (typed) => call((headers) => client.GET('/v1/players', { params: { query: { q: typed } }, headers })),
+    playerNumbers: (id) => call((headers) => client.GET('/v1/players/{player_id}/numbers', { params: { path: { player_id: id } }, headers })),
     pushPublicKey: () => call((headers) => client.GET('/v1/push/public-key', { headers })),
     saveSubscription: (subscription) =>
       call((headers) => client.PUT('/v1/push/subscriptions', { body: subscription, headers })),

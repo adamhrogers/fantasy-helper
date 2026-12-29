@@ -16,6 +16,7 @@ import type {
   ScreenMove,
   SeasonMove,
   SeasonView,
+  PlayerNumbers,
   Take,
 } from './api/types';
 import { vi } from 'vitest';
@@ -92,6 +93,7 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
     takes: vi.fn(async () => ok({ takes: [] })),
     saveTake: vi.fn(async () => ok(take(1))),
     findPlayers: vi.fn(async () => ok({ players: [] })),
+    playerNumbers: vi.fn(async () => ok(NUMBERS)),
     pushPublicKey: vi.fn(async () => ok({ public_key: PUSH_KEY })),
     saveSubscription: vi.fn(async (body: { endpoint: string }) => ok({ endpoint: body.endpoint })),
     removeSubscription: vi.fn(async () => ok(null)),
@@ -105,6 +107,7 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
     takes: ReturnType<typeof vi.fn>;
     saveTake: ReturnType<typeof vi.fn>;
     findPlayers: ReturnType<typeof vi.fn>;
+    playerNumbers: ReturnType<typeof vi.fn>;
     pushPublicKey: ReturnType<typeof vi.fn>;
     saveSubscription: ReturnType<typeof vi.fn>;
     removeSubscription: ReturnType<typeof vi.fn>;
@@ -154,6 +157,12 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 export function night(n: number, name: string, overrides: Partial<PlayerNight> = {}): PlayerNight {
   return { player_id: id(n), name, started: true, slot: 'UTIL', value: 30, expected: 28, low: 20, high: 36, mark: 'normal', line: {}, ...overrides };
 }
+
+export const NUMBERS: PlayerNumbers = {
+  games: 28,
+  so_far: { minutes: 27.4, points: 14.2, rebounds: 7.1, assists: 2.3, steals: 1.2, blocks: 0.9, threes: 0.6 },
+  expected: { minutes: 28.9, points: 15.6, rebounds: 7.4, assists: 2.5, steals: 1.1, blocks: 1, threes: 0.7 },
+};
 
 export function take(n: number, overrides: Partial<Take> = {}): Take {
   return {

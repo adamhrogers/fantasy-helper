@@ -249,6 +249,7 @@
         "type": "string"
       },
       "Direction": {
+        "description": "Against what the app expects of him from here on (`facts.player_numbers`).",
         "enum": [
           "beat",
           "trail"
@@ -1143,6 +1144,50 @@
         "title": "MoveSource",
         "type": "string"
       },
+      "PerGameOut": {
+        "additionalProperties": false,
+        "properties": {
+          "assists": {
+            "title": "Assists",
+            "type": "number"
+          },
+          "blocks": {
+            "title": "Blocks",
+            "type": "number"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "number"
+          },
+          "points": {
+            "title": "Points",
+            "type": "number"
+          },
+          "rebounds": {
+            "title": "Rebounds",
+            "type": "number"
+          },
+          "steals": {
+            "title": "Steals",
+            "type": "number"
+          },
+          "threes": {
+            "title": "Threes",
+            "type": "number"
+          }
+        },
+        "required": [
+          "minutes",
+          "points",
+          "rebounds",
+          "assists",
+          "steals",
+          "blocks",
+          "threes"
+        ],
+        "title": "PerGameOut",
+        "type": "object"
+      },
       "PlayerNight": {
         "additionalProperties": false,
         "description": "What one player did last night, in the league's own value, against what was expected.",
@@ -1302,6 +1347,43 @@
           "name"
         ],
         "title": "PlayerNight",
+        "type": "object"
+      },
+      "PlayerNumbersOut": {
+        "additionalProperties": false,
+        "description": "What a take about him argues with.",
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PerGameOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "so_far": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PerGameOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "games",
+          "so_far",
+          "expected"
+        ],
+        "title": "PlayerNumbersOut",
         "type": "object"
       },
       "PlayerOut": {
@@ -1978,13 +2060,27 @@
         "description": "An opinion about a player (ADR 0013). `supersedes_id` names the earlier take it replaces.",
         "properties": {
           "conviction": {
-            "maximum": 5.0,
-            "minimum": 1.0,
-            "title": "Conviction",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conviction"
           },
           "direction": {
-            "$ref": "#/components/schemas/Direction"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "horizon_days": {
             "anyOf": [
@@ -2014,7 +2110,7 @@
             "title": "Supersedes Id"
           },
           "text": {
-            "maxLength": 500,
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Text",
             "type": "string"
@@ -2034,8 +2130,15 @@
         "additionalProperties": false,
         "properties": {
           "conviction": {
-            "title": "Conviction",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conviction"
           },
           "created_at": {
             "format": "date-time",
@@ -2043,7 +2146,14 @@
             "type": "string"
           },
           "direction": {
-            "$ref": "#/components/schemas/Direction"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "espn_id": {
             "anyOf": [
@@ -2478,6 +2588,55 @@
           }
         ],
         "summary": "Search Players",
+        "tags": [
+          "players"
+        ]
+      }
+    },
+    "/v1/players/{player_id}/numbers": {
+      "get": {
+        "description": "His averages so far and what the app expects from here on, to write a take against. A\nplayer nobody knows has no numbers, like one who hasn't played.",
+        "operationId": "get_player_numbers_v1_players__player_id__numbers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "player_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Player Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerNumbersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Player Numbers",
         "tags": [
           "players"
         ]

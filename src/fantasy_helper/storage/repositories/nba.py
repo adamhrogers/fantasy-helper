@@ -315,16 +315,13 @@ def latest_projection_snapshot(
 
 
 def projection_rows(
-    session: Session, snapshot_id: UUID, player_ids: Sequence[UUID]
+    session: Session, snapshot_id: UUID, player_ids: Sequence[UUID] | None = None
 ) -> list[ProjectionValueRow]:
-    return list(
-        session.scalars(
-            select(ProjectionValueRow).where(
-                ProjectionValueRow.snapshot_id == snapshot_id,
-                ProjectionValueRow.player_id.in_(player_ids),
-            )
-        )
-    )
+    """One pull's rows, for some players or (None) everyone in it."""
+    query = select(ProjectionValueRow).where(ProjectionValueRow.snapshot_id == snapshot_id)
+    if player_ids is not None:
+        query = query.where(ProjectionValueRow.player_id.in_(player_ids))
+    return list(session.scalars(query))
 
 
 def games_between(

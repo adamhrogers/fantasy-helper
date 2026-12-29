@@ -13,13 +13,15 @@ test('a take for the rest of the season is saved, read back and replaced', async
   await sheet.getByRole('button', { name: 'New take' }).click();
   await sheet.getByLabel('Who?').fill('joey emb');
   await sheet.getByRole('button', { name: /^Joey Embleton/ }).click();
+  const numbers = sheet.getByRole('table', { name: 'His numbers a game' });
+  await expect(numbers.getByRole('row', { name: /^Expected/ })).toBeVisible();
   await sheet.getByRole('button', { name: 'Better' }).click();
   await sheet.getByRole('button', { name: /^4 of 5/ }).click();
   const why = `He is healthy again, ${Date.now()}`; // another browser may have run this already
-  await sheet.getByLabel('Why?').fill(why);
+  await sheet.getByLabel('What’s your take?').fill(why);
   await sheet.getByRole('button', { name: 'Save take' }).click();
   const saved = sheet.getByRole('listitem').filter({ hasText: why });
-  await expect(saved).toContainText('Better than projected');
+  await expect(saved).toContainText('Better than expected');
   await expect(saved).toContainText('Rest of season');
 
   await saved.getByRole('button', { name: /^Change your mind/ }).click();
@@ -27,7 +29,7 @@ test('a take for the rest of the season is saved, read back and replaced', async
   await sheet.getByRole('button', { name: '14 days' }).click();
   await sheet.getByRole('button', { name: 'Save take' }).click();
   await expect(saved).toHaveCount(1); // the old one is behind a tap
-  await expect(saved).toContainText('Worse than projected');
+  await expect(saved).toContainText('Worse than expected');
   await expect(saved).toContainText('Until ');
 
   // Nothing is wider than the phone.

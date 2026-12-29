@@ -1,7 +1,7 @@
 """The app: routes, sign-in and one pooled database engine per process (ADR 0020, 0029)."""
 
 import json
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 from typing import Annotated, Literal
@@ -22,8 +22,10 @@ from fantasy_helper.config.settings import origins
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.league import LineupMode
 from fantasy_helper.domain.reports import ReportKind
+from fantasy_helper.domain.stats import Stat
 from fantasy_helper.domain.takes import SavedTake, Take
 from fantasy_helper.domain.users import User
+from fantasy_helper.facts import player_numbers
 from fantasy_helper.identity import search
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.db import make_engine
@@ -219,6 +221,36 @@ def search_players(
             )
             for p in search.find_players(session, q)
         ]
+    )
+
+
+def _per_game(line: Mapping[Stat, float] | None) -> schemas.PerGameOut | None:
+    if line is None:
+        return None
+    return schemas.PerGameOut(
+        minutes=line[Stat.MINUTES],
+        points=line[Stat.POINTS],
+        rebounds=line[Stat.REBOUNDS],
+        assists=line[Stat.ASSISTS],
+        steals=line[Stat.STEALS],
+        blocks=line[Stat.BLOCKS],
+        threes=line[Stat.THREES_MADE],
+    )
+
+
+@router.get(
+    "/v1/players/{player_id}/numbers", response_model=schemas.PlayerNumbersOut, tags=["players"]
+)
+def get_player_numbers(
+    player_id: UUID, _user: CurrentUser, session: DbSession
+) -> schemas.PlayerNumbersOut:
+    """His averages so far and what the app expects from here on, to write a take against. A
+    player nobody knows has no numbers, like one who hasn't played."""
+    numbers = player_numbers.load(session, player_id, now=utc_now())
+    return schemas.PlayerNumbersOut(
+        games=numbers.games,
+        so_far=_per_game(numbers.so_far),
+        expected=_per_game(numbers.expected),
     )
 
 

@@ -1917,6 +1917,45 @@
   margin-left: auto;
 }
 
+.lk-optional {
+  color: var(--mute);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.lk-numbers {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lk-numbers th,
+.lk-numbers td {
+  padding: 6px 0 6px 4px;
+  text-align: right;
+}
+
+.lk-numbers thead th {
+  color: var(--mute);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.lk-numbers abbr {
+  text-decoration: none;
+}
+
+.lk-numbers tbody tr {
+  border-top: 1px solid var(--line);
+}
+
+.lk-numbers tbody th {
+  padding-left: 0;
+  text-align: left;
+  font-weight: 600;
+}
+
 .lk-choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -106,9 +106,9 @@ class TakeIn(Strict):
     """An opinion about a player (ADR 0013). `supersedes_id` names the earlier take it replaces."""
 
     player_id: UUID
-    direction: Direction
+    direction: Direction | None  # against what the app expects of him. null: words only
     horizon_days: Horizon | None  # null: for the rest of the season. Never left out.
-    conviction: Conviction
+    conviction: Conviction | None
     text: TakeText
     supersedes_id: UUID | None = None
 
@@ -118,9 +118,9 @@ class TakeOut(Strict):
     player_id: UUID
     player_name: str
     espn_id: str | None  # for his photo
-    direction: Direction
+    direction: Direction | None
     horizon_days: Horizon | None  # null: for the rest of the season
-    conviction: int
+    conviction: int | None
     text: str
     created_at: UtcDatetime
     # When the take is up and can be graded. Null if the season's schedule isn't loaded.
@@ -141,6 +141,24 @@ class PlayerOut(Strict):
     team: str | None  # none: a free agent in the NBA
     positions: list[str]
     espn_id: str | None  # for his photo
+
+
+class PerGameOut(Strict):
+    minutes: float
+    points: float
+    rebounds: float
+    assists: float
+    steals: float
+    blocks: float
+    threes: float
+
+
+class PlayerNumbersOut(Strict):
+    """What a take about him argues with."""
+
+    games: int  # played this season
+    so_far: PerGameOut | None  # his average. Null before his first game
+    expected: PerGameOut | None  # what the app expects from here on. Null with nothing to go on
 
 
 class PlayersOut(Strict):

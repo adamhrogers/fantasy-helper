@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FoundPlayer, Take, TakeBody } from '../api/types';
 import { App } from '../App';
-import { fail, fakeApi, fakeAuth, ok, take } from '../test-fixtures';
+import { fail, fakeApi, fakeAuth, NUMBERS, ok, take } from '../test-fixtures';
 
 const NOW = new Date('2026-11-16T15:00:00Z');
 const refused = (status: number) => ({ ok: false as const, error: { kind: 'server' as const, message: 'The server didn’t accept this.', status } });
@@ -38,13 +38,13 @@ async function fill(user: ReturnType<typeof userEvent.setup>, why = 'Barnes is o
   await user.click(await screen.findByRole('button', { name: /Colton Murray-Bowles/ }));
   await user.click(screen.getByRole('button', { name: 'Better' }));
   await user.click(screen.getByRole('button', { name: '4 of 5, Very sure' }));
-  await user.type(screen.getByLabelText('Why?'), why);
+  await user.type(screen.getByLabelText('What’s your take?'), why);
 }
 
 const save = (user: ReturnType<typeof userEvent.setup>) => user.click(screen.getByRole('button', { name: 'Save take' }));
 
 describe('writing a take', () => {
-  it('saves who, which way, how sure and why, for the rest of the season unless told otherwise', async () => {
+  it('saves who, the words, which way and how sure, for the rest of the season unless told otherwise', async () => {
     const { api, user } = await open();
     await fill(user, 'Barnes is out{Enter}and his minutes went up ');
     await save(user);
@@ -65,12 +65,46 @@ describe('writing a take', () => {
     await missing('Pick a player.');
     await user.type(screen.getByLabelText('Who?'), 'murray');
     await user.click(await screen.findByRole('button', { name: /Colton Murray-Bowles/ }));
-    await missing('better or worse');
-    await user.click(screen.getByRole('button', { name: 'Worse' }));
-    await missing('how sure');
-    await user.click(screen.getByRole('button', { name: '1 of 5, A hunch' }));
-    await missing('why');
+    await missing('Write your take');
     expect(api.saveTake).not.toHaveBeenCalled();
+  });
+
+  it('needs only a player and the words', async () => {
+    const { api, user } = await open();
+    await user.click(screen.getByRole('button', { name: 'New take' }));
+    await user.type(screen.getByLabelText('Who?'), 'mur');
+    await user.click(await screen.findByRole('button', { name: /Colton Murray-Bowles/ }));
+    await user.type(screen.getByLabelText('What’s your take?'), 'Hold him even when Barnes is back');
+    for (const name of ['Better', '2 of 5, Leaning']) {
+      await user.click(screen.getByRole('button', { name }));
+      await user.click(screen.getByRole('button', { name })); // a second tap takes it back
+    }
+    await save(user);
+    expect(api.saveTake).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+      player_id: COLTON.id, direction: null, horizon_days: null, conviction: null, text: 'Hold him even when Barnes is back', supersedes_id: null,
+    } satisfies TakeBody);
+  });
+
+  it('shows his numbers so far and what the app expects, as soon as he is picked', async () => {
+    const { api, user } = await open();
+    await fill(user);
+    expect(api.playerNumbers).toHaveBeenCalledExactlyOnceWith(COLTON.id);
+    const table = screen.getByRole('table', { name: 'His numbers a game' });
+    expect(within(table).getByRole('row', { name: /^So far/ })).toHaveTextContent('So far27.414.27.12.31.20.90.6');
+    expect(within(table).getByRole('row', { name: /^Expected/ })).toHaveTextContent('Expected28.915.67.42.51.11.00.7');
+    expect(screen.getByText(/his 28 games this season/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['couldn’t be loaded', async () => fail('network', 'No connection.')],
+    ['has no numbers', async () => ok({ games: 0, so_far: null, expected: null })],
+    ['is ESPN’s projection', async () => ok({ ...NUMBERS, games: 0, so_far: null })],
+  ])('says when his line %s, and saves all the same', async (words, playerNumbers) => {
+    const { api, user } = await open([], { playerNumbers: vi.fn(playerNumbers) as never });
+    await fill(user);
+    expect(await screen.findByText(new RegExp(words))).toBeInTheDocument();
+    await save(user);
+    expect(api.saveTake).toHaveBeenCalledTimes(1);
   });
 
   it('sends the same take under the same id after a lost answer, and a changed one under a new id', async () => {
@@ -95,7 +129,7 @@ describe('writing a take', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getByRole('button', { name: /Test League A/ })).toHaveFocus();
     await openTakes(user);
-    expect(screen.getByLabelText('Why?')).toHaveValue('A long reason');
+    expect(screen.getByLabelText('What’s your take?')).toHaveValue('A long reason');
     expect(screen.getByRole('button', { name: 'Better' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -119,7 +153,7 @@ describe('writing a take', () => {
     await save(user);
     await user.keyboard('{Escape}');
     await openTakes(user);
-    expect(screen.getByLabelText('Why?')).toBeDisabled();
+    expect(screen.getByLabelText('What’s your take?')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Saving…' }));
     expect(api.saveTake).toHaveBeenCalledTimes(1);
@@ -145,6 +179,12 @@ describe('writing a take', () => {
 });
 
 describe('the list', () => {
+  it('shows a take that is only words, and says nothing about better or worse', async () => {
+    await open([take(6, { player_name: 'Di Words', direction: null, conviction: null, text: 'Her coach trusts her' })]);
+    const row = await screen.findByRole('listitem', { name: 'Take on Di Words' });
+    expect(row).toHaveTextContent('Di WordsHer coach trusts herRest of season · Said Wed, Nov 4');
+  });
+
   const now = take(1, { player_name: 'Ada Now', text: 'She runs the offense now' });
   const old = take(2, { player_name: 'Bo Then', direction: 'trail', superseded_by_id: now.id });
   const over = take(3, { player_name: 'Cy Over', horizon_days: 7, window_end: '2026-11-11T15:00:00Z' });
@@ -152,7 +192,7 @@ describe('the list', () => {
   it('shows what the user thinks now, with the reason, and the rest behind a tap', async () => {
     const { user } = await open([now, old, over]);
     const row = await screen.findByRole('listitem', { name: 'Take on Ada Now' });
-    expect(row).toHaveTextContent('Better than projected');
+    expect(row).toHaveTextContent('Better than expected');
     expect(row).toHaveTextContent('She runs the offense now');
     expect(row).toHaveTextContent('Rest of season · Very sure · Said Wed, Nov 4');
     expect(screen.queryByText('Bo Then')).toBeNull();

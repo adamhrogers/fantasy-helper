@@ -179,7 +179,7 @@ class TestTakes:
             make_take(text="  up \U0001f468\u200d\U0001f373 ").text
             == "up \U0001f468\u200d\U0001f373"
         )
-        for wrong in ("", "   ", "two\nlines", "a\x00b", "a\u2028b", "x" * 501):
+        for wrong in ("", "   ", "two\nlines", "a\x00b", "a\u2028b", "x" * 1001):
             with pytest.raises(ValidationError):
                 make_take(text=wrong)
 

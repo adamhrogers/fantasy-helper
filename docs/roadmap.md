@@ -220,7 +220,7 @@ The lanes as built and planned (the first version of this table had a magic link
 
 | Lane | Work |
 |---|---|
-| A — Takes | API and PWA form: player search, direction, horizon, conviction, one-line take, in under 10 seconds on a phone. **Built 2026-12-29,** with takes for the rest of the season (ADR 0013). Nothing reads them yet |
+| A — Takes | API and PWA form: player search, direction, horizon, conviction, one-line take, in under 10 seconds on a phone. **Built 2026-12-29,** in the user's own words, with takes for the rest of the season; direction and conviction are optional (ADR 0013). Nothing reads them yet |
 | B — Signals | `engine/signals.py`, signal cards in the daily report, registry call types `pick_up_signal` and `buy_low` |
 | C — Lock-in v2 | Version 1 shipped in M2. Version 2 adds: decisions across the whole roster (bench a player after a pass so a bench player's game counts), matchup-aware risk (chase variance when behind), an **evening alert** from the 17:17 snapshot when a player is ruled out before his last game, and the opponent's locks (see "Direction: lock-in v2"; stages 1 and 2 are merged; stage 3 covers the rest of this row, plus lock slots and start/sit calls, as steps 3A to 3C, and is **tabled since 2026-11-29**: ADR 0037). The one-tap lock button moved up and is built (M3, ADR 0034): Sleeper doesn't show locks, so this is how the app learns them |
 

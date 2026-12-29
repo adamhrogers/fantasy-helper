@@ -1,7 +1,7 @@
 """Your watchlist and takes: beliefs about players, dated and graded over time.
 
-Each take has a direction and says how long it holds, so code can grade it without an LLM
-(decision D7).
+A take is the user's own words, and how long it holds. It may also say which way it points, so code
+can grade it without an LLM (decision D7), and how sure the user is.
 """
 
 import unicodedata
@@ -16,8 +16,10 @@ from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id
 
 
 class Direction(StrEnum):
-    BEAT = "beat"  # will outperform projections
-    TRAIL = "trail"  # will underperform projections
+    """Against what the app expects of him from here on (`facts.player_numbers`)."""
+
+    BEAT = "beat"
+    TRAIL = "trail"
 
     @property
     def sign(self) -> int:
@@ -43,7 +45,7 @@ def _one_line(value: str) -> str:
     return value
 
 
-TAKE_TEXT_MAX = 500  # characters: a reason, in a few sentences
+TAKE_TEXT_MAX = 1000  # characters: room to say it in your own words
 
 TakeText = Annotated[
     str,
@@ -62,17 +64,18 @@ class WatchlistEntry(DomainModel):
 
 class Take(DomainModel):
     """A dated, immutable belief. Editing a take creates a new one that supersedes it. It holds
-    for `horizon` days, or for the rest of `season`: always exactly one of the two."""
+    for `horizon` days, or for the rest of `season`: always exactly one of the two. One without a
+    `direction` can be read, but not graded as right or wrong."""
 
     id: UUID = Field(default_factory=new_id)
     user_id: UUID
     player_id: UUID
     created_at: UtcDatetime
-    direction: Direction
+    direction: Direction | None = None
     horizon: Horizon | None
     season: int | None = None
-    conviction: Conviction
-    text: TakeText  # why the user thinks so
+    conviction: Conviction | None = None
+    text: TakeText
     supersedes_id: UUID | None = None
 
     @model_validator(mode="after")

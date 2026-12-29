@@ -24,7 +24,10 @@ from fantasy_helper.storage.repositories import players, takes
 from fantasy_helper.storage.tables import (
     NbaGameRow,
     PlayerExternalIdRow,
+    PlayerGameStatRow,
     PlayerRow,
+    ProjectionSnapshotRow,
+    ProjectionValueRow,
     TakeRow,
     UserRow,
 )
@@ -317,7 +320,100 @@ def test_two_replacements_at_the_same_moment_save_one(
     assert len(listed(client, ana)) == 2
 
 
-def test_a_take_must_be_complete_and_gradable(
+def test_a_take_can_be_only_a_player_and_words(
+    client: TestClient, engine: Engine, people: tuple[Person, Person],
+    two_players: tuple[UUID, UUID], season_games: tuple[datetime, datetime],
+) -> None:  # fmt: skip
+    ana, _ = people
+    words = body(two_players[0], direction=None, conviction=None, horizon_days=None, text="x" * 999)
+    first = uuid4()
+    saved = put(client, ana, first, words)
+    assert saved.status_code == 200
+    assert (saved.json()["direction"], saved.json()["conviction"]) == (None, None)
+    assert put(client, ana, first, words).json() == saved.json()  # a retry
+    # Picking a side later is a change of mind, like any other.
+    assert put(client, ana, first, words | {"direction": "beat"}).status_code == 409
+    sided = put(client, ana, uuid4(), body(two_players[0], supersedes_id=first))
+    assert sided.json()["direction"] == "beat"
+    # Left out isn't "no side": a forgotten field is refused.
+    for name in ("direction", "conviction"):
+        sent = body(two_players[1])
+        del sent[name]
+        assert put(client, ana, uuid4(), sent).status_code == 422
+
+
+def test_a_players_numbers_are_his_average_and_the_apps_estimate(
+    client: TestClient, engine: Engine, people: tuple[Person, Person],
+    two_players: tuple[UUID, UUID], season_games: tuple[datetime, datetime],
+) -> None:  # fmt: skip
+    ana, _ = people
+    him, unprojected = two_players
+    star, bench, snapshot = uuid4(), uuid4(), uuid4()
+
+    def numbers(player: UUID) -> dict[str, Any]:
+        got = client.get(f"/v1/players/{player}/numbers", headers=ana.headers())
+        assert got.status_code == 200
+        found: dict[str, Any] = got.json()
+        return found
+
+    assert client.get(f"/v1/players/{him}/numbers").status_code == 401
+    nothing = {"games": 0, "so_far": None, "expected": None}
+    assert numbers(him) == numbers(uuid4()) == nothing
+
+    with Session(engine) as session, session.begin():
+        for n, player in enumerate((star, bench)):
+            session.add(PlayerRow(id=player, full_name=f"Extra {n}", positions=["C"]))
+        # Pulled ahead of any other test's.
+        session.add(
+            ProjectionSnapshotRow(id=snapshot, provider="espn", scope="season", season=2027,
+                                  pulled_at=utc_now(), raw_key=f"take-{snapshot}")
+        )  # fmt: skip
+        session.flush()
+        for player, points in ((him, 9.0), (star, 30.0), (bench, 2.0)):
+            session.add(ProjectionValueRow(snapshot_id=snapshot, player_id=player, pts=points))
+    try:
+        before = numbers(him)
+        assert (before["games"], before["so_far"]) == (0, None)
+        assert before["expected"]["points"] == 9
+        assert numbers(unprojected) == nothing  # a stand-in alone isn't a number about him
+
+        with Session(engine) as session, session.begin():
+            games = session.scalars(
+                select(NbaGameRow).where(NbaGameRow.espn_game_id.like("take-%"))
+                .order_by(NbaGameRow.tip_utc)
+            ).all()  # fmt: skip
+            # Last season's doesn't count, nor does a game he sat out.
+            lines: tuple[float | None, ...] = (99.0, 10.0, 25.0, None)
+            for game, scored in zip(games, lines, strict=False):
+                for player in (him, unprojected):
+                    session.add(
+                        PlayerGameStatRow(
+                            player_id=player, game_id=game.id, season=game.season,
+                            game_date=game.tip_utc.date(), scoring_period=1,
+                            played=scored is not None, pts=scored,
+                        )
+                    )  # fmt: skip
+        after = numbers(him)
+        assert (after["games"], after["so_far"]["points"]) == (2, 17.5)
+        older = 0.5 ** (1 / 15)  # his latest game counts most, ESPN's projection as 4 games
+        estimate = (10 * older + 25 + 9 * 4) / (older + 1 + 4)
+        assert after["expected"]["points"] == pytest.approx(estimate)
+        # One ESPN doesn't project is taken to be like the least of those it does.
+        assert numbers(unprojected)["expected"]["points"] == pytest.approx(
+            (10 * older + 25 + 2 * 4) / (older + 1 + 4)
+        )
+    finally:
+        with Session(engine) as session, session.begin():
+            session.execute(
+                delete(PlayerGameStatRow).where(PlayerGameStatRow.player_id.in_(two_players))
+            )
+            session.execute(
+                delete(ProjectionSnapshotRow).where(ProjectionSnapshotRow.id == snapshot)
+            )
+            session.execute(delete(PlayerRow).where(PlayerRow.id.in_([star, bench])))
+
+
+def test_a_take_must_be_complete(
     client: TestClient, people: tuple[Person, Person], two_players: tuple[UUID, UUID]
 ) -> None:
     ana, _ = people
@@ -330,7 +426,7 @@ def test_a_take_must_be_complete_and_gradable(
         {"conviction": 0},
         {"conviction": 6},
         {"text": "   "},
-        {"text": "x" * 501},
+        {"text": "x" * 1001},
         {"text": "two\nlines"},
         {"text": "a \x00 byte"},
         {"text": "half an emoji \ud83d"},
