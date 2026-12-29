@@ -360,7 +360,7 @@ def test_a_missing_ratball_address_is_heard_about_only_in_the_cloud(
     _Chain(monkeypatch, tmp_path)
     monkeypatch.setenv("FH_ENV", env)
     monkeypatch.setattr(cli_main, "run_snapshot", lambda *_a, **_k: _morning())
-    result = runner.invoke(app, ["snapshot", "--set", "evening"])
+    result = runner.invoke(app, ["snapshot", "--set", "morning"])
     assert result.exit_code == 0, result.output
     assert ("its address isn't set (FH_RATBALL_FILE_URL)" in result.output) == heard
 
@@ -386,11 +386,14 @@ def test_a_snapshot_that_breaks_early_doesnt_cost_ratballs_file(
     assert "✓ ratball.daily_file: 600 rows saved." in result.output
 
 
-def test_a_backfill_leaves_ratball_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("args", [["--only", "espn.game_logs"], ["--set", "evening"]])
+def test_a_backfill_and_the_evening_leave_ratball_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
     _Chain(monkeypatch, tmp_path)
     monkeypatch.setattr(cli_main, "run_snapshot", lambda *_a, **_k: _morning())
     monkeypatch.setenv("FH_ENV", "prod")
-    result = runner.invoke(app, ["snapshot", "--only", "espn.game_logs"])
+    result = runner.invoke(app, ["snapshot", *args])
     assert "ratball" not in result.output
 
 

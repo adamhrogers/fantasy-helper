@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     r2_secret_access_key: SecretStr | None = Field(default=None, alias="FH_R2_SECRET_ACCESS_KEY")
     r2_bucket: str = Field(default="fantasy-helper-raw", alias="FH_R2_BUCKET")
 
-    # Where RatBall's daily file is (ADR 0062). Only the snapshot jobs have it. A secret because
+    # Where RatBall's daily file is (ADR 0062). Only the morning snapshot has it. A secret because
     # this repository is public and the address opens without a login.
     ratball_file_url: SecretStr | None = Field(default=None, alias="FH_RATBALL_FILE_URL")
 

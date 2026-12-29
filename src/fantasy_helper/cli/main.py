@@ -180,14 +180,16 @@ def snapshot(
             typer.echo(f"✗ {exc}", err=True)
             what = "the raw store isn't configured"
             raise alert_crash(settings, RunKind.SNAPSHOT, label, what) from exc
+        # RatBall's file changes once a day, so only the full morning set saves it (ADR 0062).
+        with_ratball = run_set is SnapshotSet.MORNING and not only
         try:
             _snapshot(settings, store, run_set, label, only=only, game_log_depth=game_log_depth)
         except Exception:  # every way it can end but being killed (a typer.Exit is one of these)
-            if not only:
+            if with_ratball:
                 _save_ratball(settings, store)
             raise
         # The daily run has been started by now, so RatBall can't hold up a report (ADR 0062).
-        if not only:
+        if with_ratball:
             _save_ratball(settings, store)
 
 

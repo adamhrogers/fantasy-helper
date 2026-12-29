@@ -88,7 +88,7 @@ There are three layers, from fastest to slowest:
 - `Morning snapshot: retrying (attempt 2 of 3)` (normal), only when needed. An R2 outage while saving counts as retryable ("the raw store (R2) was unreachable").
 - `Morning snapshot succeeded` (quiet): "9/9 datasets saved, 3.9 MB. Took 41 s." A second morning run on the same day (a manual one) adds "1 already saved today by another run": Sleeper's player list is fetched once a day.
 - `Morning snapshot incomplete` (loud): which datasets failed, why, and after how many attempts. The others are still saved.
-- `RatBall save finished with warnings` (normal): RatBall's daily file wasn't saved, or it looks wrong (ADR 0062). Your reports don't use it, and the next snapshot tries again. Nothing is sent when it works.
+- `RatBall save finished with warnings` (normal): RatBall's daily file wasn't saved, or it looks wrong (ADR 0062). Your reports don't use it, and the next morning tries again. To keep that day, save the file by hand before the day ends. Nothing is sent when it works.
 - `Morning snapshot failed` (urgent): every dataset failed.
 - `Morning snapshot crashed` (urgent): it stopped on something unexpected, or the raw store isn't configured. Names the kind of error only.
 - `Morning snapshot: raw store check failed` (urgent): R2 answered, but not correctly (wrong endpoint, bad keys). The snapshot still ran, so the day is saved, but the files may not be where ingest looks.

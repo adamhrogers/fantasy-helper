@@ -44,7 +44,7 @@ API_SERVICE=api
 # jobs get the first group only: they fetch public data and never see the database or the key
 # that decrypts league logins. The report jobs and the migration get both.
 SNAPSHOT_SECRETS=(fh-r2-endpoint fh-r2-access-key-id fh-r2-secret-access-key fh-ntfy-topic fh-healthchecks-ping-key)
-# The address of RatBall's daily file (ADR 0062): the snapshot jobs alone.
+# The address of RatBall's daily file (ADR 0062): the snapshot jobs' account alone.
 RATBALL_SECRETS=(fh-ratball-file-url)
 DATABASE_SECRETS=(fh-database-url fh-encryption-key)
 # The API gets its own three and nothing else: its database URL (Supabase's transaction pooler, a

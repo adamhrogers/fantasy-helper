@@ -1,4 +1,4 @@
-"""Save RatBall's daily file as it came, twice a day (ADR 0062).
+"""Save RatBall's daily file as it came, once a morning (ADR 0062).
 
 Nothing reads it yet: the accuracy comparison lives in the separate lab. So it isn't one of the
 snapshot's datasets, where a failure would stop the morning's reports (ADR 0028).

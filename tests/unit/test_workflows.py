@@ -222,8 +222,10 @@ def test_the_snapshot_jobs_never_get_the_database_or_the_key() -> None:
     """The job that fetches from the public internet can't reach league logins."""
     deployed = _deploy_calls()
     for job, (account, secrets, *_rest) in deployed.items():
-        if job.startswith("snapshot-"):
+        if job == "snapshot-morning":
             assert (account, secrets) == ("JOBS_SA", '"$SNAPSHOT_SECRETS,$RATBALL_SECRETS"')
+        elif job == "snapshot-evening":
+            assert (account, secrets) == ("JOBS_SA", '"$SNAPSHOT_SECRETS"')
         elif job == "backup":
             assert account == "BACKUP_SA", job
         else:
@@ -234,7 +236,7 @@ def test_the_snapshot_jobs_never_get_the_database_or_the_key() -> None:
     assert "FH_ENCRYPTION_KEY" not in snapshot_secrets
     ratball = text.split("RATBALL_SECRETS: >-\n", 1)[1].split("\n", 1)[0]
     assert ratball.strip() == "FH_RATBALL_FILE_URL=fh-ratball-file-url:latest"
-    assert text.count("$RATBALL_SECRETS") == 2  # and no other job gets the address
+    assert text.count("$RATBALL_SECRETS") == 1  # and no other job gets the address
     setup = SETUP.read_text()
     assert "fh-database-url" not in " ".join(_bash_array(SETUP, "SNAPSHOT_SECRETS"))
     assert 'snapshot-*) echo "$SA_JOBS" ;;' in setup  # the placeholder jobs match the deploy
