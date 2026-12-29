@@ -328,6 +328,75 @@ def test_the_doctor_names_the_supabase_region_from_the_pooler_host(
     assert supabase_region(url) == region
 
 
+# ---- RatBall's daily file, saved beside the snapshot (ADR 0062)
+
+
+@pytest.mark.parametrize("failed", [0, 1], ids=["complete", "incomplete"])
+def test_ratballs_file_comes_after_the_daily_run_is_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failed: int
+) -> None:
+    """A slow or broken RatBall can't hold up a report, and a broken snapshot doesn't cost it."""
+    chain = _Chain(monkeypatch, tmp_path)
+    monkeypatch.setenv("FH_NEXT_JOB", NEXT)
+    monkeypatch.setattr(cli_main, "run_snapshot", lambda *_a, **_k: _morning(failed=failed))
+    started: list[int] = []
+
+    def save(*_a: object) -> tuple[str, str | None]:
+        started.append(len(chain.started))
+        return "Not saved.", "couldn't connect"
+
+    monkeypatch.setenv("FH_RATBALL_FILE_URL", "https://ratball.example/file")
+    monkeypatch.setattr(cli_main, "save_daily_file", save)
+    result = runner.invoke(app, ["snapshot", "--set", "morning"])
+    assert started == [1 - failed]
+    assert result.exit_code == (REPORTED_EXIT if failed else 0)  # never RatBall's doing
+    assert "✗ ratball.daily_file: couldn't connect" in result.output
+
+
+@pytest.mark.parametrize(("env", "heard"), [("dev", False), ("prod", True)])
+def test_a_missing_ratball_address_is_heard_about_only_in_the_cloud(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env: str, heard: bool
+) -> None:
+    _Chain(monkeypatch, tmp_path)
+    monkeypatch.setenv("FH_ENV", env)
+    monkeypatch.setattr(cli_main, "run_snapshot", lambda *_a, **_k: _morning())
+    result = runner.invoke(app, ["snapshot", "--set", "morning"])
+    assert result.exit_code == 0, result.output
+    assert ("its address isn't set (FH_RATBALL_FILE_URL)" in result.output) == heard
+
+
+@pytest.mark.parametrize("how", ["crash", "store"])
+def test_a_snapshot_that_breaks_early_doesnt_cost_ratballs_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    _Chain(monkeypatch, tmp_path)
+    monkeypatch.setenv("FH_RATBALL_FILE_URL", "https://ratball.example/file")
+    monkeypatch.setattr(cli_main, "save_daily_file", lambda *_a: ("600 rows saved.", None))
+
+    def snapshot(*_a: object, **_k: object) -> SnapshotResult:
+        if how == "crash":
+            raise RuntimeError("a bug")
+        return _morning()
+
+    monkeypatch.setattr(cli_main, "run_snapshot", snapshot)
+    if how == "store":
+        monkeypatch.setattr(cli_main, "_check_store", lambda _s: "the wrong bucket")
+    result = runner.invoke(app, ["snapshot", "--set", "morning"])
+    assert result.exit_code == REPORTED_EXIT
+    assert "✓ ratball.daily_file: 600 rows saved." in result.output
+
+
+@pytest.mark.parametrize("args", [["--only", "espn.game_logs"], ["--set", "evening"]])
+def test_a_backfill_and_the_evening_leave_ratball_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str]
+) -> None:
+    _Chain(monkeypatch, tmp_path)
+    monkeypatch.setattr(cli_main, "run_snapshot", lambda *_a, **_k: _morning())
+    monkeypatch.setenv("FH_ENV", "prod")
+    result = runner.invoke(app, ["snapshot", *args])
+    assert "ratball" not in result.output
+
+
 # ---- the morning chain: the snapshot hands on only when everything saved (ADR 0028)
 
 NEXT = "projects/fantasy-helper-123456/locations/us-east4/jobs/daily"

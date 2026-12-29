@@ -141,6 +141,7 @@ def test_deployed_secrets_match_the_setup_script_and_the_settings() -> None:
     assert {setting for setting, _ in mounted} <= aliases
     in_setup = (
         set(_bash_array(SETUP, "SNAPSHOT_SECRETS"))
+        | set(_bash_array(SETUP, "RATBALL_SECRETS"))
         | set(_bash_array(SETUP, "DATABASE_SECRETS"))
         | set(_bash_array(SETUP, "API_SECRETS"))
         | set(_bash_array(SETUP, "PUSH_SECRETS"))
@@ -221,7 +222,9 @@ def test_the_snapshot_jobs_never_get_the_database_or_the_key() -> None:
     """The job that fetches from the public internet can't reach league logins."""
     deployed = _deploy_calls()
     for job, (account, secrets, *_rest) in deployed.items():
-        if job.startswith("snapshot-"):
+        if job == "snapshot-morning":
+            assert (account, secrets) == ("JOBS_SA", '"$SNAPSHOT_SECRETS,$RATBALL_SECRETS"')
+        elif job == "snapshot-evening":
             assert (account, secrets) == ("JOBS_SA", '"$SNAPSHOT_SECRETS"')
         elif job == "backup":
             assert account == "BACKUP_SA", job
@@ -231,12 +234,15 @@ def test_the_snapshot_jobs_never_get_the_database_or_the_key() -> None:
     snapshot_secrets = text.split("SNAPSHOT_SECRETS: >-\n", 1)[1].split("\n", 1)[0]
     assert "DATABASE_URL" not in snapshot_secrets
     assert "FH_ENCRYPTION_KEY" not in snapshot_secrets
+    ratball = text.split("RATBALL_SECRETS: >-\n", 1)[1].split("\n", 1)[0]
+    assert ratball.strip() == "FH_RATBALL_FILE_URL=fh-ratball-file-url:latest"
+    assert text.count("$RATBALL_SECRETS") == 1  # and no other job gets the address
     setup = SETUP.read_text()
     assert "fh-database-url" not in " ".join(_bash_array(SETUP, "SNAPSHOT_SECRETS"))
     assert 'snapshot-*) echo "$SA_JOBS" ;;' in setup  # the placeholder jobs match the deploy
     # fh-jobs may read the snapshot secrets and only those.
     assert (
-        'for secret in "${SNAPSHOT_SECRETS[@]}"; do\n'
+        'for secret in "${SNAPSHOT_SECRETS[@]}" "${RATBALL_SECRETS[@]}"; do\n'
         '    quiet gcloud secrets add-iam-policy-binding "$secret" \\\n'
         '      --member "serviceAccount:$SA_JOBS"'
     ) in setup

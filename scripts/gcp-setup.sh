@@ -44,6 +44,8 @@ API_SERVICE=api
 # jobs get the first group only: they fetch public data and never see the database or the key
 # that decrypts league logins. The report jobs and the migration get both.
 SNAPSHOT_SECRETS=(fh-r2-endpoint fh-r2-access-key-id fh-r2-secret-access-key fh-ntfy-topic fh-healthchecks-ping-key)
+# The address of RatBall's daily file (ADR 0062): the snapshot jobs' account alone.
+RATBALL_SECRETS=(fh-ratball-file-url)
 DATABASE_SECRETS=(fh-database-url fh-encryption-key)
 # The API gets its own three and nothing else: its database URL (Supabase's transaction pooler, a
 # different string from the jobs'), the Supabase project it trusts sign-ins from, and the app's
@@ -64,7 +66,7 @@ BACKUP_SECRETS=(fh-backup-r2-access-key-id fh-backup-r2-secret-access-key)
 # What fh-backup reads: its token, the database (it copies the ciphertext as it is, so NO encryption
 # key), the shared R2 endpoint, and the two ops channels. Nothing else.
 BACKUP_READS=(fh-database-url fh-r2-endpoint fh-ntfy-topic fh-healthchecks-ping-key "${BACKUP_SECRETS[@]}")
-SECRETS=("${SNAPSHOT_SECRETS[@]}" "${DATABASE_SECRETS[@]}" "${API_SECRETS[@]}" "${PUSH_SECRETS[@]}" "${BRAIN_SECRETS[@]}" "${BACKUP_SECRETS[@]}")
+SECRETS=("${SNAPSHOT_SECRETS[@]}" "${RATBALL_SECRETS[@]}" "${DATABASE_SECRETS[@]}" "${API_SECRETS[@]}" "${PUSH_SECRETS[@]}" "${BRAIN_SECRETS[@]}" "${BACKUP_SECRETS[@]}")
 # Public sample images, only until the first deploy replaces them.
 PLACEHOLDER=us-docker.pkg.dev/cloudrun/container/job:latest
 PLACEHOLDER_SERVICE=us-docker.pkg.dev/cloudrun/container/hello:latest
@@ -136,7 +138,7 @@ JSON
     quiet gcloud secrets add-iam-policy-binding "$secret" \
       --member "serviceAccount:$SA_REPORTS" --role roles/secretmanager.secretAccessor
   done
-  for secret in "${SNAPSHOT_SECRETS[@]}"; do
+  for secret in "${SNAPSHOT_SECRETS[@]}" "${RATBALL_SECRETS[@]}"; do
     quiet gcloud secrets add-iam-policy-binding "$secret" \
       --member "serviceAccount:$SA_JOBS" --role roles/secretmanager.secretAccessor
   done

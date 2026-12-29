@@ -1,6 +1,6 @@
 # ADR 0060: RatBall's projections are saved daily before anything reads them
 
-**Status:** Accepted · 2026-12-28 · builds on ADRs 0007, 0014, 0022 and 0023
+**Status:** Superseded by ADR 0062 the same day, before it saved anything · 2026-12-28 · builds on ADRs 0007, 0014, 0022 and 0023
 
 ## Decision
 - **What:** RatBall's and DARKO's projections for every team in the user's ESPN leagues, once a day, from RatBall's MCP server (`https://ratball.ca/mcp`, tool `get_roster`). Not ESPN's, which we already load, and not free agents.

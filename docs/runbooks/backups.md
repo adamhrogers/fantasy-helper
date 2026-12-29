@@ -126,6 +126,8 @@ sleeper/projections_week/
 fh/snapshot_complete/
 ```
 
+**Don't lock `ratball/`.** Its owner lets us use the data and may ask for it back (ADR 0062).
+
 **Never lock `espn/leagues/` or `sleeper/leagues/`.** Those hold a league's own data (and a friend's, later), and a friend who leaves must be deletable (ADR 0023). A rule on all of `espn/` would cover them, which is why each dataset has its own. A test checks this list against `pipeline/snapshot.py`, so a new dataset can't be forgotten.
 
 ## The exit test (M3's "done when"), same day
