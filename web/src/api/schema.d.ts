@@ -735,6 +735,8 @@ export interface components {
             expected: components["schemas"]["PerGameOut"] | null;
             /** Games */
             games: number;
+            /** Projection */
+            projection: ("espn" | "stand_in") | null;
             so_far: components["schemas"]["PerGameOut"] | null;
         };
         /** PlayerOut */

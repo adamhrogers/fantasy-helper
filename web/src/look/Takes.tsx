@@ -76,6 +76,11 @@ const COLUMNS: { stat: keyof PerGame; short: string; long: string }[] = [
   { stat: 'threes', short: '3PM', long: 'Threes made' },
 ];
 
+const PLUS = {
+  espn: ', plus a little of ESPN’s projection',
+  stand_in: ', plus a little of ESPN’s lowest projections, because it has none for him',
+};
+
 /** His averages so far and what the app expects from here on: what a take about him argues with. */
 function Numbers({ api, playerId }: { api: Api; playerId: string }) {
   const [answer, setAnswer] = useState<{ playerId: string; numbers: PlayerNumbers | null } | null>(null);
@@ -91,7 +96,7 @@ function Numbers({ api, playerId }: { api: Api; playerId: string }) {
 
   if (answer?.playerId !== playerId) return <p className="lk-muted">Loading his numbers…</p>;
   if (!answer.numbers) return <p className="lk-muted">His numbers couldn’t be loaded. You can still save a take.</p>;
-  const { games, so_far, expected } = answer.numbers;
+  const { games, so_far, expected, projection } = answer.numbers;
   if (!so_far && !expected) return <p className="lk-muted">The app has no numbers for him this season.</p>;
   const row = (name: string, line: PerGame) => (
     <tr>
@@ -121,7 +126,7 @@ function Numbers({ api, playerId }: { api: Api; playerId: string }) {
       </table>
       <p className="lk-muted">
         {so_far
-          ? `Per game. “So far” is his ${games === 1 ? 'one game' : `${games} games`} this season. “Expected” is the app’s estimate from here: those games, the latest counting most, plus a little of ESPN’s projection.`
+          ? `Per game. “So far” is his ${games === 1 ? 'one game' : `${games} games`} this season. “Expected” is the app’s estimate from here: those games, the latest counting most${projection ? PLUS[projection] : ''}.`
           : 'Per game. He hasn’t played this season, so “Expected” is ESPN’s projection.'}
       </p>
     </div>

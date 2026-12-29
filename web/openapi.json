@@ -1367,6 +1367,21 @@
             "title": "Games",
             "type": "integer"
           },
+          "projection": {
+            "anyOf": [
+              {
+                "enum": [
+                  "espn",
+                  "stand_in"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projection"
+          },
           "so_far": {
             "anyOf": [
               {
@@ -1381,7 +1396,8 @@
         "required": [
           "games",
           "so_far",
-          "expected"
+          "expected",
+          "projection"
         ],
         "title": "PlayerNumbersOut",
         "type": "object"

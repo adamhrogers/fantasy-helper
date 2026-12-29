@@ -251,6 +251,7 @@ def get_player_numbers(
         games=numbers.games,
         so_far=_per_game(numbers.so_far),
         expected=_per_game(numbers.expected),
+        projection=numbers.projection,
     )
 
 

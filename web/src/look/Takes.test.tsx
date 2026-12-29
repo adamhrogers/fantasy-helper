@@ -97,7 +97,8 @@ describe('writing a take', () => {
 
   it.each([
     ['couldn’t be loaded', async () => fail('network', 'No connection.')],
-    ['has no numbers', async () => ok({ games: 0, so_far: null, expected: null })],
+    ['has no numbers', async () => ok({ games: 0, so_far: null, expected: null, projection: null })],
+    ['has none for him', async () => ok({ ...NUMBERS, projection: 'stand_in' as const })],
     ['is ESPN’s projection', async () => ok({ ...NUMBERS, games: 0, so_far: null })],
   ])('says when his line %s, and saves all the same', async (words, playerNumbers) => {
     const { api, user } = await open([], { playerNumbers: vi.fn(playerNumbers) as never });
@@ -144,6 +145,36 @@ describe('writing a take', () => {
     await save(user);
     const [first, second] = saveTake.mock.calls as unknown as [string, TakeBody][];
     expect(second).toEqual(first); // the id too, so the server saves one
+  });
+
+  it('replaces a take whose answer was lost, when the words were changed since', async () => {
+    const saveTake = vi.fn().mockResolvedValueOnce(fail('network', 'No connection.')).mockResolvedValue(ok(take(5)));
+    const takes = vi.fn(async () => ok({ takes: saveTake.mock.calls.map(([id]) => take(1, { id: id as string, player_id: COLTON.id })) }));
+    const { user } = await open([], { saveTake, takes });
+    await fill(user);
+    await save(user);
+    await screen.findByRole('alert');
+    await user.type(screen.getByLabelText('What’s your take?'), ' for good');
+    await save(user);
+    await screen.findByRole('heading', { name: 'My takes' });
+    const [[first], [second, body]] = saveTake.mock.calls as [string, TakeBody][] as [[string, TakeBody], [string, TakeBody]];
+    expect(second).not.toBe(first);
+    expect(body.supersedes_id).toBe(first); // it had arrived after all
+  });
+
+  it('doesn’t save a changed take while it can’t tell whether the first one arrived', async () => {
+    const saveTake = vi.fn(async () => fail('network', 'No connection.'));
+    const { api, user } = await open([], { saveTake });
+    await fill(user);
+    await save(user);
+    api.takes.mockResolvedValue(fail('network', 'Still no connection.'));
+    await user.type(screen.getByLabelText('What’s your take?'), ' for good');
+    await save(user);
+    expect(await screen.findByText('Still no connection.')).toBeInTheDocument();
+    expect(saveTake).toHaveBeenCalledTimes(1);
+    api.takes.mockResolvedValue(ok({ takes: [] })); // it hadn't
+    await save(user);
+    expect((saveTake.mock.calls as unknown as [string, TakeBody][])[1]?.[1].supersedes_id).toBeNull();
   });
 
   it('holds still while it saves, also when the sheet is closed and opened meanwhile', async () => {

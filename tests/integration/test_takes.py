@@ -357,7 +357,7 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
         return found
 
     assert client.get(f"/v1/players/{him}/numbers").status_code == 401
-    nothing = {"games": 0, "so_far": None, "expected": None}
+    nothing = {"games": 0, "so_far": None, "expected": None, "projection": None}
     assert numbers(him) == numbers(uuid4()) == nothing
 
     with Session(engine) as session, session.begin():
@@ -375,6 +375,7 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
         before = numbers(him)
         assert (before["games"], before["so_far"]) == (0, None)
         assert before["expected"]["points"] == 9
+        assert before["projection"] == "espn"
         assert numbers(unprojected) == nothing  # a stand-in alone isn't a number about him
 
         with Session(engine) as session, session.begin():
@@ -398,6 +399,7 @@ def test_a_players_numbers_are_his_average_and_the_apps_estimate(
         older = 0.5 ** (1 / 15)  # his latest game counts most, ESPN's projection as 4 games
         estimate = (10 * older + 25 + 9 * 4) / (older + 1 + 4)
         assert after["expected"]["points"] == pytest.approx(estimate)
+        assert (after["projection"], numbers(unprojected)["projection"]) == ("espn", "stand_in")
         # One ESPN doesn't project is taken to be like the least of those it does.
         assert numbers(unprojected)["expected"]["points"] == pytest.approx(
             (10 * older + 25 + 2 * 4) / (older + 1 + 4)

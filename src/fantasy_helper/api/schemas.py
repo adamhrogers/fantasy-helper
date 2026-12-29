@@ -159,6 +159,9 @@ class PlayerNumbersOut(Strict):
     games: int  # played this season
     so_far: PerGameOut | None  # his average. Null before his first game
     expected: PerGameOut | None  # what the app expects from here on. Null with nothing to go on
+    # What `expected` adds to his own games: ESPN's projection, or for a player it doesn't
+    # project, the average of its lowest ones.
+    projection: Literal["espn", "stand_in"] | None
 
 
 class PlayersOut(Strict):
