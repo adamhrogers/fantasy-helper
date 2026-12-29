@@ -673,6 +673,15 @@
               }
             ]
           },
+          "day_to_day": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Day To Day",
+            "type": "array"
+          },
           "games_left": {
             "anyOf": [
               {

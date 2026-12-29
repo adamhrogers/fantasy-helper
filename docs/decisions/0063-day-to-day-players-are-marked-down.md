@@ -35,4 +35,4 @@ Doing the same in lock or pass calls was replayed too. It changed no choice's re
 ## Consequences
 - The test used the raw projection. The app blends it with his own average first, and takes the 24% off the blend.
 - The simple add rule the calls are graded against sees the lower number too.
-- The app doesn't say on the screen that a player was marked down, and Claude isn't told.
+- The app labels him "Day to day" in Moves and on the Roster tab, but only when his projection was lowered: not when he has no games left this week, or when his lock-in game is already locked. Claude isn't told.

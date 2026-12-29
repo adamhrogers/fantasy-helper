@@ -231,6 +231,8 @@ def full_screen(today: date) -> LeagueScreen:
             rostered("Corey Keller", "BENCH", {d[1]: starts}, -4.2),
             rostered("Ayo Dosanto", "BENCH", {}, -2.8),
         ),
+        day_to_day=tuple(map(pid, ("Shay Gilcrest-Alexandrov", "Jabari Smithson Jr.",
+                                   "Tyler Hartley", "Devonte Bookman"))),
         warnings=("Our totals don't match ESPN's, so treat them with care.",),
         summary=SUMMARY, recap=RECAP,
     )  # fmt: skip

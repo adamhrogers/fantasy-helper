@@ -119,6 +119,15 @@ test('a player nobody expected to play has a range like everyone else', async ({
   await expect(page.getByText('No game was projected for him, but his usual one is')).toBeVisible();
 });
 
+test('a day to day player is labeled in a move and on the roster', async ({ page }) => {
+  await answerPhotos(page);
+  await signIn(page);
+  await openLeague(page, 'Hardwood Regulars of the Northeast');
+  await expect(page.getByRole('region', { name: 'Moves' }).getByText('Day to day')).toHaveCount(2);
+  await roster(page);
+  await expect(page.getByRole('dialog').getByText('Day to day')).toHaveCount(3);
+});
+
 test('photos that never come leave initials, never an empty circle', async ({ page }) => {
   await answerPhotos(page, async (route) => {
     const id = Number(/(\d+)\.png/.exec(route.request().url())?.[1] ?? 0);

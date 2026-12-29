@@ -104,6 +104,7 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         season=parts.season,
         night=None if parts.recap is None else _night(parts.recap),
         roster=() if ws is None else _roster(ws, forecast),
+        day_to_day=() if ws is None else _day_to_day(ws),
         locks=None if parts.locks is None else _locks(parts.locks, parts.lock_calls, ws),
         categories=None if parts.recap is None else _categories(parts.recap),
         warnings=_warnings(parts),
@@ -181,6 +182,11 @@ def _games_left(ws: WeeklySheet, forecast: WeekForecast) -> GamesLeft:
         mine=mine.total(),
         theirs=None if theirs is None else theirs.total(),
     )
+
+
+def _day_to_day(ws: WeeklySheet) -> tuple[UUID, ...]:
+    """Every free agent, not only the engine's adds: Claude can pick one the engine left out."""
+    return tuple(p.player_id for p in (*ws.mine.players, *ws.free_agents) if p.marked_down)
 
 
 def _roster(ws: WeeklySheet, forecast: WeekForecast | None) -> tuple[RosterPlayer, ...]:

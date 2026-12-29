@@ -1664,6 +1664,15 @@
   font-size: 13px;
 }
 
+/* Its own element, so no rule for a name or a note beside it changes how it looks. */
+.lk-day-to-day {
+  flex: none;
+  color: var(--amber);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+}
+
 .lk-roster-value {
   font-size: 24px;
   text-align: right;

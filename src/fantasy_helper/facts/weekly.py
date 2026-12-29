@@ -89,6 +89,13 @@ class WeekPlayer:
     def per_game(self) -> float:
         return self.expected / len(self.week.games) if self.week.games else 0.0
 
+    @property
+    def marked_down(self) -> bool:
+        """He is listed day to day, so games that still count are projected lower (ADR 0063)."""
+        return self.locked_points is None and any(
+            0 < dist.play_probability < 1 for _, dist in self.week.games
+        )
+
 
 @dataclass(frozen=True)
 class TeamWeek:

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { LeagueScreen, ScreenMove } from '../api/types';
 import type { EspnIds } from '../lib/players';
 import { dayList, percent, sentence, shortName, signed } from '../lib/screen';
+import { DayToDay } from './DayToDay';
 import { Face } from './Face';
 import { Icon } from './icons';
 
@@ -33,7 +34,7 @@ function Confidence({ word }: { word: string }) {
 }
 
 /** Why, the case against and the numbers: only what was logged with the move. */
-function Reasons({ move, later, start }: { move: ScreenMove; later: boolean; start: string }) {
+function Reasons({ move, listed, later, start }: { move: ScreenMove; listed: ScreenMove['add'][]; later: boolean; start: string }) {
   const { games_added: added, add_days: days } = move;
   const games = `${added > 0 ? `+${added}` : added || 'No more'} ${added === 1 ? 'game' : 'games'} in a starting slot`;
   const starts = days.length > 0 ? `${move.add.name} would start ${dayList(days, start)}.` : '';
@@ -47,6 +48,11 @@ function Reasons({ move, later, start }: { move: ScreenMove; later: boolean; sta
   return (
     <div className="lk-note">
       <p>{sentence(`Add ${move.add.name}, drop ${move.drop.name}`)}</p>
+      {listed.map((player) => (
+        <p key={player.player_id} className="lk-reason lk-reason-against">
+          <Icon name="warning" weight={2.2} /> <span>{player.name} is listed day to day, so he is projected lower this week.</span>
+        </p>
+      ))}
       {why && (
         <p className="lk-reason lk-reason-for">
           <Icon name="check" weight={3} /> <span>{why}</span>
@@ -66,25 +72,29 @@ function Reasons({ move, later, start }: { move: ScreenMove; later: boolean; sta
 }
 
 /** `later`: not the first in the list. Each gain was worked out as if the moves before it were made.
- *  `start`: the matchup's first day. */
-function Move({ move, later, start, espnIds }: { move: ScreenMove; later: boolean; start: string; espnIds: EspnIds }) {
+ *  `start`: the matchup's first day. `dayToDay`: players listed day to day, by id. */
+function Move({ move, dayToDay, later, start, espnIds }: { move: ScreenMove; dayToDay: string[]; later: boolean; start: string; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
   const claude = move.source === 'claude';
   const who = claude ? 'Claude’s pick' : 'From the engine';
+  const listed = [move.add, move.drop].filter((player) => dayToDay.includes(player.player_id));
+  const care = listed.map((player) => ` ${player.name} is day to day.`).join('');
   return (
     <li>
       <button
         type="button"
         className="lk-plain lk-move"
         aria-expanded={open}
-        aria-label={`Add ${move.add.name}, drop ${move.drop.name}, ${signed(move.gain)} points. ${who}`}
+        aria-label={`Add ${move.add.name}, drop ${move.drop.name}, ${signed(move.gain)} points. ${who}${care && `.${care}`}`}
         onClick={() => setOpen(!open)}
       >
         <Face player={move.add} espnIds={espnIds} size="lg" badge="add" />
         <Face player={move.drop} espnIds={espnIds} size="sm" badge="drop" dim />
         <span className="lk-move-names">
           <b>{shortName(move.add.name)}</b>
+          {listed.includes(move.add) && <DayToDay />}
           <span>{shortName(move.drop.name)}</span>
+          {listed.includes(move.drop) && <DayToDay />}
         </span>
         <span className="lk-muted" title={who}>
           <Icon name={claude ? 'claude' : 'engine'} size={16} weight={2.2} />
@@ -94,7 +104,7 @@ function Move({ move, later, start, espnIds }: { move: ScreenMove; later: boolea
           <Icon name="chevron" />
         </span>
       </button>
-      {open && <Reasons move={move} later={later} start={start} />}
+      {open && <Reasons move={move} listed={listed} later={later} start={start} />}
     </li>
   );
 }
@@ -113,7 +123,7 @@ export function Moves({ screen, espnIds }: { screen: LeagueScreen; espnIds: Espn
       ) : (
         <ul className="lk-moves">
           {screen.moves.map((move, i) => (
-            <Move key={move.recommendation_id} move={move} later={i > 0} start={screen.week_start} espnIds={espnIds} />
+            <Move key={move.recommendation_id} move={move} dayToDay={screen.day_to_day ?? []} later={i > 0} start={screen.week_start} espnIds={espnIds} />
           ))}
         </ul>
       )}

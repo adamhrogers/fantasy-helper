@@ -428,6 +428,11 @@ export interface components {
         LeagueScreen: {
             adds?: components["schemas"]["FactAdds"] | null;
             categories?: components["schemas"]["CategoryBoard"] | null;
+            /**
+             * Day To Day
+             * @default []
+             */
+            day_to_day: string[];
             games_left?: components["schemas"]["GamesLeft"] | null;
             locks?: components["schemas"]["LockBoard"] | null;
             matchup?: components["schemas"]["FactMatchup"] | null;

@@ -246,6 +246,26 @@ describe('the rest of the season', () => {
 });
 
 describe('moves', () => {
+  it('labels a day to day player in a move, and says what it did to his number', async () => {
+    const first = move(1);
+    const { user } = await open({ moves: [first, move(2)], day_to_day: [first.add.player_id] });
+    const moves = screen.getByRole('region', { name: 'Moves' });
+    expect(within(moves).getAllByText('Day to day')).toHaveLength(1);
+    const button = within(moves).getByRole('button', { name: /^Add Added Player1, .*\. Added Player1 is day to day\.$/ });
+    expect(button).toHaveTextContent('Day to day');
+    await user.click(button);
+    expect(within(moves).getByText('Added Player1 is listed day to day, so he is projected lower this week.')).toBeInTheDocument();
+  });
+
+  it('labels the dropped player too, and opens a screen saved before the label', async () => {
+    const first = move(1);
+    const { unmount } = await open({ moves: [first], day_to_day: [first.drop.player_id] });
+    expect(screen.getByRole('button', { name: /Dropped Player1 is day to day\.$/ })).toBeInTheDocument();
+    unmount();
+    await open({ day_to_day: undefined } as unknown as Partial<LeagueScreen>);
+    expect(screen.queryByText('Day to day')).toBeNull();
+  });
+
   it('shows each saved move’s gain, with the reasons only after a tap', async () => {
     const { user } = await open();
     const moves = screen.getByRole('region', { name: 'Moves' });
@@ -342,6 +362,15 @@ describe('More', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Mine High, 48.0, above usual' }));
     expect(within(sheet).getByText('29 points, 1 rebound, 11 of 19 shooting.')).toBeInTheDocument();
     expect(within(sheet).getByText('Plays Thu. No open slot Sat.')).toBeInTheDocument();
+  });
+
+  it('labels a rostered player who is day to day, whether or not he played last night', async () => {
+    const played = pointsScreen().roster.filter((p) => p.name === 'Mine High' || p.name === 'Mine Idle').map((p) => p.player_id);
+    const { user } = await open({ day_to_day: played });
+    const sheet = await openMore(user, 'Roster');
+    expect(within(sheet).getAllByText('Day to day')).toHaveLength(2);
+    expect(within(sheet).getByRole('button', { name: 'Mine High, 48.0, above usual, day to day' })).toBeInTheDocument();
+    expect(within(sheet).getByText('Mine Idle').closest('li')).toHaveTextContent('Day to day');
   });
 
   it('shows the league’s nights, each with its story a tap away', async () => {

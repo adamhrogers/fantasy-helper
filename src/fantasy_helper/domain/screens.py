@@ -325,6 +325,9 @@ class LeagueScreen(DomainModel):
     season: SeasonView | None = None  # None: too early in the season, held, or it broke
     night: LastNight | None = None
     roster: tuple[RosterPlayer, ...] = ()
+    # Listed day to day, so projected lower this week: my players and the free agents (ADR 0063).
+    # Empty on screens saved before 2026-12-29.
+    day_to_day: tuple[UUID, ...] = ()
     locks: LockBoard | None = None  # lock-in leagues only
     categories: CategoryBoard | None = None  # categories leagues only
     warnings: tuple[str, ...] = ()  # one short line each: what to treat with care today

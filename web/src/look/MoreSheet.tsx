@@ -21,6 +21,7 @@ import {
   weekFinal,
   weekNotes,
 } from '../lib/screen';
+import { DayToDay } from './DayToDay';
 import { Face, type Badge } from './Face';
 import { GamesLeft } from './GamesLeft';
 import { Icon, type IconName } from './icons';
@@ -135,7 +136,7 @@ function NightTab({ screen, report, stale, espnIds }: TabProps) {
 
 // ------------------------------------------------------------------------------------ roster
 
-function NightRow({ player, night, at, show, notes, espnIds }: { player: RosterPlayer; night: PlayerNight; at: (value: number) => number; show: (value: number) => string; notes: string[]; espnIds: EspnIds }) {
+function NightRow({ player, night, dayToDay, at, show, notes, espnIds }: { player: RosterPlayer; night: PlayerNight; dayToDay: boolean; at: (value: number) => number; show: (value: number) => string; notes: string[]; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
   const { value, low, high, mark } = night;
   const middle = usualMiddle(night);
@@ -147,7 +148,7 @@ function NightRow({ player, night, at, show, notes, espnIds }: { player: RosterP
         type="button"
         className="lk-plain lk-roster-row"
         aria-expanded={open}
-        aria-label={`${player.name}, ${typeof value === 'number' ? show(value) : 'sat out'}${mark ? `, ${MARK_WORDS[mark]}` : ''}${bench ? ', on the bench' : ''}`}
+        aria-label={`${player.name}, ${typeof value === 'number' ? show(value) : 'sat out'}${mark ? `, ${MARK_WORDS[mark]}` : ''}${bench ? ', on the bench' : ''}${dayToDay ? ', day to day' : ''}`}
         onClick={() => setOpen(!open)}
       >
         <Face player={player} espnIds={espnIds} badge={badgeOf(night)} />
@@ -155,6 +156,7 @@ function NightRow({ player, night, at, show, notes, espnIds }: { player: RosterP
           <span className="lk-roster-name">
             <span className="lk-cut">{player.name}</span>
             {bench && <span className="lk-bench">Bench</span>}
+            {dayToDay && <DayToDay />}
           </span>
           {typeof value === 'number' && typeof low === 'number' && typeof high === 'number' && middle !== null ? (
             <span className="lk-range">
@@ -186,6 +188,7 @@ function RosterTab({ screen, locks, espnIds }: TabProps) {
     const lock = locked.get(player.player_id);
     return lock ? [lock] : weekNotes(player, screen.mode, screen.week_start);
   };
+  const dayToDay = screen.day_to_day ?? [];
   const nights = new Map((screen.night?.mine ?? []).map((player) => [player.player_id, player]));
   const played = screen.roster.flatMap((player) => {
     const night = nights.get(player.player_id);
@@ -206,7 +209,7 @@ function RosterTab({ screen, locks, espnIds }: TabProps) {
           </p>
           <ul className="lk-roster">
             {played.map((row) => (
-              <NightRow key={row.player.player_id} player={row.player} night={row.night} at={at} show={valueIn(screen.mode)} notes={notesOn(row.player)} espnIds={espnIds} />
+              <NightRow key={row.player.player_id} player={row.player} night={row.night} dayToDay={dayToDay.includes(row.player.player_id)} at={at} show={valueIn(screen.mode)} notes={notesOn(row.player)} espnIds={espnIds} />
             ))}
           </ul>
         </>
@@ -221,6 +224,7 @@ function RosterTab({ screen, locks, espnIds }: TabProps) {
                 <span className="lk-cut">{player.name}</span>
                 <span className="lk-roster-notes">
                   {night && satOut(night) && <b className="lk-out">Sat out</b>}
+                  {dayToDay.includes(player.player_id) && <DayToDay />}
                   {notesOn(player).map((note) => (
                     <span key={note}>{note}</span>
                   ))}
