@@ -15,12 +15,6 @@ class Role(StrEnum):
     BETA = "beta"
 
 
-class Service(StrEnum):
-    """A login to something that isn't a league platform."""
-
-    RATBALL = "ratball"  # ADR 0060
-
-
 class User(DomainModel):
     id: UUID = Field(default_factory=new_id)
     email: str = Field(pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")

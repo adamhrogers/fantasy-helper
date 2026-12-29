@@ -57,6 +57,9 @@ jobs:
       # each job reads them from Secret Manager when it starts.
       SNAPSHOT_SECRETS: >-
         FH_R2_ENDPOINT=fh-r2-endpoint:latest,FH_R2_ACCESS_KEY_ID=fh-r2-access-key-id:latest,FH_R2_SECRET_ACCESS_KEY=fh-r2-secret-access-key:latest,FH_NTFY_TOPIC=fh-ntfy-topic:latest,FH_HEALTHCHECKS_PING_KEY=fh-healthchecks-ping-key:latest
+      # The address of RatBall's daily file (ADR 0062): the morning snapshot only.
+      RATBALL_SECRETS: >-
+        FH_RATBALL_FILE_URL=fh-ratball-file-url:latest
       DATABASE_SECRETS: >-
         DATABASE_URL=fh-database-url:latest,FH_ENCRYPTION_KEY=fh-encryption-key:latest
       # The API serves the PUBLIC push key and never holds the private one (ADR 0030).
@@ -151,7 +154,7 @@ jobs:
               --set-env-vars "$envs"
           }
           REPORT_SECRETS="$SNAPSHOT_SECRETS,$DATABASE_SECRETS"
-          deploy snapshot-morning "$JOBS_SA" "$SNAPSHOT_SECRETS" snapshot,--set,morning 30m 512Mi daily
+          deploy snapshot-morning "$JOBS_SA" "$SNAPSHOT_SECRETS,$RATBALL_SECRETS" snapshot,--set,morning 30m 512Mi daily
           deploy snapshot-evening "$JOBS_SA" "$SNAPSHOT_SECRETS" snapshot,--set,evening 30m 512Mi -
           deploy migrate "$REPORTS_SA" DATABASE_URL=fh-database-url:latest migrate 10m 512Mi -
           gcloud run jobs execute migrate --project "$PROJECT" --region "$REGION" --wait
