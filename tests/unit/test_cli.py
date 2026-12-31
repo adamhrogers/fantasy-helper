@@ -565,3 +565,26 @@ def test_the_injury_list_waits_for_the_daily_run_to_be_started(
     monkeypatch.setattr(cli_main, "save_injuries", save)
     assert runner.invoke(app, ["snapshot", "--set", "morning"]).exit_code == 0
     assert started == [1]
+
+
+@pytest.mark.parametrize("how", ["crash", "incomplete"])
+def test_a_snapshot_that_fails_doesnt_cost_the_injury_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    _Chain(monkeypatch, tmp_path)
+
+    def snapshot(*_a: object, **_k: object) -> SnapshotResult:
+        if how == "crash":
+            raise RuntimeError("a bug")
+        return _morning(failed=1)
+
+    calls: list[int] = []
+
+    def save(*_a: object) -> tuple[str, str | None]:
+        calls.append(1)
+        return "116 players saved.", None
+
+    monkeypatch.setattr(cli_main, "run_snapshot", snapshot)
+    monkeypatch.setattr(cli_main, "save_injuries", save)
+    result = runner.invoke(app, ["snapshot", "--set", "morning"])
+    assert (len(calls), result.exit_code) == (1, REPORTED_EXIT)

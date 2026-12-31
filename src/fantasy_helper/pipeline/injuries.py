@@ -10,6 +10,7 @@ import json
 import httpx
 
 from fantasy_helper.adapters.espn import public as espn
+from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.retry import classify_exception, classify_status
 from fantasy_helper.storage.raw_store import RawStore
@@ -27,7 +28,8 @@ def save_injuries(client: httpx.Client, store: RawStore) -> tuple[str, str | Non
             return "Not saved.", classify_status(response.status_code).describe
         try:
             data = json.loads(response.body)
-            count, problem = len(espn.listed_injuries(data)), espn.validate_injuries(data)
+            today = response.fetched_at.astimezone(NBA_TIMEZONE).date()
+            count, problem = len(espn.listed_injuries(data)), espn.validate_injuries(data, today)
         except ValueError:
             count, problem = 0, "response is not JSON"
         store.put(

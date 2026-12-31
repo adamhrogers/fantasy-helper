@@ -6,11 +6,12 @@ projections (totals and per-game averages) and injury status, but no per-day pro
 """
 
 import json
+from datetime import date
 from typing import Any
 
 import httpx
 
-from fantasy_helper.adapters._http import RawResponse, get_raw
+from fantasy_helper.adapters._http import RawResponse, get_limited, get_raw
 
 SOURCE = "espn"
 BASE = "https://lm-api-reads.fantasy.espn.com/apis/v3/games/fba/seasons/{season}"
@@ -211,10 +212,16 @@ def item_count(data: Any) -> int:
 # Undocumented, no login (first read 2026-12-31): every listed player with his body part, a comment
 # and the date ESPN expects him back.
 INJURIES = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
+INJURIES_MAX_BYTES = 20_000_000  # it was 1.3 MB
+# Fewer than this in the regular season can't be the whole list: there were 116 on 2026-12-31.
+MIN_LISTED = 30
+REGULAR_SEASON = ((10, 25), (4, 10))  # month and day, a little inside the real one
 
 
 def injuries(client: httpx.Client) -> RawResponse:
-    return get_raw(client, source=SOURCE, dataset="injuries", url=INJURIES)
+    return get_limited(
+        client, source=SOURCE, dataset="injuries", url=INJURIES, max_bytes=INJURIES_MAX_BYTES
+    )
 
 
 def listed_injuries(data: Any) -> list[Any]:
@@ -226,14 +233,19 @@ def listed_injuries(data: Any) -> list[Any]:
     return [entry for listed in found if isinstance(listed, list) for entry in listed]
 
 
-def validate_injuries(data: Any) -> str | None:
-    """A quiet day in the off-season can list nobody, so an empty list is fine. A list in which
-    most players have no return date is not: the date is what this is saved for."""
+def validate_injuries(data: Any, today: date) -> str | None:
+    """Outside the regular season a day can list nobody, so a short list is only wrong during it.
+    One in which most players have no return date is always wrong: the date is what this is saved
+    for. `today` is the NBA's Eastern day."""
     if not isinstance(data, dict) or not isinstance(data.get("injuries"), list):
         return "no injuries list"
     listed = listed_injuries(data)
     if data["injuries"] and not listed:
         return "teams without any listed player"
+    starts, ends = REGULAR_SEASON
+    in_season = (today.month, today.day) >= starts or (today.month, today.day) <= ends
+    if in_season and len(listed) < MIN_LISTED:
+        return f"only {len(listed)} listed players (expected at least {MIN_LISTED})"
     dated = sum(1 for e in listed if isinstance(e, dict) and _return_date(e))
     if dated * 2 < len(listed):
         return f"only {dated} of {len(listed)} listed players have a return date"

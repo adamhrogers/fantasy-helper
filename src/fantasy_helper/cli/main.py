@@ -249,10 +249,10 @@ def _snapshot(
 
 def _save_extras(settings: Settings, store: RawStore, *, ratball: bool, injuries: bool) -> None:
     """What the app saves but doesn't use yet."""
-    if injuries:
-        _save_injuries(settings, store)
     if ratball:
         _save_ratball(settings, store)
+    if injuries:
+        _save_injuries(settings, store)
 
 
 def _save_injuries(settings: Settings, store: RawStore) -> None:

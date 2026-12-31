@@ -106,3 +106,52 @@ def get_raw(
                 )
         (sleep or _sleep)(backoff_seconds * attempt)
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+LIMITED_READ_SECONDS = 20.0  # for each read
+LIMITED_TOTAL_SECONDS = 60.0  # for a whole answer
+
+
+def get_limited(
+    client: httpx.Client,
+    *,
+    source: str,
+    dataset: str,
+    url: str,
+    max_bytes: int,
+    attempts: int = 3,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> RawResponse:
+    """`get_raw` for a file the app can do without: an answer has a limit on its whole time and its
+    size. httpx only limits each read, and an endless answer would hold the snapshot job until it's
+    killed. Raises httpx.TransportError when no attempt gets an answer."""
+    for attempt in range(1, attempts + 1):
+        try:
+            status, body = _read_limited(client, url, max_bytes, monotonic)
+        except httpx.TransportError:
+            if attempt == attempts:
+                raise
+        else:
+            if status not in RETRY_STATUSES or attempt == attempts:
+                return RawResponse(
+                    source=source, dataset=dataset, url=url, params={}, headers={},
+                    status_code=status, body=body, fetched_at=SystemClock().now(),
+                    attempts=attempt,
+                )  # fmt: skip
+        _sleep(2.0 * attempt)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _read_limited(
+    client: httpx.Client, url: str, max_bytes: int, monotonic: Callable[[], float]
+) -> tuple[int, bytes]:
+    deadline = monotonic() + LIMITED_TOTAL_SECONDS
+    body = bytearray()
+    with client.stream("GET", url, timeout=LIMITED_READ_SECONDS) as response:
+        for chunk in response.iter_bytes():
+            body += chunk
+            if len(body) > max_bytes:
+                raise httpx.ReadError("an answer far too long")
+            if monotonic() > deadline:
+                raise httpx.ReadTimeout("the answer took too long")
+    return response.status_code, bytes(body)
