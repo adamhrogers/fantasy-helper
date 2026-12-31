@@ -29,11 +29,10 @@ def test_settling_a_game_changes_only_one_he_may_miss() -> None:
         assert settled(sure, plays=True) == settled(sure, plays=False) == sure
 
 
-def test_the_likely_range_is_wider_in_a_lock_in_league() -> None:
-    assert likely_range(1000.0, 50.0) == pytest.approx((915.0, 1085.0))
-    assert likely_range(400.0, 25.0, lock_in=True) == pytest.approx((340.0, 460.0))
+def test_the_likely_range_holds_8_finals_in_10() -> None:
+    assert likely_range(1000.0, 50.0) == pytest.approx((935.92, 1064.08))
 
 
 def test_points_already_banked_cant_be_lost() -> None:
     assert likely_range(100.0, 50.0, banked=90.0)[0] == 90.0
-    assert likely_range(100.0, 50.0, banked=10.0)[0] == pytest.approx(15.0)
+    assert likely_range(100.0, 50.0, banked=10.0)[0] == pytest.approx(35.92)

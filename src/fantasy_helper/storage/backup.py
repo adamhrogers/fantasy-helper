@@ -102,6 +102,7 @@ BACKED_UP: frozenset[str] = frozenset(
         "brain_attempts",
         "takes",
         "standings",
+        "team_forecasts",
         "chat_turns",
     }
 )
@@ -113,6 +114,7 @@ ADDED_AT: dict[str, str] = {
     "brain_attempts": "0010",
     "takes": "0013",
     "standings": "0018",
+    "team_forecasts": "0019",
     "chat_turns": "0020",
 }
 

@@ -107,7 +107,7 @@ def test_the_range_is_around_the_projection_and_never_below_what_is_banked(
     assert m.my_banked is not None
     assert screen.my_range.low >= m.my_banked
     assert screen.my_range.low < m.my_points < screen.my_range.high
-    assert screen.my_range.high == pytest.approx(m.my_points + 1.7 * m.my_sd, abs=0.2)
+    assert screen.my_range.high == pytest.approx(m.my_points + 1.2816 * m.my_sd, abs=0.2)
 
 
 def test_a_second_run_keeps_the_range_around_the_logged_totals(session: Session) -> None:

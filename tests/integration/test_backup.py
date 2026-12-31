@@ -268,11 +268,11 @@ def test_a_database_at_another_revision_is_refused(
 @pytest.mark.parametrize(
     ("revision", "no_table"),
     [
-        ("0009", {"brain_attempts", "takes", "standings", "chat_turns"}),
-        ("0010", {"takes", "standings", "chat_turns"}),
-        ("0011", {"takes", "standings", "chat_turns"}),
-        ("0012", {"takes", "standings", "chat_turns"}),
-        ("0014", {"standings", "chat_turns"}),
+        ("0009", {"brain_attempts", "takes", "standings", "team_forecasts", "chat_turns"}),
+        ("0010", {"takes", "standings", "team_forecasts", "chat_turns"}),
+        ("0011", {"takes", "standings", "team_forecasts", "chat_turns"}),
+        ("0012", {"takes", "standings", "team_forecasts", "chat_turns"}),
+        ("0014", {"standings", "team_forecasts", "chat_turns"}),
     ],
 )
 def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
@@ -285,9 +285,9 @@ def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
     """Backups taken at revision 0009 have no `brain_attempts` file (migration 0010 added the
     table), ones before 0011 have no `reports.screen`, ones before 0012
     have no rejections in `brain_attempts`, ones before 0013 have no `takes`, ones before
-    0015 have no `takes.season`, ones before 0018 have no `standings`, and ones before 0020 have
-    no `chat_turns`. A database restored at that revision doesn't have them either: an older
-    backup must still work."""
+    0015 have no `takes.season`, ones before 0018 have no `standings`, ones before 0019 have no
+    `team_forecasts`, and ones before 0020 have no `chat_turns`. A database restored at that
+    revision doesn't have them either: an older backup must still work."""
     src_url, src = source
     dst_url, dst = target
     migrate.upgrade(src_url)

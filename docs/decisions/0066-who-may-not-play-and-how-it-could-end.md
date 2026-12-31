@@ -1,6 +1,6 @@
 # ADR 0066: The app shows how a matchup could end, and who may not play
 
-**Status:** Accepted · 2026-12-31 · builds on ADRs 0054, 0063 and 0065
+**Status:** Accepted · 2026-12-31 · builds on ADRs 0054, 0063 and 0065 · the widths below are replaced by [ADR 0070](0070-the-chance-to-win-is-widened-by-how-far-finals-land.md)
 
 ## Decision
 - **A range for each team's final points that should hold 8 finals in 10:** the projection, give or take 1.7 spreads in a daily league and 2.4 in a lock-in league. The spread is the matchup's own (`my_sd`, `their_sd`), so it holds each game's normal ups and downs and, through `play_probability`, who may not play. It never goes below the points already banked, or locked in a lock-in league. There is none while a day's lineup is missing, because the totals aren't finals then.
