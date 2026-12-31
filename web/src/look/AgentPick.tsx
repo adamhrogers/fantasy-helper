@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AgentPick as Pick, LeagueScreen, PickedPlayer, PickWhy } from '../api/types';
+import type { AgentPick as Pick, LeagueScreen, PickedPlayer } from '../api/types';
 import { weekday } from '../lib/chart';
 import type { EspnIds } from '../lib/players';
 import { sentence, shortName, tenths } from '../lib/screen';
@@ -7,29 +7,11 @@ import { Confidence } from './Confidence';
 import { Face } from './Face';
 import { Icon } from './icons';
 import { Listed, listedWords, useListed } from './Listed';
+import { Why } from './Why';
 
 const games = (n: number) => `${n} ${n === 1 ? 'game' : 'games'}`;
 
-/** A reason in Claude's words, and under it the facts it points at, as Claude was given them. */
-function Why({ why, against, facts }: { why: PickWhy; against?: boolean; facts: boolean }) {
-  return (
-    <div className={`lk-reason ${against ? 'lk-reason-against' : 'lk-reason-for'}`}>
-      <Icon name={against ? 'warning' : 'check'} weight={against ? 2.2 : 3} />
-      <div className="lk-why">
-        <p>{why.text}</p>
-        {facts && (
-          <ul className="lk-facts" aria-label="Based on">
-            {why.facts.map((fact) => (
-              <li key={fact}>{fact}</li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** Who Claude chose from, and who couldn't be chosen, and why. */
+/** Who Carter chose from, and who couldn't be chosen, and why. */
 function chosenFrom({ offered, considered, hurt, no_games: idle, unmatched }: Pick): string {
   const left = [
     hurt > 0 && `${hurt} listed out`,
@@ -38,10 +20,10 @@ function chosenFrom({ offered, considered, hurt, no_games: idle, unmatched }: Pi
   ].filter(Boolean);
   const all = `${considered} free ${considered === 1 ? 'agent who has' : 'agents who have'} played this season`;
   const how = offered < considered ? `${offered} of the ${all}: the most projected, then the best of the last week` : all;
-  return `Claude chose from ${how}.${left.length > 0 ? ` Left out: ${left.join(', ')}.` : ''}`;
+  return `Carter chose from ${how}.${left.length > 0 ? ` Left out: ${left.join(', ')}.` : ''}`;
 }
 
-/** Claude's own add of the day, beside the one the numbers alone would make (ADR 0067). Claude picks
+/** Carter's own add of the day, beside the one the numbers alone would make (ADR 0067). Carter picks
  *  before it hears any of the user's takes. */
 export function AgentPick({ pick, adds, espnIds }: { pick: Pick; adds: LeagueScreen['adds']; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
@@ -52,16 +34,16 @@ export function AgentPick({ pick, adds, espnIds }: { pick: Pick; adds: LeagueScr
   const worth = (player: PickedPlayer) => `${tenths(player.projected)} ${pick.points ? 'projected points' : 'projected category score'}`;
   const days = `${weekday(pick.day)} to ${weekday(pick.last)}`;
   return (
-    <section className="lk-card" aria-label="Claude’s own add">
+    <section className="lk-card" aria-label="Carter’s own add">
       <div className="lk-head">
-        <h2>Claude’s own add</h2>
+        <h2>Carter’s own add</h2>
         <span className="lk-muted">{days}</span>
       </div>
       <button
         type="button"
         className="lk-plain lk-move"
         aria-expanded={open}
-        aria-label={`Claude would add ${said(pick.pick)}, ${worth(pick.pick)} in ${games(pick.pick.games)}, ${pick.confidence} confidence`}
+        aria-label={`Carter would add ${said(pick.pick)}, ${worth(pick.pick)} in ${games(pick.pick.games)}, ${pick.confidence} confidence`}
         onClick={() => setOpen(!open)}
       >
         <Face player={pick.pick} espnIds={espnIds} size="lg" badge="add" />

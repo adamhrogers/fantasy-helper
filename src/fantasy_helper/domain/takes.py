@@ -4,7 +4,6 @@ A take is the user's own words, and how long it holds. It may also say which way
 can grade it without an LLM (decision D7), and how sure the user is.
 """
 
-import unicodedata
 from datetime import datetime, timedelta
 from enum import IntEnum, StrEnum
 from typing import Annotated, Self
@@ -12,7 +11,7 @@ from uuid import UUID
 
 from pydantic import AfterValidator, Field, StringConstraints, model_validator
 
-from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id
+from fantasy_helper.domain._base import DomainModel, UtcDatetime, new_id, one_line
 
 
 class Direction(StrEnum):
@@ -37,20 +36,12 @@ class Horizon(IntEnum):
 Conviction = Annotated[int, Field(ge=1, le=5)]
 
 
-def _one_line(value: str) -> str:
-    # Control characters (a line break, a NUL that Postgres can't store), lone surrogates, and
-    # Unicode's own line and paragraph separators. Emoji joiners are fine.
-    if any(unicodedata.category(char) in {"Cc", "Cs", "Zl", "Zp"} for char in value):
-        raise ValueError("a take is one line of plain text")
-    return value
-
-
 TAKE_TEXT_MAX = 1000  # characters: room to say it in your own words
 
 TakeText = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=TAKE_TEXT_MAX),
-    AfterValidator(_one_line),
+    AfterValidator(one_line),
 ]
 
 

@@ -21,6 +21,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Chat
+         * @description The latest talk about one league, and the month's cost. An answer still on its way shows
+         *     what is saved of it so far, so the app asks again until it's done.
+         */
+        get: operations["read_chat_v1_chat_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/chat/{turn_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Say
+         * @description Send Carter a message and wait for the answer, which can take minutes. The app makes the
+         *     id, so a retry gets the same answer and pays once. PAID, up to the chat's own limits.
+         */
+        put: operations["say_v1_chat__turn_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/locks": {
         parameters: {
             query?: never;
@@ -279,6 +321,11 @@ export interface components {
              */
             unmatched: number;
         };
+        /**
+         * Agreement
+         * @enum {string}
+         */
+        Agreement: "yes" | "partly" | "no" | "no_opinion_given";
         /** Card */
         Card: {
             /** Body */
@@ -340,6 +387,125 @@ export interface components {
             /** Week */
             week: number;
         };
+        /**
+         * ChatCallOut
+         * @description A choice Carter made: what to do, and with whom.
+         */
+        ChatCallOut: {
+            /**
+             * Does
+             * @enum {string}
+             */
+            does: "add" | "drop" | "start" | "trade" | "stay";
+            drop: components["schemas"]["ChatPersonOut"] | null;
+            player: components["schemas"]["ChatPersonOut"] | null;
+            /** Words */
+            words: string;
+        };
+        /**
+         * ChatFirstOut
+         * @description Carter's own call, made and saved before it read the message or the user's takes.
+         */
+        ChatFirstOut: {
+            against: components["schemas"]["SaidPart"];
+            call: components["schemas"]["ChatCallOut"] | null;
+            confidence: components["schemas"]["Confidence"];
+            /** Reasons */
+            reasons: components["schemas"]["SaidPart"][];
+            view: components["schemas"]["SaidPart"];
+        };
+        /** ChatIn */
+        ChatIn: {
+            /**
+             * League Id
+             * Format: uuid
+             */
+            league_id: string;
+            /** Message */
+            message: string;
+        };
+        /**
+         * ChatOut
+         * @description The latest subjects in one league, oldest first, and what the chat has cost in every
+         *     league, in US dollars.
+         */
+        ChatOut: {
+            /** Day Limit Usd */
+            day_limit_usd: number;
+            /** Month Limit Usd */
+            month_limit_usd: number;
+            /** Month Usd */
+            month_usd: number;
+            /** Today Usd */
+            today_usd: number;
+            /** Turns */
+            turns: components["schemas"]["ChatTurnOut"][];
+        };
+        /** ChatPersonOut */
+        ChatPersonOut: {
+            /** Espn Id */
+            espn_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** ChatReplyOut */
+        ChatReplyOut: {
+            agrees: components["schemas"]["Agreement"];
+            answer: components["schemas"]["SaidPart"];
+            call: components["schemas"]["ChatCallOut"] | null;
+            case_against: components["schemas"]["SaidPart"] | null;
+            case_for: components["schemas"]["SaidPart"] | null;
+            changed_because: components["schemas"]["SaidPart"] | null;
+            confidence: components["schemas"]["Confidence"];
+            take: components["schemas"]["ChatTakeOut"] | null;
+        };
+        /**
+         * ChatTakeOut
+         * @description Something the user said that sounds like a take. Not saved: that is the user's to do.
+         */
+        ChatTakeOut: {
+            player: components["schemas"]["ChatPersonOut"];
+            /** Text */
+            text: string;
+        };
+        /**
+         * ChatTurnOut
+         * @description One message to Carter and what has come of it so far.
+         */
+        ChatTurnOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Facts */
+            facts: string[];
+            first: components["schemas"]["ChatFirstOut"] | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Message */
+            message: string;
+            /** Missing */
+            missing: string[];
+            /** Note */
+            note: string | null;
+            reply: components["schemas"]["ChatReplyOut"] | null;
+            status: components["schemas"]["TurnStatus"];
+        };
+        /**
+         * Confidence
+         * @description How sure the writer is of its explanation. Words, never a number.
+         * @enum {string}
+         */
+        Confidence: "low" | "medium" | "high";
         /**
          * DayGames
          * @description One day still to play. `mine` and `theirs` are the games that fit a starting slot, and the
@@ -827,6 +993,8 @@ export interface components {
         Mark: "above" | "normal" | "below";
         /** Me */
         Me: {
+            /** Chat */
+            chat: boolean;
             /** Leagues */
             leagues: components["schemas"]["LeagueOut"][];
             /** Name */
@@ -1145,6 +1313,16 @@ export interface components {
             teams: components["schemas"]["TeamTotals"][];
         };
         /**
+         * SaidPart
+         * @description One checked sentence or two, with the facts it rests on, word for word.
+         */
+        SaidPart: {
+            /** Facts */
+            facts: string[];
+            /** Text */
+            text: string;
+        };
+        /**
          * ScreenMode
          * @description Which of the three layouts the league gets.
          * @enum {string}
@@ -1404,6 +1582,11 @@ export interface components {
             /** Projected */
             projected?: number | null;
         };
+        /**
+         * TurnStatus
+         * @enum {string}
+         */
+        TurnStatus: "open" | "answered" | "asked_back" | "facts_only" | "over_limit" | "failed";
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -1442,6 +1625,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    read_chat_v1_chat_get: {
+        parameters: {
+            query: {
+                league_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    say_v1_chat__turn_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatTurnOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

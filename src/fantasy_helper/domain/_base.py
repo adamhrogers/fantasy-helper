@@ -1,5 +1,6 @@
 """Shared building blocks for domain models."""
 
+import unicodedata
 from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID, uuid4
@@ -15,6 +16,14 @@ def _require_utc(value: datetime) -> datetime:
 
 UtcDatetime = Annotated[datetime, AfterValidator(_require_utc)]
 """A timezone-aware datetime, normalized to UTC. Naive datetimes are rejected."""
+
+
+def one_line(value: str) -> str:
+    """Refuses control characters (a line break, a NUL that Postgres can't store), lone surrogates,
+    and Unicode's own line and paragraph separators. Emoji joiners are fine."""
+    if any(unicodedata.category(char) in {"Cc", "Cs", "Zl", "Zp"} for char in value):
+        raise ValueError("write it as one line of plain text")
+    return value
 
 
 def utc_now() -> datetime:

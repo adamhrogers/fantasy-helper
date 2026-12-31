@@ -346,8 +346,8 @@ const TABS: { id: string; name: string; icon: IconName; shown?: (props: TabProps
   { id: 'games', name: 'Games', icon: 'games', shown: ({ screen }) => screen.mode !== 'points' && Boolean(screen.games_left), view: GamesTab },
   // Cards this version has no drawing for, so nothing in the report goes missing.
   { id: 'other', name: 'Other', icon: 'cards', shown: ({ report, screen }) => otherCards(report, screen).length > 0, view: OtherTab },
-  // Hidden on a day Claude didn't write the report.
-  { id: 'claude', name: 'Claude', icon: 'claude', shown: ({ screen }) => Boolean(screen.summary || screen.recap), view: ClaudeTab },
+  // Hidden on a day Carter didn't write the report.
+  { id: 'claude', name: 'Carter', icon: 'claude', shown: ({ screen }) => Boolean(screen.summary || screen.recap), view: ClaudeTab },
 ];
 
 /** Everything beyond the main screen, in a sheet over it. The page behind is `inert` meanwhile

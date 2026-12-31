@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { LockOut, LockTarget, LocksOut, Me, PlayerNumbers, PlayersOut, PushKey, Recalculated, RecalculateBody, ReportKind, ReportsOut, SubscriptionBody, Take, TakeBody, TakesOut } from './types';
+import type { Chat, ChatBody, ChatTurn, LockOut, LockTarget, LocksOut, Me, PlayerNumbers, PlayersOut, PushKey, Recalculated, RecalculateBody, ReportKind, ReportsOut, SubscriptionBody, Take, TakeBody, TakesOut } from './types';
 
 export type ApiErrorKind = 'unauthorized' | 'forbidden' | 'network' | 'server';
 
@@ -33,6 +33,11 @@ export interface Api {
   /** A player's averages so far, and what the app expects from here on. With a points league, his
    *  fantasy points in it too. */
   playerNumbers(id: string, leagueId?: string): Promise<ApiResult<PlayerNumbers>>;
+  /** The latest talk with Carter about a league, with any answer still on its way as far as it got. */
+  chat(leagueId: string): Promise<ApiResult<Chat>>;
+  /** Sends Carter a message and waits for the answer, which can take minutes. PAID. The app makes
+   *  the id, so the same message sent again is answered, and paid for, once. */
+  say(id: string, message: ChatBody): Promise<ApiResult<ChatTurn>>;
   /** The server's public push key, which the browser needs to make a subscription. */
   pushPublicKey(): Promise<ApiResult<PushKey>>;
   /** Saves this device's subscription (idempotent: the same address replaces itself). */
@@ -111,6 +116,9 @@ export function createApi({ baseUrl, getToken, fetch: fetchImpl }: ApiOptions): 
     findPlayers: (typed) => call((headers) => client.GET('/v1/players', { params: { query: { q: typed } }, headers })),
     playerNumbers: (id, leagueId) =>
       call((headers) => client.GET('/v1/players/{player_id}/numbers', { params: { path: { player_id: id }, query: { league_id: leagueId } }, headers })),
+    chat: (leagueId) => call((headers) => client.GET('/v1/chat', { params: { query: { league_id: leagueId } }, headers })),
+    say: (id, message) =>
+      call((headers) => client.PUT('/v1/chat/{turn_id}', { params: { path: { turn_id: id } }, body: message, headers })),
     pushPublicKey: () => call((headers) => client.GET('/v1/push/public-key', { headers })),
     saveSubscription: (subscription) =>
       call((headers) => client.PUT('/v1/push/subscriptions', { body: subscription, headers })),

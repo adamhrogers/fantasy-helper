@@ -5,10 +5,8 @@ and your takes to Anthropic and LangSmith. It says what is left of the chat's ow
 once, with no as the default. Each message and answer is saved, and an add Carter calls is logged.
 """
 
-import time
 import uuid
 from datetime import UTC, datetime
-from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
@@ -16,12 +14,9 @@ import typer
 from sqlalchemy import pool
 from sqlalchemy.orm import Session
 
-from fantasy_helper.brain.chat import ROLE
-from fantasy_helper.brain.gateway import Gateway
 from fantasy_helper.cli._common import fail, transaction
-from fantasy_helper.cli.brain import make_gateway
+from fantasy_helper.cli.carter import answer, make_carter
 from fantasy_helper.config import get_settings
-from fantasy_helper.config.settings import role_model
 from fantasy_helper.domain.chat import (
     MESSAGE_MAX,
     STAND_PAT,
@@ -31,11 +26,8 @@ from fantasy_helper.domain.chat import (
     TurnStatus,
 )
 from fantasy_helper.domain.league import League
-from fantasy_helper.mcp_server.lookups import lookups
-from fantasy_helper.mcp_server.scope import load_scope
-from fantasy_helper.mcp_server.server import ToolServer
 from fantasy_helper.observability.tracing import tracing_ready
-from fantasy_helper.pipeline.chat import TURN_SECONDS, Carter, ChatLimits, ask, spend
+from fantasy_helper.pipeline.chat import spend
 from fantasy_helper.storage.db import make_engine
 from fantasy_helper.storage.repositories import chat as turns
 from fantasy_helper.storage.repositories import leagues, users
@@ -59,17 +51,16 @@ def chat(
             "LangSmith tracing is not set up: set LANGSMITH_API_KEY and LANGSMITH_TRACING=true"
         )
     url = settings.database_url.get_secret_value()
-    limits = ChatLimits(settings.chat_day_limit_usd, settings.chat_month_limit_usd)
-    role = role_model(settings, ROLE)
+    carter = make_carter(settings)
+    limits = carter.limits
     with transaction(url) as session:
         owner = users.get_owner(session)
         if owner is None:
             raise fail("no user yet: run `fh league add` first")
         mine = _league(leagues.list_for_user(session, owner.id), league)
-        scope = load_scope(session, owner.id)
         so_far = spend(session, owner.id, datetime.now(UTC))
     left = so_far.left(limits)
-    typer.echo(f"league: {mine.name}   model: {role.model}   effort: {role.effort}")
+    typer.echo(f"league: {mine.name}   model: {carter.model}   effort: {carter.effort}")
     typer.echo(
         f"spent on the chat: ${so_far.today:.2f} of ${limits.day_usd:.2f} today, "
         f"${so_far.month:.2f} of ${limits.month_usd:.2f} this month"
@@ -84,14 +75,8 @@ def chat(
         typer.echo("Nothing was sent.")
         raise typer.Exit(code=1)
 
-    def gateway(room: Decimal) -> Gateway:
-        return make_gateway(
-            settings, role.effort, role=ROLE, limit=room, deadline=time.monotonic() + TURN_SECONDS
-        )
-
     engine = make_engine(url, poolclass=pool.NullPool)
     try:
-        look = lookups(ToolServer(engine, scope))
         typer.echo("Ask away. An empty line ends it.")
         while True:
             message = typer.prompt("\nyou", default="", show_default=False).strip()
@@ -101,10 +86,9 @@ def chat(
                 typer.echo(f"That's too long: {MESSAGE_MAX:,} characters at most.")
                 continue
             try:
-                turn = ask(
-                    message, turn_id=uuid.uuid4(), user_id=owner.id, league_id=mine.id,
-                    carter_=Carter(role.model, role.effort, limits, gateway), look=look,
-                    transaction=lambda: transaction(url),
+                turn = answer(
+                    carter, engine, message=message, turn_id=uuid.uuid4(), user_id=owner.id,
+                    league_id=mine.id,
                 )  # fmt: skip
             except turns.BusyError:
                 typer.echo("Another message of yours is still being answered. Try again soon.")

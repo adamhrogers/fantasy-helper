@@ -20,22 +20,20 @@ from typer.testing import CliRunner
 
 from fantasy_helper.brain.budget import Budget
 from fantasy_helper.brain.gateway import Gateway
-from fantasy_helper.cli import brain_chat
+from fantasy_helper.cli import carter
 from fantasy_helper.cli.brain_chat import told
 from fantasy_helper.cli.main import app
 from fantasy_helper.config import get_settings
-from fantasy_helper.domain.chat import ChatTurn, TurnStatus
+from fantasy_helper.domain.chat import ABANDONED, ChatTurn, NotYoursError, TurnStatus
 from fantasy_helper.domain.takes import Horizon, Take
 from fantasy_helper.facts import season as season_facts
 from fantasy_helper.mcp_server.lookups import lookups
 from fantasy_helper.pipeline.chat import (
-    ABANDONED,
     NO_ANSWER,
     OFF_TOPIC,
     SUBJECT_LASTS,
     Carter,
     ChatLimits,
-    NotYoursError,
     ask,
 )
 from fantasy_helper.storage.repositories import chat as turns
@@ -408,7 +406,7 @@ def test_the_terminal_chat_asks_before_it_sends_anything(
     monkeypatch.setenv("LANGSMITH_API_KEY", "made-up")
     monkeypatch.setenv("LANGSMITH_TRACING", "true")
     get_settings.cache_clear()
-    monkeypatch.setattr(brain_chat, "make_gateway", no_gateway)
+    monkeypatch.setattr(carter, "make_gateway", no_gateway)
     said_no = run("\n")
     assert said_no.exit_code == 1
     assert "at most $0.75 more today" in said_no.output
@@ -424,7 +422,7 @@ def test_the_terminal_chat_asks_before_it_sends_anything(
             effort=effort,
         )  # fmt: skip
 
-    monkeypatch.setattr(brain_chat, "make_gateway", gateway)
+    monkeypatch.setattr(carter, "make_gateway", gateway)
     talked = run("y\nWrite my essay\n\n")
     assert talked.exit_code == 0, talked.output
     assert OFF_TOPIC in talked.output

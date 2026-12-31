@@ -11,10 +11,12 @@ import time
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
+import demo_chat
 import jwt
 import typer
 import uvicorn
@@ -34,6 +36,7 @@ from fantasy_helper.adapters.espn import mapper as espn
 from fantasy_helper.adapters.sleeper import mapper as sleeper
 from fantasy_helper.api.app import create_app
 from fantasy_helper.api.auth import TokenVerifier
+from fantasy_helper.api.chat import ChatService
 from fantasy_helper.config import Settings
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
@@ -139,7 +142,7 @@ def demo_database() -> str:
 def seed(session: Session) -> None:
     user = users.create(
         session,
-        User(email=EMAIL, display_name="Demo", timezone="America/New_York", role=Role.BETA),
+        User(email=EMAIL, display_name="Demo", timezone="America/New_York", role=Role.OWNER),
     )
     users.link_auth_id(session, auth_id(EMAIL), EMAIL)  # as if this isn't their first sign-in
     league, _ = leagues.upsert(
@@ -333,6 +336,7 @@ def serve() -> None:
         Settings(_env_file=None, FH_APP_ORIGINS=WEB),  # never the repo's .env
         verifier=TokenVerifier(issuer=f"{API}/auth/v1", key_for=lambda _: key.public_key()),
         engine_factory=lambda: engine,
+        chat=ChatService(demo_chat.answer, Decimal("0.75"), Decimal(15)),
     )
     # A mounted app's own startup doesn't run, so the outer one runs it.
     root = FastAPI(lifespan=lambda _: api.router.lifespan_context(api))
