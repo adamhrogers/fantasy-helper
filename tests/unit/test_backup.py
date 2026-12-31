@@ -56,8 +56,14 @@ def test_a_table_added_by_a_later_migration_is_left_out_of_older_backups_only() 
         "takes",
         "standings",
         "team_forecasts",
+        "chat_turns",
     }
-    assert backed_up_at("0012") == BACKED_UP - {"takes", "standings", "team_forecasts"}
+    assert backed_up_at("0012") == BACKED_UP - {
+        "takes",
+        "standings",
+        "team_forecasts",
+        "chat_turns",
+    }
 
 
 def test_a_column_added_by_a_later_migration_is_left_out_of_older_backups_only() -> None:

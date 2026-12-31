@@ -1,0 +1,10 @@
+# The chat with Carter (ADR 0071). `read` sorts a message, `own` makes Carter's call before it
+# sees the message or a take, and `reply` answers him with both sides. A failed answer is asked for
+# once more with its problems. The model and effort are settings (config.settings.role_model).
+
+about = "Carter, the chat: its own call first, then the user's side."
+
+[roles.carter]
+read = "chat-read"
+own = "chat-own"
+reply = "chat-reply"

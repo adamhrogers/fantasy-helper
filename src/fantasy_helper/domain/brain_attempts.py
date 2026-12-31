@@ -34,17 +34,18 @@ class AttemptPurpose(StrEnum):
     REPORT = "report"  # a scheduled report run
     PREVIEW = "preview"  # `fh brain preview`, run by hand: never saves a report or a call
     PICK = "pick"  # the scheduled run's own add of the day (ADR 0067)
+    CHAT = "chat"  # a message in the chat, with a limit of its own (ADR 0071)
 
 
 class BrainAttemptRecord(DomainModel):
     id: UUID = Field(default_factory=new_id)
     created_at: UtcDatetime
-    app_run_id: UUID  # the app run (`runs.id` for a report; a preview's own id)
+    app_run_id: UUID  # the app run (`runs.id` for a report; a preview's own id; a chat turn's)
     league_id: UUID
     purpose: AttemptPurpose
-    report_kind: SheetKind
-    report_date: date  # the report's date (Eastern), which reruns share
-    fact_sheet_id: UUID
+    report_kind: SheetKind | None  # None: a chat, which has no report and no sheet
+    report_date: date  # the report's date (Eastern), which reruns share; a chat's day
+    fact_sheet_id: UUID | None
     sheet_hash: str = Field(min_length=1)
     attempt_number: int = Field(ge=1)  # within its app run and league
     setup: str = Field(min_length=1)
@@ -66,6 +67,13 @@ class BrainAttemptRecord(DomainModel):
     rules_version: str | None = Field(default=None, min_length=1)  # the guardrails in force
     # Guardrail problems by kind, never their text: {} passed, None means nothing was checked.
     rejections: dict[str, int] | None = None
+
+    @model_validator(mode="after")
+    def _only_a_chat_has_no_sheet(self) -> Self:
+        chat = self.purpose is AttemptPurpose.CHAT
+        if (self.report_kind is None, self.fact_sheet_id is None) != (chat, chat):
+            raise ValueError("every attempt but a chat's names its report and its sheet")
+        return self
 
     @model_validator(mode="after")
     def _draft_only_when_accepted(self) -> Self:
