@@ -301,6 +301,30 @@ def team_names(session: Session, league_id: UUID) -> dict[str, str]:
     return {ext: name for ext, name in rows}
 
 
+def pairings(session: Session, league_id: UUID, period: int) -> list[tuple[str, str]]:
+    """The two teams of every matchup in a period. A team with a bye has none."""
+    rows = session.execute(
+        select(MatchupRow.home_team, MatchupRow.away_team)
+        .where(MatchupRow.league_id == league_id, MatchupRow.period == period)
+        .order_by(MatchupRow.external_id)
+    )
+    return [(home, away) for home, away in rows if away is not None]
+
+
+def platform_finals(session: Session, league_id: UUID, before: int) -> dict[tuple[int, str], float]:
+    """{(period, team): points} for the periods before one, as the platform's matchups show them.
+    Not a Sleeper lock-in league's finals: its matchups show one of each player's games, and
+    which one changes from one download to the next: see `weekly_finals` (ADR 0069)."""
+    out: dict[tuple[int, str], float] = {}
+    for row in session.scalars(
+        select(MatchupRow).where(MatchupRow.league_id == league_id, MatchupRow.period < before)
+    ):
+        for team, points in ((row.home_team, row.home_points), (row.away_team, row.away_points)):
+            if team is not None and points is not None:
+                out[row.period, team] = float(points)
+    return out
+
+
 def opponent(session: Session, league_id: UUID, period: int, team_external_id: str) -> str | None:
     """The team I face in a matchup period (ESPN's matchup period, Sleeper's week)."""
     row = session.scalars(

@@ -46,6 +46,7 @@ from fantasy_helper.engine.scoring import game_points
 from fantasy_helper.facts.availability import NO_NEWS, SITTING, GameNews, chances_to_play, listings
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
+from fantasy_helper.facts.widening import measured_widening
 from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
 from fantasy_helper.storage.tables import PlayerGameStatRow, stat_line
 
@@ -142,6 +143,13 @@ class WeeklySheet:
     # Every other rostered team (not mine, not the opponent), loaded only when asked for: the
     # weekly run values every rostered player for the tool server's cards (ADR 0051).
     others: tuple[TeamWeek, ...] = ()
+    # Every matchup's two teams this week, and each team's points banked before today (None as
+    # above), loaded with `others`: the daily run saves a forecast of each (ADR 0070).
+    pairings: tuple[tuple[str, str], ...] = ()
+    banked_by_team: dict[str, float | None] = field(default_factory=dict)
+    # What the matchup's spread is multiplied by: how far finals in this league really land from
+    # the projection. 1 for a week saved before there was one.
+    widening: float = 1.0
     # Everyone listed out, suspended or day to day now, on any team or none: also a free agent
     # with no game left this week, who isn't in `free_agents`.
     listed: dict[UUID, InjuryStatus] = field(default_factory=dict)
@@ -157,8 +165,8 @@ def load_weekly(
     news: GameNews = NO_NEWS,
 ) -> WeeklySheet:
     """`box_scores` lets a run load the season's box scores once for every league. `all_teams`
-    also builds every other rostered team (`others`); their players are already loaded, so it
-    adds no query, only their games' distributions."""
+    also builds every other rostered team (`others`) and what each matchup has banked; their players
+    are already loaded, so it adds one small query, and their games' distributions."""
     rules_row = league_data.latest_rules(session, league.id)
     calendar = nba.matchup_calendar(session, league.season, league.platform)
     if rules_row is None or calendar is None or league.my_team_external_id is None:
@@ -281,11 +289,21 @@ def load_weekly(
         mismatch = period_started_before(reported_by_day, scoring_period_of(week_start, opening))
         if mismatch:
             opp_id = None
+    pairs = (
+        tuple(league_data.pairings(session, league.id, week))
+        if all_teams and rules.scoring.weights and not mismatch
+        else ()
+    )
+    banked_by_team: dict[str, float | None] = {}
     if not mismatch and rules.lineup_mode is LineupMode.DAILY and rules.scoring.weights:
         days = _game_days(session, league.season, week_start, today)
-        my_daily = _banked_by_day(session, league.id, league.my_team_external_id, days, by_day)
+        lineups = {day: league_data.roster_on(session, league.id, day) for day in days}
+        my_daily = _banked_by_day(league.my_team_external_id, lineups, by_day)
         if opp_id:
-            their_daily = _banked_by_day(session, league.id, opp_id, days, by_day)
+            their_daily = _banked_by_day(opp_id, lineups, by_day)
+        banked_by_team = {
+            t: _total(_banked_by_day(t, lineups, by_day)) for pair in pairs for t in pair
+        }
         if league.platform is Platform.ESPN:
             reported = _reported_through(reported_by_day, days, opening)
             if opp_id:
@@ -311,6 +329,12 @@ def load_weekly(
             team(t) for t in sorted({t for t, _, _ in rosters})
             if t not in (league.my_team_external_id, opp_id)
         ) if all_teams else (),
+        pairings=pairs, banked_by_team=banked_by_team,
+        widening=(
+            measured_widening(session, league, week, today, lock_in=lock_in)
+            if rules.scoring.weights
+            else 1.0
+        ),
         listed=listed,
     )  # fmt: skip
 
@@ -379,17 +403,14 @@ def _game_days(session: Session, season: int, week_start: date, today: date) -> 
 
 
 def _banked_by_day(
-    session: Session,
-    league_id: UUID,
     team_id: str,
-    days: Sequence[date],
+    lineups: dict[date, list[tuple[str, UUID, str]]],
     by_day: dict[tuple[UUID, date], float],
 ) -> dict[date, float] | None:
     """A team's points on each finished day: that day's starters times their box score points."""
     banked: dict[date, float] = {}
-    for day in days:
-        lineup = [(pid, slot) for team, pid, slot in league_data.roster_on(session, league_id, day)
-                  if team == team_id]  # fmt: skip
+    for day, everyone in lineups.items():
+        lineup = [(pid, slot) for team, pid, slot in everyone if team == team_id]
         if not lineup:
             return None  # no lineup stored for a game day: unknown, not zero
         banked[day] = sum(

@@ -44,7 +44,9 @@ def can_recalculate(screen: LeagueScreen | None) -> bool:
 def dump_week(ws: WeeklySheet) -> dict[str, Any]:
     """The part of the week `week_forecast` reads: both teams, and no free agents."""
     dumped: dict[str, Any] = _WEEK.dump_python(
-        replace(ws, free_agents=(), others=()), mode="json", exclude_computed_fields=True
+        replace(ws, free_agents=(), others=(), pairings=(), banked_by_team={}),
+        mode="json",
+        exclude_computed_fields=True,
     )
     return dumped
 
