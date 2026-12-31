@@ -13,7 +13,7 @@ import { locksToDecide, lockWeek } from '../lib/locks';
 import { useOpenTime, useOpenTimeText } from '../lib/openTime';
 import type { EspnIds } from '../lib/players';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
-import { NEW_DRAFT } from '../lib/takes';
+import { NEW_DRAFT, started } from '../lib/takes';
 import { useChat } from '../useChat';
 import type { Resource } from '../useDashboard';
 import { useTakes } from '../useTakes';
@@ -423,7 +423,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
         </div>
         {takesOpen && <Takes api={api} state={takes} league={me.leagues.find((league) => league.id === entry?.id) ?? null} now={now} timeZone={me.timezone} onClose={closeTakes} />}
         {chatOpen && talksAbout && (
-          <Chat state={chat} league={talksAbout.name} takes={takes.takes} writing={Boolean(takes.draft?.words.trim())} now={now} timeZone={me.timezone} onTake={takeFrom} onClose={closeChat} />
+          <Chat state={chat} league={talksAbout.name} takes={takes.takes} writing={started(takes.draft)} now={now} timeZone={me.timezone} onTake={takeFrom} onClose={closeChat} />
         )}
         {sitting && whatIf && <WhatIfSheet whatIf={whatIf} opponent={opponent} onClose={closeSitting} />}
         {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}

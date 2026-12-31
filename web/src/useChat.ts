@@ -44,18 +44,29 @@ export function useChat(api: Api, leagueId: string | null, shown: boolean): Chat
   const [sending, setSending] = useState<Sending | null>(null);
   const [error, setError] = useState<{ leagueId: string; error: ApiError } | null>(null);
   const [problem, setProblem] = useState<{ leagueId: string; text: string } | null>(null);
-  const loads = useRef(0);
-  const tried = useRef<Sending | null>(null); // a message whose answer never came
+  const [unsure, setUnsure] = useState(false); // a message was lost, and nobody could say if it arrived
+  const asked = useRef(0);
+  const shownFrom = useRef<Record<string, number>>({}); // by league, which request its chat is from
+  const polling = useRef(false);
+  const tried = useRef<Sending | null>(null); // a message the server isn't known to have
 
-  const fetchChat = useCallback(async (id: string): Promise<Chat | null> => {
-    const mine = ++loads.current;
+  const fetchChat = useCallback(async (id: string): Promise<void> => {
+    const mine = ++asked.current;
     const result = await api.chat(id);
-    // An answer that was overtaken by a later request may be from before a message.
-    if (mine === loads.current) {
-      if (result.ok) setChats((all) => ({ ...all, [id]: result.data }));
-      setError(result.ok ? null : { leagueId: id, error: result.error });
+    if (mine < (shownFrom.current[id] ?? 0)) return; // a newer one is shown already
+    setError(result.ok ? null : { leagueId: id, error: result.error });
+    if (!result.ok) return;
+    shownFrom.current[id] = mine;
+    setChats((all) => ({ ...all, [id]: result.data }));
+    const lost = tried.current;
+    if (lost?.leagueId !== id) return;
+    setUnsure(false);
+    if (result.data.turns.some((turn) => turn.id === lost.id)) {
+      // It did arrive, so there is nothing to send again.
+      tried.current = null;
+      setProblem(null);
+      setWritten((all) => (oneLine(all[id] ?? '') === lost.message ? { ...all, [id]: '' } : all));
     }
-    return result.ok ? result.data : null;
   }, [api]);
 
   const load = useCallback(async () => {
@@ -65,10 +76,16 @@ export function useChat(api: Api, leagueId: string | null, shown: boolean): Chat
   const chat = (leagueId && chats[leagueId]) || null;
   const waiting = sending !== null || Boolean(chat?.turns.some(isOpen));
   useEffect(() => {
-    if (!shown || !waiting) return;
-    const timer = setInterval(() => void load(), POLL_MS);
+    if (!shown || !(waiting || unsure)) return;
+    const timer = setInterval(() => {
+      if (polling.current) return; // a slow answer is waited for, not asked for twice
+      polling.current = true;
+      void load().finally(() => {
+        polling.current = false;
+      });
+    }, POLL_MS);
     return () => clearInterval(timer);
-  }, [shown, waiting, load]);
+  }, [shown, waiting, unsure, load]);
 
   const setWords = useCallback((words: string) => {
     if (leagueId) setWritten((all) => ({ ...all, [leagueId]: words }));
@@ -83,19 +100,21 @@ export function useChat(api: Api, leagueId: string | null, shown: boolean): Chat
     tried.current = mine;
     setSending(mine);
     setProblem(null);
+    setUnsure(false);
     if (again === undefined) setWords('');
     const result = await api.say(mine.id, { league_id: leagueId, message });
     if (result.ok) {
+      tried.current = null;
       // Shown even if the list below can't be loaded.
       const turn = result.data;
       setChats((all) => {
         const before = all[leagueId];
         return before ? { ...all, [leagueId]: { ...before, turns: [...before.turns.filter((t) => t.id !== turn.id), turn] } } : all;
       });
-    }
-    const now = await fetchChat(leagueId);
-    if (result.ok || now?.turns.some((turn) => turn.id === mine.id)) tried.current = null; // the server has it
-    else {
+    } else setUnsure(result.error.status === undefined || result.error.status >= 500);
+    await fetchChat(leagueId);
+    if (!result.ok && tried.current === mine) {
+      // As far as anyone knows, the server doesn't have it.
       if (again === undefined) setWritten((all) => ({ ...all, [leagueId]: all[leagueId] || message }));
       const text = result.error.status === 409 ? 'Carter is still answering another message of yours. Try again when it’s done.' : result.error.message;
       setProblem({ leagueId, text });

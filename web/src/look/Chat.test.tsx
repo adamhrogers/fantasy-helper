@@ -146,6 +146,61 @@ describe('sending a message', () => {
     expect(ids[2]).not.toBe(ids[0]);
   });
 
+  it('takes its words back out of the box when a lost message turns out to have arrived', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-11-16T15:00:00Z') });
+    const { api } = server();
+    const { user, sheet } = await open(api);
+    await user.type(box(), 'Any good?');
+    api.say.mockImplementation(async () => fail('network', 'No connection.'));
+    api.chat.mockImplementation(async () => fail('network', 'No connection.')); // still offline
+    await user.click(sheet.getByRole('button', { name: 'Send' }));
+    await waitFor(() => expect(box()).toHaveValue('Any good?'));
+    const [id, body] = api.say.mock.calls[0]!;
+    const cut = chatTurn(1, { id, message: body.message, status: 'failed', first: null, reply: null, note: 'It was cut off.' });
+    api.chat.mockImplementation(async () => ok(chat([cut])));
+    await act(async () => vi.advanceTimersByTime(POLL_MS));
+    expect(await sheet.findByText('It was cut off.')).toBeInTheDocument();
+    expect(box()).toHaveValue('');
+    expect(sheet.queryByText('No connection.')).toBeNull();
+    // The server has that id, so sending it again is a new message.
+    await user.click(sheet.getByRole('button', { name: 'Send it again' }));
+    await waitFor(() => expect(api.say).toHaveBeenCalledTimes(2));
+    expect(api.say.mock.calls[1]![0]).not.toBe(id);
+  });
+
+  it('waits for a slow answer to how far it got, rather than asking over it', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-11-16T15:00:00Z') });
+    const waiting = chatTurn(1, { status: 'open', first: null, reply: null });
+    const { api } = server([waiting]);
+    const { sheet } = await open(api);
+    await sheet.findByText(/^Carter is looking things up/);
+    let finish: (answer: ApiResult<Chat>) => void = () => {};
+    api.chat.mockImplementation(() => new Promise<ApiResult<Chat>>((resolve) => (finish = resolve)));
+    const before = api.chat.mock.calls.length;
+    await act(async () => vi.advanceTimersByTime(POLL_MS * 3));
+    expect(api.chat.mock.calls).toHaveLength(before + 1);
+    await act(async () => finish(ok(chat([chatTurn(1)]))));
+    expect(await sheet.findByText('Answer 1.')).toBeInTheDocument();
+  });
+
+  it('loads another league while an answer about the first comes in', async () => {
+    const { api } = server();
+    let answer: (turn: ApiResult<ChatTurn>) => void = () => {};
+    let loadB: (chat: ApiResult<Chat>) => void = () => {};
+    api.say.mockImplementation(() => new Promise<ApiResult<ChatTurn>>((resolve) => (answer = resolve)));
+    api.chat.mockImplementation((league: string) => (league === LEAGUE_B.id ? new Promise<ApiResult<Chat>>((resolve) => (loadB = resolve)) : Promise.resolve(ok(chat([])))));
+    const { user, sheet } = await open(api);
+    await user.type(box(), 'Any good?');
+    await user.click(sheet.getByRole('button', { name: 'Send' }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: new RegExp(LEAGUE_A.name) }));
+    await user.click(screen.getByRole('button', { name: new RegExp(LEAGUE_B.name) }));
+    await user.click(screen.getByRole('button', { name: 'Carter' }));
+    await act(async () => answer(ok(chatTurn(1))));
+    await act(async () => loadB(ok(chat([chatTurn(7)]))));
+    expect(await screen.findByText('Answer 7.')).toBeInTheDocument();
+  });
+
   it('can send a message that was cut off again, as a new one', async () => {
     const { api } = server([chatTurn(1, { status: 'failed', first: null, reply: null, note: 'It was cut off.' })]);
     const { user, sheet } = await open(api);
@@ -205,6 +260,20 @@ describe('something that sounds like a take', () => {
     const { sheet } = await open(server([withIdea()], { takes: saved }).api);
     expect(await sheet.findByText('Saved in My takes.')).toBeInTheDocument();
     expect(sheet.queryByRole('button', { name: 'Save as a take' })).toBeNull();
+  });
+
+  it('never replaces a take that has a player but no words yet', async () => {
+    const { api } = server([withIdea()], { findPlayers: vi.fn(async () => ok({ players: [{ id: take(2).player_id, name: 'Someone Else', team: null, positions: [], espn_id: null }] })) });
+    const { user } = await open(api);
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: new RegExp(LEAGUE_A.name) }));
+    await user.click(screen.getByRole('button', { name: 'My takes' }));
+    await user.click(await screen.findByRole('button', { name: 'New take' }));
+    await user.type(screen.getByLabelText('Who?'), 'some');
+    await user.click(await screen.findByRole('button', { name: /^Someone Else/ }));
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Carter' }));
+    expect(await screen.findByText(/^There’s a take you haven’t finished/)).toBeInTheDocument();
   });
 
   it('never replaces a take that is half written', async () => {
