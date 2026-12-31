@@ -933,6 +933,20 @@ def test_on_sleeper_a_same_day_pickup_dropped_before_his_game_does_not_count(
     assert sheet(session, world).pickups == ()
 
 
+def test_on_sleeper_the_lineup_saved_at_tip_off_beats_an_add_before_a_trade(
+    session: Session,
+) -> None:
+    # Team 3 added H at noon and traded him to team 2, where the save at his tip-off has him
+    # (ADR 0072). The trade isn't among the moves, so replaying the add used to undo it.
+    world = sleeper_world(session)
+    wednesday_lineup(session, world, h_on=("2", "PG"))
+    move(session, world, "noon", WED_START + timedelta(hours=12))
+    s = sheet(session, world)
+    h = player(s, world, "H")
+    assert (h.owner, h.slot) == ("2", "PG")
+    assert s.pickups == ()
+
+
 def test_on_sleeper_a_drop_before_his_game_takes_him_off_the_morning_roster(
     session: Session,
 ) -> None:

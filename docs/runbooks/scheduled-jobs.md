@@ -5,9 +5,10 @@
 | Job | Started by | Command | Watchdog check (alerts at) |
 |---|---|---|---|
 | `snapshot-morning` | Cloud Scheduler, 06:17 Eastern | `fh snapshot --set morning` | `snapshot-morning` (06:47) |
-| `snapshot-evening` | Cloud Scheduler, 17:17 Eastern | `fh snapshot --set evening` | `snapshot-evening` (17:47) |
+| `snapshot-evening` | `watch`, at 17:16 Eastern (or the next check, if that one fails) | `fh snapshot --set evening` | `snapshot-evening` (17:46) |
 | `daily` | `snapshot-morning`, when **everything** saved and passed | `fh run daily --require-snapshot-today`, with Claude on (`FH_DAILY_AI`, [ai-reports.md](ai-reports.md)) | `daily` (07:45: the late-report alert) |
 | `weekly` | `daily`, when it finishes | `fh run weekly --require-snapshot-today` | `weekly` (08:00) |
+| `watch` | Cloud Scheduler, every 15 minutes from 10:01 to 22:46 Eastern | `fh watch`: saves Sleeper's lineups while games are still to start ([ADR 0072](../decisions/0072-a-check-every-15-minutes-saves-lineups-at-tip-off.md)) | `watch` (45 minutes without a clean check) |
 | `backup` | Cloud Scheduler, 09:17 Eastern (on its own clock, not the chain) | `fh backup run` | `backup` (10:17). Runbook: [backups.md](backups.md) |
 | `migrate` | the deploy | `fh migrate` | none: the deploy waits for it |
 
@@ -79,16 +80,39 @@ Starts the job exactly as the schedule would. Safe at any hour: nothing is overw
 gcloud scheduler jobs run snapshot-morning --location us-east4
 ```
 
-## Pausing
+## Turning on the 15-minute check (ADR 0072)
 
-Stops the schedule but keeps the job (for example, if a run keeps failing). With the laptop's schedule gone, a paused snapshot job means no snapshot that day (rule 8): run the manual fallback (**Actions → Snapshot → Run workflow**) or resume the job before the next tip-off.
+The order matters: the job must exist before the deploy can fill it, and the schedules change last, so the evening snapshot always has something that starts it.
+
+1. **Before merging:** create the job, from the pull request's branch. It only adds.
 
 ```bash
-gcloud scheduler jobs pause snapshot-evening --location us-east4
+scripts/gcp-setup.sh infra
+```
+
+2. **Merge,** and wait for the deploy to finish. If its log warns that the `watch` job doesn't exist yet, do step 1, then **Actions → Deploy → Run workflow**.
+3. **Turn it on.** This makes the check's schedule and removes the evening snapshot's own:
+
+```bash
+scripts/gcp-setup.sh schedule
+```
+
+4. **Tell Healthchecks** about both new times (it asks for the API key at a hidden prompt):
+
+```bash
+scripts/healthchecks-setup.sh
+```
+
+## Pausing
+
+Stops the schedule but keeps the job (for example, if a run keeps failing). With the laptop's schedule gone, a paused snapshot job means no snapshot that day (rule 8): run the manual fallback (**Actions → Snapshot → Run workflow**) or resume the job before the next tip-off. The evening snapshot has no schedule of its own: pausing `watch` stops it too.
+
+```bash
+gcloud scheduler jobs pause watch --location us-east4
 ```
 
 ```bash
-gcloud scheduler jobs resume snapshot-evening --location us-east4
+gcloud scheduler jobs resume watch --location us-east4
 ```
 
 ## Rolling back to an earlier image

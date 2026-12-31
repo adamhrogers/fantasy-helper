@@ -108,12 +108,13 @@ def test_healthchecks_schedules_are_set_in_eastern_time_from_the_job_table(
     done = run("healthchecks-setup.sh", stdin=f"{KEY}\n", env=fake_curl)
     assert done.returncode == 0, done.stderr
     bodies = (tmp_path / "bodies.txt").read_text().splitlines()
-    assert len(bodies) == 5
+    assert len(bodies) == 6
     # A chained job's cron is when the chain starts (06:17), and its grace runs to the deadline:
     # a ping before a cron time would make Healthchecks expect another one at it.
     expected = {
         "snapshot-morning": ("17 6 * * *", 1800),
-        "snapshot-evening": ("17 17 * * *", 1800),
+        "snapshot-evening": ("16 17 * * *", 1800),
+        "watch": ("1,16,31,46 10-22 * * *", 2700),
         "daily": ("17 6 * * *", 5280),
         "weekly": ("17 6 * * *", 6180),
         "backup": ("17 9 * * *", 3600),
@@ -135,7 +136,7 @@ def test_the_healthchecks_key_never_appears_in_a_command_line(
     done = run("healthchecks-setup.sh", stdin=f"{KEY}\n", env=fake_curl)
     assert done.returncode == 0
     assert KEY not in (tmp_path / "args.txt").read_text()  # not in `ps` either
-    assert (tmp_path / "config.txt").read_text().count(f"X-Api-Key: {KEY}") == 5  # stdin only
+    assert (tmp_path / "config.txt").read_text().count(f"X-Api-Key: {KEY}") == 6  # stdin only
     assert KEY not in done.stdout + done.stderr
 
 

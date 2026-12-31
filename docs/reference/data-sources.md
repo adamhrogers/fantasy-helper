@@ -27,7 +27,7 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
 - Projections are **RotoWire's**:
   - `projections/nba/2026` holds season **per-game averages** (`gp: 1`)
   - `projections/nba/2026/{week}` holds **one row per game** with a date; an **empty `stats` row means not expected to play** (kept as 0 games)
-- League: `/league/{id}`, `/users` (display and team names: redact), `/rosters` (`starters` align with non-BN `roster_positions`; `reserve` = IR; `taxi` excluded), `/matchups/{week}` (only weekly points per player; **no lock-in data**, so locks come from the app's "I locked" tap, for the user's players and the opponent's: ADR 0034, 0037), `/transactions/{week}`.
+- League: `/league/{id}`, `/users` (display and team names: redact), `/rosters` (`starters` align with non-BN `roster_positions`; `reserve` = IR; `taxi` excluded; only ever the lineup as it is now, and a copy can be ten minutes old unless the address is new: `fetch_rosters(asked_at=…)`, ADR 0072), `/matchups/{week}` (only weekly points per player; **no lock-in data**, so locks come from the app's "I locked" tap, for the user's players and the opponent's: ADR 0034, 0037), `/transactions/{week}`.
 
 **RatBall's daily file** (address in `FH_RATBALL_FILE_URL`, **never written in this repository**; no login; first read 2026-12-28, ADR 0062):
 - One CSV, about 112 KB, 1,002 rows: 516 players from `RatBall` and 486 from `DARKO` (`source`), with `as_of`, `player_id` (the **NBA's own ID**, which the app doesn't store yet), `name`, `team`, and `MIN` through `FTA` per game.

@@ -37,23 +37,24 @@ Steps 1 to 5 are **built and running in the cloud**. Step 6 (the phone app) is *
 - Your **league details** (your roster, who you're playing, transactions) are private. ESPN only shows them with your login "cookies", which you typed in once. Sleeper's league data is public, so it only needs your league ID.
 
 ### The snapshots (collecting, twice a day)
-At **06:17 every morning** and **17:17 every evening** (Eastern), a small program visits ESPN and Sleeper and **saves an exact copy of what they say**. It never overwrites an old copy. Why so careful? A day that's missed **can never be recovered**: tomorrow's website doesn't remember what yesterday's said. Later, when we grade our advice, we need to know exactly what the world looked like when we gave it.
+At **06:17 every morning** and **17:16 every evening** (Eastern), a small program visits ESPN and Sleeper and **saves an exact copy of what they say**. It never overwrites an old copy. Why so careful? A day that's missed **can never be recovered**: tomorrow's website doesn't remember what yesterday's said. Later, when we grade our advice, we need to know exactly what the world looked like when we gave it.
 
 ### R2 (the filing cabinet)
 The copies go into an online storage bucket from **Cloudflare**, called R2. Think of it as a very large filing cabinet that keeps everything forever for pennies. It currently holds roughly 2,000 files. Both your laptop and the cloud can read from it.
 
 ### Google Cloud and "jobs" (so the laptop can be closed)
-A **job** is a small program that Google runs for us, in one of its data centers, on a schedule. Five exist:
+A **job** is a small program that Google runs for us, in one of its data centers, on a schedule. These collect data and build the reports:
 
 | Job | What it does |
 |---|---|
 | `snapshot-morning` | Collects the morning set (06:17). |
-| `snapshot-evening` | Collects the evening set (17:17). |
+| `snapshot-evening` | Collects the evening set (17:16). |
+| `watch` | Every 15 minutes from 10 AM to 11 PM: saves your Sleeper league's lineups, so the morning report knows who was started when each game began. |
 | `daily` | Builds the daily report. |
 | `weekly` | Builds the weekly overview. |
 | `migrate` | Updates the database's structure when the code changes. |
 
-**Cloud Scheduler** is Google's alarm clock. It starts the two snapshot jobs on the minute. We chose it after finding that GitHub's own alarm clock ran **hours late** every day for a week.
+**Cloud Scheduler** is Google's alarm clock. It starts the morning snapshot and the 15-minute check on the minute; the check starts the evening snapshot. We chose it after finding that GitHub's own alarm clock ran **hours late** every day for a week.
 
 ### The morning chain
 The three morning jobs run **one after another, each starting the next only when it is truly finished**:

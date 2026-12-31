@@ -186,6 +186,7 @@ EXPECTED_ARGS = {
     "daily": "run,daily,--require-snapshot-today",
     "weekly": "run,weekly,--require-snapshot-today",
     "backup": "backup,run",
+    "watch": "watch",
 }
 
 
@@ -211,6 +212,7 @@ def test_the_database_is_migrated_before_the_jobs_that_need_it_move() -> None:
             "deploy daily",
             "deploy weekly",
             "deploy backup",
+            "deploy watch",
         )
     ]
     assert order == sorted(order)
@@ -375,7 +377,7 @@ def test_the_api_moves_after_the_migration_and_nothing_makes_it_public_but_the_o
 def test_the_job_table_is_what_cloud_scheduler_and_healthchecks_both_read() -> None:
     rows = _jobs_conf()
     assert [job for job, *_ in rows] == [
-        "snapshot-morning", "snapshot-evening", "daily", "weekly", "backup"
+        "snapshot-morning", "daily", "weekly", "watch", "snapshot-evening", "backup"
     ]  # fmt: skip
     for job, cron, grace, _trigger in rows:
         assert len(cron.split()) == 5, job
@@ -437,10 +439,13 @@ def test_the_morning_chain_is_the_same_in_the_job_table_the_workflow_and_the_set
     lets each job start only that one. They must agree, or a hand-over fails at 06:17."""
     triggers = {job: trigger for job, _c, _g, trigger in _jobs_conf()}
     chain = {job: t.removeprefix("after ") for job, t in triggers.items() if t.startswith("after ")}
-    assert chain == {"daily": "snapshot-morning", "weekly": "daily"}
+    assert chain == {
+        "daily": "snapshot-morning", "weekly": "daily", "snapshot-evening": "watch"
+    }  # fmt: skip
     scheduled = {job for job, t in triggers.items() if t == "scheduler"}
-    # Nothing else runs on a clock; the backup is not part of the chain (ADR 0031).
-    assert scheduled == {"snapshot-morning", "snapshot-evening", "backup"}
+    # Nothing else runs on a clock; the backup is not part of the chain (ADR 0031). Google gives
+    # three free schedules, so a fourth costs money.
+    assert scheduled == {"snapshot-morning", "watch", "backup"}
 
     nxt = {job: call[5] for job, call in _deploy_calls().items()}
     downstream = {

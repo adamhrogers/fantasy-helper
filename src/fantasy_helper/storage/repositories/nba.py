@@ -297,6 +297,16 @@ def box_scores(
     return list(session.scalars(query.order_by(PlayerGameStatRow.game_date)))
 
 
+def games_of(session: Session, day: date, player_ids: Sequence[UUID]) -> dict[UUID, UUID]:
+    """Player -> the game his box score row for that day belongs to, whether he played or sat."""
+    rows = session.execute(
+        select(PlayerGameStatRow.player_id, PlayerGameStatRow.game_id).where(
+            PlayerGameStatRow.game_date == day, PlayerGameStatRow.player_id.in_(player_ids)
+        )
+    )
+    return {pid: game for pid, game in rows}
+
+
 def played_before(session: Session, season: int, day: date) -> set[UUID]:
     """Everyone with a game played this season before that day."""
     return set(

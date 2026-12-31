@@ -4,7 +4,7 @@ import json
 import re
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -25,10 +25,17 @@ from fantasy_helper.facts.weekly import BENCHED
 from fantasy_helper.identity.crosswalk import Resolver
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.pipeline.fixtures import NEWS_FIXTURE, NEWS_PLAYER
-from fantasy_helper.pipeline.ingest import phone_summary, run_ingest
+from fantasy_helper.pipeline.ingest import LeagueResult, phone_summary, run_ingest
 from fantasy_helper.storage import crypto
 from fantasy_helper.storage.raw_store import LocalRawStore
-from fantasy_helper.storage.repositories import credentials, league_data, leagues, nba, users
+from fantasy_helper.storage.repositories import (
+    credentials,
+    league_data,
+    leagues,
+    nba,
+    players,
+    users,
+)
 from fantasy_helper.storage.tables import (
     InjuryObservationRow,
     LeagueSettingsVersionRow,
@@ -307,6 +314,146 @@ def test_an_unmatched_player_is_counted_by_team_and_by_the_days_he_started(
     for league in found:
         assert {team for team, _ in league.unresolved_starts} == {starter.team_external_id}
         assert sum(league.unresolved_by_team.values()) == league.unresolved_players
+
+
+def save_rosters(store: LocalRawStore, at: datetime, rosters: Any) -> None:
+    store.put(
+        source="sleeper", dataset=f"leagues/{SLEEPER_LEAGUE}/rosters", fetched_at=at,
+        body=json.dumps(rosters).encode(), meta={},
+    )  # fmt: skip
+
+
+def test_a_sleeper_day_is_put_together_from_the_lineups_saved_at_each_tip_off(
+    session: Session, tmp_path: Path
+) -> None:
+    owner = setup_owner(session)
+    store = seed_snapshots(tmp_path / "raw")
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+
+    def ingest() -> LeagueResult:
+        report = run_ingest(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+        (sleeper,) = [lg for lg in report.leagues if lg.league.platform is Platform.SLEEPER]
+        assert sleeper.failure is None
+        return sleeper
+
+    wednesday = date(2026, 11, 4)
+    found = ingest()
+    league_id = found.league.id
+    # Nothing was saved that day: nothing is made up from this morning's roster.
+    assert league_data.roster_on(session, league_id, wednesday) == []
+
+    games = nba.games_between(session, 2027, wednesday, wednesday)
+    tips = {team: tip for _, tip, _, home, away in games for team in (home, away)}
+    first, last = min(tips.values()), max(tips.values())
+    assert first < last
+    today = league_data.roster_on(session, league_id, date(2026, 11, 6))
+    slots = {pid: (team, slot) for team, pid, slot in today}
+    ids = players.external_ids(session, list(slots), "sleeper")
+    nba_team = {pid: t for pid, (_, t) in players.names_and_teams(session, list(slots)).items()}
+    played_in = nba.games_of(session, wednesday, list(slots))
+    tip_of = {game: tip for game, tip, _, _, _ in games}
+
+    def tip(pid: uuid.UUID) -> datetime | None:
+        return tip_of.get(played_in[pid]) if pid in played_in else tips.get(nba_team[pid] or "")
+
+    starters = [p for p, (_, slot) in slots.items() if slot not in ("BENCH", "IR")]
+    early = next(p for p in starters if tip(p) == first)
+    late = next(p for p in starters if tip(p) == last)
+    idle = next(p for p in starters if tip(p) is None)
+
+    now = json.loads((RECORDED / "sleeper_points" / "rosters.json").read_text())
+
+    def without(*gone: uuid.UUID) -> Any:
+        """The recorded rosters with these starters benched."""
+        rosters = json.loads(json.dumps(now))
+        for roster in rosters:
+            roster["starters"] = [
+                "0" if s in {ids[p] for p in gone} else s for s in roster["starters"]
+            ]
+        return rosters
+
+    minute = timedelta(minutes=1)
+    save_rosters(store, first - 14 * minute, without(early, late))
+    save_rosters(store, first + minute, without(late))  # started him a moment before his game
+    save_rosters(store, last - 14 * minute, without(early, late))  # benched again after it
+    save_rosters(store, last + minute, without(early))
+    save_rosters(store, last + 16 * minute, without(early, late, idle))
+    ingest()
+    lineup = {pid: slot for _, pid, slot in league_data.roster_on(session, league_id, wednesday)}
+    assert set(lineup) == set(slots)
+    assert lineup[early] == slots[early][1]
+    assert lineup[late] == slots[late][1]
+    assert lineup[idle] == slots[idle][1]  # no game: the last save used, not the last there is
+    # Today's own roster is still the one read this morning.
+    assert league_data.roster_on(session, league_id, date(2026, 11, 6)) == today
+
+    # The league had one starting slot fewer that day: the slots are read from that day's answer.
+    settings = json.loads((RECORDED / "sleeper_points" / "league.json").read_text())
+    settings["roster_positions"].remove("C")
+    store.put(
+        source="sleeper", dataset=f"leagues/{SLEEPER_LEAGUE}/league", fetched_at=first,
+        body=json.dumps(settings).encode(), meta={},
+    )  # fmt: skip
+    ingest()
+    on_day = league_data.roster_on(session, league_id, wednesday)
+    assert "C" in {slot for _, slot in slots.values()}
+    assert "C" not in {slot for _, _, slot in on_day}
+
+
+@pytest.mark.parametrize("body", [{"error": "busy"}, []])
+def test_a_save_that_cant_be_read_costs_the_day_and_not_the_league(
+    session: Session, tmp_path: Path, body: Any
+) -> None:
+    owner = setup_owner(session)
+    store = seed_snapshots(tmp_path / "raw")
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+    save_rosters(store, datetime(2026, 11, 6, 3, 1, tzinfo=UTC), body)  # the 10 PM game's save
+    report = run_ingest(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+    (found,) = [lg for lg in report.leagues if lg.league.platform is Platform.SLEEPER]
+    assert found.failure is None
+    assert found.roster_entries
+    assert found.old_lineups == 1  # said on the phone, not passed over
+    assert league_data.roster_on(session, found.league.id, date(2026, 11, 5)) == []
+
+
+def test_a_sleeper_player_dropped_before_his_game_is_on_no_team_that_day(
+    session: Session, tmp_path: Path
+) -> None:
+    owner = setup_owner(session)
+    store = seed_snapshots(tmp_path / "raw")
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+    rosters = json.loads((RECORDED / "sleeper_points" / "rosters.json").read_text())
+    gone = rosters[0]["starters"][0]
+    save_rosters(store, datetime(2026, 11, 5, 11, 17, tzinfo=UTC), rosters)  # that morning
+
+    def ingest() -> tuple[LeagueResult, str]:
+        report = run_ingest(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+        (sleeper,) = [lg for lg in report.leagues if lg.league.platform is Platform.SLEEPER]
+        _, problems = phone_summary(report, attempts=1)
+        assert bool(sleeper.old_lineups) == any("near the start" in w for w in report.warnings)
+        return sleeper, " ".join(problems)
+
+    # Only the morning's save: it stands in, and says so.
+    found, problems = ingest()
+    assert found.old_lineups == 1  # the one game that night
+    assert "1 of last night's games have no Sleeper lineup saved near the start" in problems
+
+    rosters[0]["starters"][0] = "0"
+    rosters[0]["players"].remove(gone)
+    for hour in range(17, 30):  # noon to midnight Eastern, on the hour
+        at = datetime(2026, 11, 5, tzinfo=UTC) + timedelta(hours=hour)
+        save_rosters(store, at, rosters)
+    found, problems = ingest()
+    assert found.old_lineups == 0
+    assert "Sleeper lineup" not in problems
+    dropped = players.resolve_external(session, "sleeper", [gone])[gone]
+
+    def on(day: date) -> set[uuid.UUID]:
+        return {pid for _, pid, _ in league_data.roster_on(session, found.league.id, day)}
+
+    assert dropped not in on(date(2026, 11, 5))
+    assert dropped in on(date(2026, 11, 6))
+    assert len(on(date(2026, 11, 5))) == len(on(date(2026, 11, 6))) - 1
 
 
 def test_a_projection_pull_with_no_rows_is_read_once(session: Session, tmp_path: Path) -> None:
