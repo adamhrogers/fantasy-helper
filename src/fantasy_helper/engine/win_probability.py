@@ -1,20 +1,32 @@
 """Matchup win probability: a normal approximation over the sum of started games. Pure."""
 
 import math
+from collections.abc import Sequence
 
 from fantasy_helper.engine.distributions import normal_cdf
 
-# How many spreads from the projection hold 8 finals in 10. Measured on seven finished weeks
-# (ADR 0066), because the spread itself is too narrow: it would be 1.28 if it were right.
-LIKELY_SPREADS = 1.7
-LOCK_IN_LIKELY_SPREADS = 2.4
+LIKELY_SPREADS = 1.2816  # 8 in 10 of a normal's results are within this many spreads
+
+# The spread of the games alone is too narrow: players counted as sure to play sit, and lineups
+# change during the week. So it is widened by how far finals really land from the projection. These
+# are where every league starts, measured on 35 finished matchups in a league of each kind, and
+# each league's own finished matchups then move it (ADR 0068).
+START_WIDENING = 1.3
+LOCK_IN_START_WIDENING = 2.0
+START_MATCHUPS = 35  # how many finished matchups the starting number counts as
 
 
-def likely_range(
-    mean: float, sd: float, banked: float | None = None, *, lock_in: bool = False
-) -> tuple[float, float]:
+def spread_widening(misses: Sequence[float], *, lock_in: bool) -> float:
+    """What to multiply a week's spread by. `misses` has one number for each finished matchup in
+    the league: its squared miss over the variance the games alone gave it (1 when that is right).
+    """
+    start = LOCK_IN_START_WIDENING if lock_in else START_WIDENING
+    return math.sqrt((START_MATCHUPS * start**2 + sum(misses)) / (START_MATCHUPS + len(misses)))
+
+
+def likely_range(mean: float, sd: float, banked: float | None = None) -> tuple[float, float]:
     """The final totals to expect 8 times in 10. Points already banked can't be lost."""
-    reach = (LOCK_IN_LIKELY_SPREADS if lock_in else LIKELY_SPREADS) * sd
+    reach = LIKELY_SPREADS * sd
     return (mean - reach if banked is None else max(mean - reach, banked)), mean + reach
 
 

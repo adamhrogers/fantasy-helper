@@ -78,7 +78,7 @@ from fantasy_helper.pipeline.retry import classify_exception, outcome
 from fantasy_helper.pipeline.season_calls import season_calls
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
-from fantasy_helper.pipeline.weekly import WeekForecast, log_odds, week_forecast
+from fantasy_helper.pipeline.weekly import WeekForecast, every_matchup, log_odds, week_forecast
 from fantasy_helper.pipeline.what_if import can_recalculate, dump_week
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.daily import (
@@ -92,7 +92,13 @@ from fantasy_helper.reports.moves import daily_move_cards
 from fantasy_helper.reports.recap import recap_cards
 from fantasy_helper.reports.season import season_cards, season_view
 from fantasy_helper.storage.raw_store import RawStore
-from fantasy_helper.storage.repositories import league_data, leagues, nba, read_models
+from fantasy_helper.storage.repositories import (
+    league_data,
+    leagues,
+    nba,
+    read_models,
+    team_forecasts,
+)
 from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import PlayerGameStatRow
 
@@ -137,6 +143,8 @@ class LeagueDaily:
     # a retry if a retry can help): the calls, cards and report never depend on them.
     odds: Recommendation | None = None
     odds_failure: FailureKind | None = None
+    # Every matchup's forecast, saved to learn how wide one should be (ADR 0068). Same as above.
+    forecasts_failure: FailureKind | None = None
     screen_failure: FailureKind | None = None
     # The week the sheet's moves were scored from, sorted by player ID (None in lock-in leagues):
     # the AI step works out the lineups its picks are graded against from it (ADR 0052).
@@ -169,6 +177,7 @@ class DailyResult:
             + [lg.moves_failure for lg in self.leagues]
             + [lg.season_failure for lg in self.leagues]
             + [lg.odds_failure for lg in self.leagues]
+            + [lg.forecasts_failure for lg in self.leagues]
             + [lg.screen_failure for lg in self.leagues]
         )
         return sum(1 for f in parts if f is not None and f.retryable)
@@ -300,6 +309,7 @@ def _league_daily(
         out.odds, out.odds_failure = locked.odds, locked.forecast_failure
     season: SeasonView | None = None
     if week.sheet is not None and not out.held:
+        _save_forecasts(session, out, week.sheet, now)
         to_lock = frozenset(
             m.player_id
             for c in ([] if locked is None else locked.calls)
@@ -389,7 +399,9 @@ def _load_week(
 ) -> _Week:
     try:
         with session.begin_nested():
-            return _Week(load_weekly(session, league, now=now, box_scores=box_scores))
+            return _Week(
+                load_weekly(session, league, now=now, box_scores=box_scores, all_teams=True)
+            )
     except MissingFactsError:
         return _Week(missing=True)
     except Exception as exc:
@@ -490,6 +502,27 @@ def _forecast(out: LeagueDaily, ws: WeeklySheet) -> WeekForecast | None:
             kind=out.odds_failure.value,
         )
         return None
+
+
+def _save_forecasts(session: Session, out: LeagueDaily, ws: WeeklySheet, now: datetime) -> None:
+    """Every matchup's forecast this morning, to compare with its final later (ADR 0068). A held
+    league saves none: its data is in doubt."""
+    try:
+        with session.begin_nested():
+            team_forecasts.replace_day(
+                session,
+                out.league.id,
+                now.astimezone(NBA_TIMEZONE).date(),
+                ws.week,
+                every_matchup(ws),
+            )
+    except Exception as exc:
+        out.forecasts_failure = classify_exception(exc)
+        log.error(
+            "forecasts_not_saved",
+            platform=out.league.platform.value,
+            kind=out.forecasts_failure.value,
+        )
 
 
 def _held_forecast(out: LeagueDaily, ws: WeeklySheet) -> WeekForecast | None:
@@ -841,6 +874,10 @@ def daily_summary(result: DailyResult, attempts: int) -> tuple[str, list[str]]:
     for part, failures in (
         ("the rest of season adds failed", [lg.season_failure for lg in result.leagues]),
         ("the matchup forecast or its call failed", [lg.odds_failure for lg in result.leagues]),
+        (
+            "saving every matchup's forecast failed",
+            [lg.forecasts_failure for lg in result.leagues],
+        ),
         ("the main screen's data failed", [lg.screen_failure for lg in result.leagues]),
     ):
         broken = Counter(

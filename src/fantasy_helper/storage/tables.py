@@ -311,6 +311,24 @@ class MatchupRow(Base):
     )
 
 
+class TeamForecastRow(Base):
+    """Each team's projected matchup total, one row a morning, for every matchup in a points
+    league and not only the user's. Finished weeks are compared with these to learn how wide a
+    forecast should be (ADR 0068). Never shown."""
+
+    __tablename__ = "team_forecasts"
+
+    league_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("leagues.id", ondelete="CASCADE"), primary_key=True
+    )
+    for_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    team_external_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    opponent_external_id: Mapped[str] = mapped_column(Text)
+    period: Mapped[int] = mapped_column(Integer)
+    points: Mapped[float] = mapped_column(Float)
+    variance: Mapped[float] = mapped_column(Float)  # of the games alone, before any widening
+
+
 class TransactionRow(Base):
     """Items keep each platform's own player IDs; identity resolves them when read, so a
     corrected crosswalk link never means rewriting transaction history."""

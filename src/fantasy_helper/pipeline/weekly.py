@@ -91,6 +91,7 @@ from fantasy_helper.reports.weekly import weekly_report
 from fantasy_helper.storage.raw_store import RawStore
 from fantasy_helper.storage.repositories import leagues, nba, read_models, recommendations
 from fantasy_helper.storage.repositories import reports as saved_reports
+from fantasy_helper.storage.repositories.team_forecasts import TeamForecast
 from fantasy_helper.storage.tables import PlayerGameStatRow
 
 log = get_logger(__name__)
@@ -372,7 +373,7 @@ def _ranges(ws: WeeklySheet, m: FactMatchup | None) -> tuple[PointRange, PointRa
     def around(points: float, sd: float, banked: float | None, team: TeamWeek) -> PointRange:
         if lock_in:  # what is settled is the locked games
             banked = sum(p.locked_points or 0.0 for p in team.active)
-        low, high = likely_range(points, sd, banked, lock_in=lock_in)
+        low, high = likely_range(points, sd, banked)
         return PointRange(low=round(min(low, points), 1), high=round(high, 1))
 
     return (
@@ -405,6 +406,34 @@ def week_forecast(ws: WeeklySheet) -> WeekForecast:
         swings=_swings(ws, mine, theirs) if ranges is not None else (),
         ranges=ranges,
     )
+
+
+def every_matchup(ws: WeeklySheet) -> list[TeamForecast]:
+    """Both teams' projected totals in every matchup this week that has a chance to win, for a
+    week loaded with every team. The variance is the games' alone, before any widening."""
+    teams = {t.team_external_id: t for t in (ws.mine, ws.opponent, *ws.others) if t is not None}
+    found = []
+    for pair in ws.pairings:
+        if not all(team in teams for team in pair):
+            continue
+        # Mine first, when it's my matchup: my untapped locks mean something else (ADR 0037).
+        first, second = sorted(pair, key=lambda t: t != ws.mine.team_external_id)
+        a, b = team_by_player_id(teams[first]), team_by_player_id(teams[second])
+        weeks = (
+            _project(ws, a, True, opponent=first != ws.mine.team_external_id),
+            _project(ws, b, True, opponent=True),
+        )
+        view = replace(
+            ws, my_banked=ws.banked_by_team.get(first), their_banked=ws.banked_by_team.get(second)
+        )
+        m = _matchup(view, b, *weeks)
+        if m.win_probability is None:
+            continue
+        found += [
+            TeamForecast(first, second, m.my_points, weeks[0].variance),
+            TeamForecast(second, first, m.their_points, weeks[1].variance),
+        ]
+    return found
 
 
 def _swings(
@@ -585,19 +614,20 @@ def _matchup(
         lineup = [p for p in opponent.active if p.slot not in BENCHED]
         starters = len(lineup)
         untold = sum(1 for p in lineup if p.played_points and p.locked_points is None)
+    # The games alone make every forecast too sure of itself, so their spread is widened by how far
+    # this league's finals have really landed from the projection (ADR 0068).
+    my_var, their_var = (week.variance * ws.widening**2 for week in (mine, theirs))
     return FactMatchup(
         opponent=opponent.name,
         my_points=round(my_total, 1),
-        my_sd=round(math.sqrt(mine.variance), 1),
+        my_sd=round(math.sqrt(my_var), 1),
         their_points=round(their_total, 1),
-        their_sd=round(math.sqrt(theirs.variance), 1),
+        their_sd=round(math.sqrt(their_var), 1),
         my_banked=None if whole_week or lock_in or my_banked is None else round(my_banked, 1),
         their_banked=(
             None if whole_week or lock_in or their_banked is None else round(their_banked, 1)
         ),
-        win_probability=round(
-            win_probability(my_total, mine.variance, their_total, theirs.variance), 3
-        )
+        win_probability=round(win_probability(my_total, my_var, their_total, their_var), 3)
         if known
         else None,
         their_untold=untold,

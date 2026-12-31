@@ -101,13 +101,14 @@ BACKED_UP: frozenset[str] = frozenset(
         "runs",
         "brain_attempts",
         "takes",
+        "team_forecasts",
     }
 )
 
 # Backed-up tables that a later migration added, with that migration's revision. A backup taken
 # before it has no file for the table and a database restored at that revision has no such
 # table, so both are left out for it: an older backup still verifies and restores.
-ADDED_AT: dict[str, str] = {"brain_attempts": "0010", "takes": "0013"}
+ADDED_AT: dict[str, str] = {"brain_attempts": "0010", "takes": "0013", "team_forecasts": "0019"}
 
 # The same for a column a later migration added to a backed-up table that already existed. (An
 # older one, `reports.notified_at`, came before the first backup.)
