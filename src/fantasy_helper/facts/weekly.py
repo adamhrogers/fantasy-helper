@@ -17,7 +17,7 @@ scored by this league's rules and given a spread from the player's own box score
 """
 
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from uuid import UUID
@@ -163,10 +163,12 @@ def load_weekly(
     box_scores: Sequence[PlayerGameStatRow] | None = None,
     all_teams: bool = False,
     news: GameNews = NO_NEWS,
+    joined_late: Set[UUID] = frozenset(),
 ) -> WeeklySheet:
     """`box_scores` lets a run load the season's box scores once for every league. `all_teams`
     also builds every other rostered team (`others`) and what each matchup has banked; their players
-    are already loaded, so it adds one small query, and their games' distributions."""
+    are already loaded, so it adds one small query, and their games' distributions. `joined_late`
+    are the players added today after their game had started."""
     rules_row = league_data.latest_rules(session, league.id)
     calendar = nba.matchup_calendar(session, league.season, league.platform)
     if rules_row is None or calendar is None or league.my_team_external_id is None:
@@ -232,8 +234,8 @@ def load_weekly(
         games = []
         no_projection: list[date] = []
         for tip, day in sorted(games_by_team.get(team or "", [])):
-            if slot == FREE_AGENT and tip <= now:
-                continue  # a free agent can't be added in time for a game that's started
+            if (slot == FREE_AGENT or pid in joined_late) and tip <= now:
+                continue  # added too late for a game that's started
             settled = news.chance(pid, day)
             plays = chances.get(pid, 1.0) if settled is None else settled
             projection = book.for_game(pid, day)

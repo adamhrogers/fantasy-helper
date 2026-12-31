@@ -11,9 +11,9 @@ All of a league is updated or none of it, so a failure leaves the last numbers a
 tries again.
 """
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Sequence, Set
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -71,6 +71,7 @@ from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import PlayerGameStatRow
 
 log = get_logger(__name__)
+CHECK_EVERY = timedelta(minutes=15)
 LIVE_PRODUCER = Producer(agent_setup=LIVE_SETUP, models=(), prompt_version="live-v1")
 
 Roster = list[tuple[RosterEntryRecord, UUID]]
@@ -135,7 +136,9 @@ def update_league(
         return False
     before: dict[UUID, Spot] = _spots(league_data.latest_rosters(session, league.id))
     after = before
+    earlier = () if screen.live is None else screen.live.changes
     if roster is not None:
+        roster = _as_started(session, league, roster, before, now)
         after = _spots([(e.team_external_id, pid, e.slot) for e, pid in roster])
         if after != before:
             league_data.replace_roster(session, league.id, now.today, roster)
@@ -147,13 +150,15 @@ def update_league(
         return False
     if any(c.kind is LiveKind.ADDED and c.mine for c in found.lines):
         load_adds()
-    fresh, week = _work_out(session, league, user, screen, now)
+    added = {c.player_id: c.at for c in (*found.lines, *earlier) if c.kind is LiveKind.ADDED}
+    begun = _begun(session, league, set(added), now)
+    joined_late = {pid for pid, at in added.items() if pid in begun and at > begun[pid]}
+    fresh, week = _work_out(session, league, user, screen, now, joined_late)
     shown = _merge(screen, fresh, found, after, league.my_team_external_id, now)
     saved_week = dump_week(week) if can_recalculate(shown) else None
     shown = shown.model_copy(update={"can_recalculate": saved_week is not None})
     if all(c.kind is LiveKind.RULED_OUT for c in found.lines) and _same_numbers(screen, shown):
         # The report confirmed what the numbers already counted: note it, and say nothing.
-        earlier = () if screen.live is None else screen.live.changes
         quiet = LiveUpdate(at=now.at, changes=earlier, ruled_out=found.ruled_out)
         if screen.live is not None:
             quiet = quiet.model_copy(update={"at": screen.live.at})
@@ -171,6 +176,40 @@ def update_league(
 
 def _spots(rosters: Sequence[tuple[str, UUID, str]]) -> dict[UUID, Spot]:
     return {pid: (team, slot) for team, pid, slot in rosters}
+
+
+def _begun(
+    session: Session, league: League, player_ids: Set[UUID], now: Now
+) -> dict[UUID, datetime]:
+    """Which of these players' games today have begun, and since when a move is too late for one.
+    The first check after a start shows the lineup as it was then, so that's from the next one."""
+    if not player_ids:
+        return {}
+    games = nba.games_between(session, league.season, now.today, now.today)
+    begun = {
+        team: tip + CHECK_EVERY
+        for _, tip, _, *teams in games
+        for team in teams
+        if tip + CHECK_EVERY < now.at
+    }
+    teams = players.names_and_teams(session, sorted(player_ids))
+    return {pid: begun[team] for pid, (_, team) in teams.items() if team in begun}
+
+
+def _as_started(
+    session: Session, league: League, roster: Roster, before: dict[UUID, Spot], now: Now
+) -> Roster:
+    """The rosters, with a player benched or started after his game began where he was at its start:
+    that's where today's game counts. Tomorrow's report has him where he is."""
+    moved = {
+        pid: before[pid][1]
+        for e, pid in roster
+        if pid in before and before[pid][0] == e.team_external_id and before[pid][1] != e.slot
+    }
+    begun = _begun(session, league, set(moved), now)
+    return [
+        (e.model_copy(update={"slot": moved[pid]}) if pid in begun else e, pid) for e, pid in roster
+    ]
 
 
 def _changes(
@@ -282,10 +321,17 @@ def _moved(
 
 
 def _work_out(
-    session: Session, league: League, user: User, morning: LeagueScreen, now: Now
+    session: Session,
+    league: League,
+    user: User,
+    morning: LeagueScreen,
+    now: Now,
+    joined_late: Set[UUID],
 ) -> tuple[LeagueScreen, WeeklySheet]:
     box_scores = now.box_scores(league.season)
-    ws = load_weekly(session, league, now=now.at, box_scores=box_scores, news=now.news)
+    ws = load_weekly(
+        session, league, now=now.at, box_scores=box_scores, news=now.news, joined_late=joined_late
+    )
     checked = preflight(session, league, None, ws)
     if checked.held:
         raise LeagueHeldError(checked.held)

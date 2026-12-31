@@ -409,6 +409,39 @@ def test_a_starter_benched_in_a_lock_in_league_stops_counting(session: Session) 
     assert "Player A" not in {s.name for s in after.locks.mine}
 
 
+def test_a_starter_benched_after_his_game_began_still_counts_today(session: Session) -> None:
+    """Thursday's game starts at 7:30 PM Eastern (00:30 UTC). The 7:31 check still sees who
+    started it; from 7:46 on a move is for tomorrow."""
+    world = build_world(session, lock_in=True)
+    add_thursday_and_friday(session, world)
+    before = morning(session, world)
+    benched = roster_with(session, world, A=("1", "BENCH"))
+    assert not check(session, world, roster=benched, minutes=4 * 60)  # 8:01 PM
+    assert screen_of(session, world) == before
+    assert not check(session, world, roster=benched, minutes=4 * 60 + 15)
+
+
+def test_a_player_added_after_his_game_began_doesnt_get_tonights_points(session: Session) -> None:
+    world = streaming_world(session)
+    before = morning(session, world)
+    assert before.matchup is not None
+    roster = roster_with(session, world, I=("1", "UTIL"))
+    with session.begin_nested() as early:
+        assert check(session, world, roster=roster)
+        in_time = screen_of(session, world).matchup
+        early.rollback()
+    assert check(session, world, roster=roster, minutes=4 * 60)
+    late = screen_of(session, world).matchup
+    assert in_time is not None
+    assert late is not None
+    assert before.matchup.my_points < late.my_points < in_time.my_points
+    # The next change, two checks later, still knows he joined late.
+    assert check(session, world, news(world, A={FRI: MAYBE}), roster, minutes=4 * 60 + 30)
+    after = screen_of(session, world).matchup
+    assert after is not None
+    assert after.my_points < late.my_points
+
+
 # --------------------------------------------------------------------------- when not to
 
 
