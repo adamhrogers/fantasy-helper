@@ -68,8 +68,11 @@ def _side(board: Board, whose: Whose, scores: Sequence[AddScore]) -> list[str]:
 
 
 def _line(label: str, line: scoreboard.Line, whose: Whose) -> list[str]:
-    out = [f"  {label}: {_mean(line.mean)}"]
-    if line.other is not None and line.lead is not None:
+    if whose is Whose.CARTER_DAILY and line.lead is not None:  # no drop, so only the lead counts
+        out = [f"  {label}, lead over {COMPARED_WITH[whose]}: {_mean(line.lead)}"]
+    else:
+        out = [f"  {label}: {_mean(line.mean)}"]
+    if whose is not Whose.CARTER_DAILY and line.other is not None and line.lead is not None:
         out.append(f"    {COMPARED_WITH[whose]}: {_value(line.other)}; lead {_mean(line.lead)}")
     if line.missing:
         out.append(f"    not scored: {_reasons(line.missing)}")

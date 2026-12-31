@@ -124,6 +124,14 @@ def test_carters_pick_counts_again_after_seven_days() -> None:
     assert repeats == 3
 
 
+def test_standing_pat_on_other_players_is_another_call() -> None:
+    def pat(*about: UUID) -> Add:
+        return add(whose=Whose.CARTER_CHAT, swap=Swap(None, None), about=frozenset(about))
+
+    kept, repeats = count_once([pat(A, B), pat(A, C), pat(B, A)])
+    assert (len(kept), repeats) == (2, 1)
+
+
 # ------------------------------------------------------------------------------- takes
 
 SEASON = TakeWindow(MOVE, datetime(2027, 4, 12, tzinfo=UTC), short=False)
@@ -133,7 +141,7 @@ def take(points: list[float], sign: int | None = 1, now: datetime = LATER, short
          expected: float = 20.0) -> TakeScore:  # fmt: skip
     window = TakeWindow(MOVE, MOVE + timedelta(days=7), True) if short else SEASON
     games = {A: [g(i + 1, p) for i, p in enumerate(points)]}
-    return score_take(A, sign, window, {A: expected}, frozenset(), games, now)
+    return score_take(A, sign, window, {A: expected}, frozenset(), games, now, now.date())
 
 
 @pytest.mark.parametrize(
@@ -167,7 +175,7 @@ def test_only_games_he_played_inside_the_take_count() -> None:
     games = {A: [Game(MOVE - timedelta(hours=1), True, 99.0), *(g(d, 30) for d in (1, 2, 3)),
                  g(4, None), g(9, 99)]}  # fmt: skip
     window = TakeWindow(MOVE, MOVE + timedelta(days=7), True)
-    s = score_take(A, 1, window, {A: 20.0}, frozenset(), games, LATER)
+    s = score_take(A, 1, window, {A: 20.0}, frozenset(), games, LATER, DEC_7)
     assert (s.actual, s.games, s.over) == (30, 3, True)
 
 
@@ -182,7 +190,20 @@ def test_the_luck_check_is_how_often_anyone_would_have_been_right() -> None:
     games = {p: [g(d, x) for d in range(1, 6)] for p, x in zip(others, points, strict=True)}
     games[A] = [g(d, 25) for d in range(1, 6)]
     judged = frozenset({A, *others[:3]})
-    s = score_take(A, 1, SEASON, dict.fromkeys(games, 20.0), judged, games, LATER)
+    s = score_take(A, 1, SEASON, dict.fromkeys(games, 20.0), judged, games, LATER, DEC_7)
     assert s.luck == 2 / 4  # him and the first
     total = tally([s, take([30.0] * 2)])
     assert (total.n, total.luck, total.counts[Verdict.RIGHT]) == (1, 0.5, 1)
+
+
+def test_a_take_isnt_final_until_its_last_day_is_loaded() -> None:
+    window = TakeWindow(MOVE, MOVE + timedelta(days=7), True)  # ends Dec 8, 10 AM Eastern
+    games = {A: [g(1, 30), g(3, 30)]}
+
+    def final(now: datetime, through: date) -> NoVerdict | None:
+        return score_take(A, 1, window, {A: 20.0}, frozenset(), games, now, through).why
+
+    dec_9 = datetime(2026, 12, 9, 13, tzinfo=UTC)
+    assert final(window.end + timedelta(hours=1), date(2026, 12, 8)) is NoVerdict.EARLY
+    assert final(dec_9, DEC_7) is NoVerdict.EARLY
+    assert final(dec_9, date(2026, 12, 8)) is NoVerdict.FEW_GAMES

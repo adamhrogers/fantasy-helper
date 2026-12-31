@@ -125,7 +125,8 @@ class World:
         return saved.id
 
     def call(self, key: str, claim: Swap, other: Swap, *, at: datetime = MORNING,
-             producer: Producer = ENGINE_PRODUCER, league: UUID | None = None) -> None:  # fmt: skip
+             producer: Producer = ENGINE_PRODUCER, league: UUID | None = None,
+             kind: CallType = CallType.ADD_DROP) -> None:  # fmt: skip
         def moves(s: Swap) -> Claim:
             pairs = ((Action.ADD, s.added), (Action.DROP, s.dropped))
             return Claim(text="x", moves=tuple(Move(action=a, player_id=p) for a, p in pairs if p))
@@ -133,12 +134,16 @@ class World:
         tip = at + timedelta(hours=1)
         registry.record(self.session, Recommendation(
             created_at=at, league_id=league or self.points, user_id=self.owner,
-            platform=Platform.ESPN, format=LeagueFormat.POINTS, call_type=CallType.ADD_DROP,
+            platform=Platform.ESPN, format=LeagueFormat.POINTS, call_type=kind,
             claim=moves(claim), expected_value=1.0, confidence=0.6, baseline_call=moves(other),
             inputs=CallInputs(projection_snapshot_ids=(), settings_version=1), producer=producer,
             outcome_window=OutcomeWindow(start=tip, end=tip + timedelta(days=7)),
             first_tip_utc=tip,
         ), key)  # fmt: skip
+
+    def on_team(self, name: str) -> tuple[RosterEntryRecord, UUID]:
+        key = PlayerKey(source=IdSource.ESPN, external_id=name)
+        return RosterEntryRecord(team_external_id="T1", slot="UTIL", player=key), self.p[name]
 
     def pickup(self, n: str, added: list[str], dropped: list[str], at: datetime, *,
                waiver: bool = False, league: UUID | None = None,
@@ -181,14 +186,22 @@ def test_adds_go_to_their_side_and_everything_left_out_is_counted(
         w.call(f"live:{add}", Swap(add, drop), Swap(None, None), producer=live)
         kept = ai_key("baseline", day, season_add_key(day, add, drop))
         w.call(kept, Swap(add, drop), Swap(None, None), producer=CARTER)
+        # Players merged since: the add can't be scored, or only its comparison can't.
+        gone = uuid4()
+        w.call(season_add_key(day, star, gone), Swap(star, gone), Swap(other, gone))
+        w.call(season_add_key(day, star, drop), Swap(star, drop), Swap(gone, drop))
+        # A streaming move is logged on Monday only, and followed on Thursday.
+        w.call(f"stream:3:{star}:{other}", Swap(star, other), Swap(None, None),
+               kind=CallType.STREAM)  # fmt: skip
+        w.pickup("9", ["Star"], ["Other"], MORNING + timedelta(days=3))
+        # Dropped and claimed back the same day: that morning's roster still had him.
+        league_data.replace_roster(session, w.points, day - timedelta(days=1), [w.on_team("Other")])
+        league_data.replace_roster(session, w.points, day, [w.on_team("Other")])
         # Mine: a free agent the app had named, a waiver that went through on Nov 4, and leftovers.
         after = MORNING + timedelta(hours=3)
         w.pickup("1", ["Add"], ["Drop"], after)
         w.pickup("2", ["Other"], ["Drop"], after, waiver=True)
-        league_data.replace_roster(session, w.points, date(2026, 11, 4), [
-            (RosterEntryRecord(team_external_id="T1", slot="UTIL",
-                               player=PlayerKey(source=IdSource.ESPN, external_id="Other")), other)
-        ])  # fmt: skip
+        league_data.replace_roster(session, w.points, date(2026, 11, 4), [w.on_team("Other")])
         w.pickup("3", ["Star"], ["Drop"], after, waiver=True)  # never on a saved roster
         w.pickup("4", ["Star"], [], after)
         w.pickup("5", ["Star", "Other"], ["Drop"], after)
@@ -200,7 +213,7 @@ def test_adds_go_to_their_side_and_everything_left_out_is_counted(
         board = scoreboard_data.load(session, owner, NOW)
 
     by = {(s.add.whose, s.add.swap.added): s for s in board.adds}
-    assert len(by) == len(board.adds) == 6
+    assert len(by) == len(board.adds) == 8
     # Nov 2 to 8 has games on the 2nd, 4th, 6th and 8th.
     numbers = by[Whose.NUMBERS, add]
     assert (numbers.week.value, numbers.since.value) == (4 * 18, 18)
@@ -220,17 +233,20 @@ def test_adds_go_to_their_side_and_everything_left_out_is_counted(
     # From Nov 4: the 4th, 6th, 8th and 10th.
     assert (waiver.week.value, waiver.add.suggested) == (12, False)
     assert waiver.add.start == datetime(2026, 11, 4, 5, tzinfo=UTC)
+    assert by[Whose.YOU, star].add.suggested
+    assert by[Whose.NUMBERS, star].add.other is None
     assert board.left_out == {
-        Whose.NUMBERS: {Why.REPEAT: 1, Why.CATEGORIES: 1},
+        Whose.NUMBERS: {Why.REPEAT: 1, Why.CATEGORIES: 1, Why.UNKNOWN_PLAYER: 1,
+                        Why.UNKNOWN_OTHER: 1},
         Whose.YOU: {Why.NO_TIME: 1, Why.NO_DROP: 1, Why.SEVERAL: 1, Why.UNKNOWN_PLAYER: 1,
                     Why.CATEGORIES: 1},
     }  # fmt: skip
     assert board.not_adds == {Why.LIVE: 1, Why.KEPT: 1}
 
     text = "\n".join(scoreboard_text.lines(board, NOW, every=True))
-    assert "YOU: 2 adds" in text
-    assert "the app had named him that morning: 1" in text
-    assert "since the numbers' first add in that league, first 7 days, points in all: +42.0" in text
+    assert "YOU: 3 adds" in text
+    assert "the app had named him that morning: 2" in text
+    assert "since the numbers' first add in that league, first 7 days, points in all: +53.0" in text
     assert "the simple choice, best season average: +12.0 over 1; lead +60.0 over 1" in text
     assert "Saved add calls on nobody's side" in text
     assert "add Add, drop Drop: 7 days +72.0, since +18.0" in text

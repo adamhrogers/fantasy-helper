@@ -3,7 +3,8 @@ each handed to `scoreboard`'s rules. Reads only, saves nothing, makes no model c
 
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from contextlib import suppress
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from uuid import UUID
 
@@ -89,10 +90,11 @@ def load(session: Session, owner_id: UUID, now: datetime) -> Board:
     for row in calls:
         if row.call_type == CallType.ADD_DROP.value:
             _read_call(row, found, unscored, lock_in)
-    suggested = _suggested(calls)
+    suggested = _Suggested(calls)
     for league in leagues.values():
         _read_pickups(session, league, found, unscored, lock_in, suggested)
 
+    names = _keep_known(session, found)
     kept: list[Add] = []
     by_whose: dict[Whose, list[Add]] = defaultdict(list)
     for add in found.adds:
@@ -109,7 +111,7 @@ def load(session: Session, owner_id: UUID, now: datetime) -> Board:
     for lid in {a.league_id for a in kept}:
         box = boxes[leagues[lid].season]
         his = [a for a in kept if a.league_id == lid]
-        wanted = {p for a in his for s in (a.swap, a.other) if s for p in (s.added, s.dropped) if p}
+        wanted = {p for a in his for s in (a.swap, a.other) for p in _players(s)}
         games = box.games(scoring[lid], wanted)
         scores += [scoreboard.score_add(a, games, now, box.through) for a in his]
     scores.sort(key=lambda s: (s.add.start, str(s.add.swap.added)))
@@ -119,8 +121,6 @@ def load(session: Session, owner_id: UUID, now: datetime) -> Board:
     graded = _score_takes(
         session, saved, None if take_league is None else scoring[take_league.id], boxes, now
     )
-    ids = {p for a in kept for s in (a.swap, a.other) if s for p in (s.added, s.dropped) if p}
-    names = {pid: name for pid, (name, _) in players.names_and_teams(session, list(ids)).items()}
     first: dict[UUID, datetime] = {}
     for add in kept:
         if add.whose is Whose.NUMBERS:
@@ -137,6 +137,28 @@ def load(session: Session, owner_id: UUID, now: datetime) -> Board:
         leagues=leagues,
         names=names,
     )
+
+
+def _players(swap: Swap | None) -> list[UUID]:
+    return [] if swap is None else [p for p in (swap.added, swap.dropped) if p is not None]
+
+
+def _keep_known(session: Session, found: _Found) -> dict[UUID, str]:
+    """Drop the adds naming a player who has since been merged into another: a saved call keeps the
+    old ID (ADR 0041), so his games would look missed. Returns everyone's name."""
+    ids = {p for a in found.adds for s in (a.swap, a.other) for p in _players(s)}
+    names = {pid: name for pid, (name, _) in players.names_and_teams(session, list(ids)).items()}
+    known = []
+    for add in found.adds:
+        if any(p not in names for p in _players(add.swap)):
+            found.left_out[add.whose][Why.UNKNOWN_PLAYER] += 1
+        elif any(p not in names for p in _players(add.other)):
+            found.left_out[add.whose][Why.UNKNOWN_OTHER] += 1
+            known.append(replace(add, other=None))
+        else:
+            known.append(add)
+    found.adds = known
+    return names
 
 
 # --------------------------------------------------------------------------- the app's calls
@@ -194,23 +216,56 @@ def _read_call(
         found.left_out[whose][Why.NO_DROP] += 1
         return
     found.adds.append(
-        Add(whose, row.league_id, row.created_at, swap, other, lock_in=row.league_id in lock_in)
-    )
+        Add(
+            whose, row.league_id, row.created_at, swap, other,
+            lock_in=row.league_id in lock_in,
+            about=_asked_about(row.detail) if swap.added is None else frozenset(),
+        )
+    )  # fmt: skip
 
 
-def _suggested(calls: Iterable[RecommendationRow]) -> dict[tuple[UUID, UUID, date], datetime]:
-    """When the app first named each player that Eastern day, by league. A call logged during the
-    day isn't the morning's."""
-    first: dict[tuple[UUID, UUID, date], datetime] = {}
-    for row in calls:
-        if (row.producer or {}).get("agent_setup") == LIVE_SETUP:
-            continue
-        for action, pid in metrics.claim_moves(row.claim):
-            if action == Action.ADD.value:
-                first.setdefault(
-                    (row.league_id, pid, nba_game_date(row.created_at)), row.created_at
-                )
-    return first
+def _asked_about(detail: object) -> frozenset[UUID]:
+    """The players a chat question offered to add or drop, so two answers to stand pat about
+    different players are two calls."""
+    out = set()
+    for side in ("offered", "drops"):
+        rows = detail.get(side) if isinstance(detail, dict) else None
+        for row in rows if isinstance(rows, list) else ():
+            with suppress(KeyError, TypeError, ValueError):
+                out.add(UUID(row["player_id"]))
+    return frozenset(out)
+
+
+class _Suggested:
+    """When the app first named each player, by league. A streaming move is logged once a week
+    however many mornings show it (ADR 0041), so it holds to that week's Sunday; anything else
+    for its Eastern day. A call logged during the day isn't the morning's."""
+
+    def __init__(self, calls: Iterable[RecommendationRow]) -> None:
+        self.on: dict[tuple[UUID, UUID, date], datetime] = {}
+        self.week: dict[tuple[UUID, UUID, date], datetime] = {}
+        for row in calls:
+            if (row.producer or {}).get("agent_setup") == LIVE_SETUP:
+                continue
+            day = nba_game_date(row.created_at)
+            stream = row.call_type == CallType.STREAM.value
+            for action, pid in metrics.claim_moves(row.claim):
+                if action == Action.ADD.value and stream:
+                    self.week.setdefault((row.league_id, pid, _monday(day)), row.created_at)
+                elif action == Action.ADD.value:
+                    self.on.setdefault((row.league_id, pid, day), row.created_at)
+
+    def before(self, league_id: UUID, player: UUID, moved: datetime) -> bool:
+        day = nba_game_date(moved)
+        named = (
+            self.on.get((league_id, player, day)),
+            self.week.get((league_id, player, _monday(day))),
+        )
+        return any(at is not None and at < moved for at in named)
+
+
+def _monday(day: date) -> date:
+    return day - timedelta(days=day.weekday())
 
 
 # ------------------------------------------------------------------------- the user's own adds
@@ -222,7 +277,7 @@ def _read_pickups(
     found: _Found,
     unscored: Mapping[UUID, Why],
     lock_in: set[UUID],
-    suggested: Mapping[tuple[UUID, UUID, date], datetime],
+    suggested: _Suggested,
 ) -> None:
     team = league.my_team_external_id
     if team is None:
@@ -255,18 +310,20 @@ def _read_pickups(
         if start is None or p.proposed_at is None:
             left_out[Why.NO_TIME] += 1
             continue
-        named = suggested.get((league.id, added, nba_game_date(p.proposed_at)))
         found.adds.append(
             Add(
                 Whose.YOU, league.id, start, Swap(added, dropped), None,
                 lock_in=league.id in lock_in,
-                suggested=named is not None and named < p.proposed_at,
+                suggested=suggested.before(league.id, added, p.proposed_at),
             )
         )  # fmt: skip
 
 
 def _joined(days: Sequence[date], claimed: date) -> datetime | None:
-    """The start of the first saved day he was on the team after a waiver claim."""
+    """The start of the first saved day he was on the team after a waiver claim. Someone claimed
+    back the day he was dropped was still on that morning's roster, so that day doesn't count."""
+    if claimed - timedelta(days=1) in days:
+        days = [d for d in days if d > claimed]
     for day in days:
         if claimed <= day <= claimed + timedelta(days=JOIN_DAYS):
             return datetime.combine(day, time(0), NBA_TIMEZONE)
@@ -336,14 +393,22 @@ def _score_takes(
             out.append(TakeScore(None, why, over=end is not None and now > end))
             continue
         if season not in points:
-            box = boxes.get(season) or _Boxes(session, season)
-            points[season] = box.games(scoring)
+            if season not in boxes:
+                boxes[season] = _Boxes(session, season)
+            points[season] = boxes[season].games(scoring)
         games = points[season]
         expected, judged = expected_points(session, take.created_at, scoring, games)
         window = TakeWindow(take.created_at, end, take.horizon == scoreboard.SHORT_TAKE_DAYS)
         out.append(
             scoreboard.score_take(
-                take.player_id, take.direction.sign, window, expected, judged, games, now
+                take.player_id,
+                take.direction.sign,
+                window,
+                expected,
+                judged,
+                games,
+                now,
+                boxes[season].through,
             )
         )
     return out

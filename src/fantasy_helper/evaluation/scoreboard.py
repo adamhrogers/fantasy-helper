@@ -41,6 +41,7 @@ class Why(StrEnum):
     NO_DROP = "nobody dropped in the same move"
     SEVERAL = "several players in one move"
     UNKNOWN_PLAYER = "a player the app doesn't know"
+    UNKNOWN_OTHER = "only its comparison, with a player the app doesn't know"
     NO_TIME = "the day he joined isn't known"
     CATEGORIES = "categories league"
     NO_RULES = "league rules missing"
@@ -83,6 +84,7 @@ class Add:
     other: Swap | None  # what it is compared with: the simple choice, or the numbers' own
     lock_in: bool = False
     suggested: bool = False  # the user's: the app had named him that morning
+    about: frozenset[UUID] = frozenset()  # standing pat: the players the question was about
 
 
 @dataclass(frozen=True)
@@ -104,8 +106,8 @@ def last_day(start: datetime) -> date:
     return nba_game_date(start) + timedelta(days=DAYS - 1)
 
 
-def week_over(start: datetime, now: datetime, boxes_through: date | None) -> bool:
-    last = last_day(start)
+def settled(last: date, now: datetime, boxes_through: date | None) -> bool:
+    """Whether every game up to that day is over and, unless it's long past, loaded."""
     close = datetime.combine(last + timedelta(days=1), SETTLED, NBA_TIMEZONE)
     if now < close:
         return False
@@ -152,7 +154,7 @@ def _since(swap: Swap, add: Add, games: Games) -> Score:
 
 
 def score_add(add: Add, games: Games, now: datetime, boxes_through: date | None) -> AddScore:
-    over = week_over(add.start, now, boxes_through)
+    over = settled(last_day(add.start), now, boxes_through)
 
     def week(swap: Swap) -> Score:
         return _week(swap, add, games) if over else Score(None, Why.OPEN)
@@ -169,9 +171,9 @@ def score_add(add: Add, games: Games, now: datetime, boxes_through: date | None)
 def count_once(adds: Sequence[Add]) -> tuple[list[Add], int]:
     """The adds that count, oldest first, and how many repeats were left out."""
     kept: list[Add] = []
-    last: dict[tuple[Whose, UUID, Swap], datetime] = {}
+    last: dict[tuple[Whose, UUID, Swap, frozenset[UUID]], datetime] = {}
     for add in sorted(adds, key=lambda a: a.start):
-        key = (add.whose, add.league_id, add.swap)
+        key = (add.whose, add.league_id, add.swap, add.about)
         before = last.get(key)
         again = add.whose is Whose.CARTER_DAILY and (
             before is not None
@@ -299,10 +301,11 @@ def score_take(
     judged: frozenset[UUID],
     games: Games,
     now: datetime,
+    boxes_through: date | None,
 ) -> TakeScore:
     """`expected`: the app's number for everyone when the take was written. `judged`: who had
     played enough by then to be part of the luck check."""
-    over = now > window.end
+    over = now > window.end and settled(nba_game_date(window.end), now, boxes_through)
     if sign is None:
         return TakeScore(None, NoVerdict.NO_DIRECTION, over)
     if player not in expected:
