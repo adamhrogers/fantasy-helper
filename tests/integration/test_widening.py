@@ -78,10 +78,11 @@ def test_a_big_miss_makes_the_next_forecast_less_sure(session: Session) -> None:
         id=world.league.id, league_id=world.league.id, external_id="past", period=past,
         home_team=a, away_team=b, home_points=900.0, away_points=1100.0, detail={},
     ))  # fmt: skip
-    team_forecasts.replace_day(
-        session, world.league.id, TODAY - timedelta(days=7), past,
-        [TeamForecast(a, b, 1000.0, 50.0), TeamForecast(b, a, 1000.0, 50.0)],
-    )  # fmt: skip
+    for days in range(7, 11):
+        team_forecasts.replace_day(
+            session, world.league.id, TODAY - timedelta(days=days), past,
+            [TeamForecast(a, b, 1000.0, 50.0), TeamForecast(b, a, 1000.0, 50.0)],
+        )  # fmt: skip
     after = load_weekly(session, world.league, now=NOW)
     # 200 off, squared, over a variance of 100, as one matchup beside the 35 it starts from.
     assert after.widening == pytest.approx(((35 * 1.3**2 + 400) / 36) ** 0.5)
@@ -120,10 +121,11 @@ def test_a_sleeper_league_learns_from_its_standings_not_its_matchups(session: Se
                 league_id=world.league.id, week=week, team_external_id=team, points_for=points,
                 points_against=0.0,
             ))  # fmt: skip
-    team_forecasts.replace_day(
-        session, world.league.id, TODAY - timedelta(days=7), past,
-        [TeamForecast("1", "2", 400.0, 200.0), TeamForecast("2", "1", 400.0, 200.0)],
-    )  # fmt: skip
+    for days in range(7, 11):
+        team_forecasts.replace_day(
+            session, world.league.id, TODAY - timedelta(days=days), past,
+            [TeamForecast("1", "2", 400.0, 200.0), TeamForecast("2", "1", 400.0, 200.0)],
+        )  # fmt: skip
     # The standings say 420 to 380: 40 off, squared, over a variance of 400.
     after = measured_widening(session, league, before.week, TODAY, lock_in=True)
     assert after == pytest.approx(((35 * 2.0**2 + 4) / 36) ** 0.5)

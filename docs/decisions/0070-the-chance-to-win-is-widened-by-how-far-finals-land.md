@@ -6,6 +6,7 @@
 - **A matchup's spread is multiplied by one number for the league, the widening.** The spread still comes from each game's ups and downs and who may not play. The projected totals don't change.
 - **It starts at 1.3 in a daily league and 2.0 in a lock-in league,** and counts as 35 finished matchups. Each matchup that finishes in the league then moves it: `spread_widening` averages, in variance, the start and every matchup's squared miss over the variance forecast for it.
 - **Every matchup in the league counts, not only the user's.** The daily run saves each team's projected total and the games' own variance (`team_forecasts`, one row a team a morning). That is about five finals a week instead of one. A held league saves none that day.
+- **A matchup needs at least four saved mornings to count.** Near the end of a week little is left to play and the spread is tiny, so one surprise would outweigh whole weeks. In the replay, a week with one saved morning moved the daily league from 1.30 to 1.39 by itself.
 - **The chance to win, the ± beside each total and the range of finals (ADR 0066) all use the widened spread.** So the range is now 1.28 spreads, what a normal gives for 8 in 10, and its own widths of 1.7 and 2.4 are gone.
 - **Only mornings before today count.** The saved week carries the number, so a recalculation (ADR 0064) uses the morning's.
 - **Sleeper finals come from its standings** (`weekly_finals`, ADR 0069), never from the points on its matchups. ESPN's come from its matchups.

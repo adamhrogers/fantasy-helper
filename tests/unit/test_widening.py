@@ -35,20 +35,37 @@ def test_its_own_weeks_move_it_a_little_at_a_time() -> None:
     assert 1.0 < spread_widening([0.0] * 5, lock_in=False) < 1.3
 
 
+def week(mine: float, theirs: float, *, mornings: int = 4, variance: float = 50.0):  # type: ignore[no-untyped-def]
+    """Teams 1 and 2, forecast the same on each morning from Monday."""
+    days = [MONDAY + timedelta(days=n) for n in range(mornings)]
+    return [
+        r
+        for d in days
+        for r in (
+            morning(d, "1", "2", mine, variance=variance),
+            morning(d, "2", "1", theirs, variance=variance),
+        )
+    ]
+
+
 def test_a_matchup_counts_once_over_all_its_mornings() -> None:
-    days = (MONDAY, MONDAY + timedelta(days=1))
-    rows = [r for d in days for r in (morning(d, "1", "2", 110), morning(d, "2", "1", 100))]
     # The margin was projected at 10 and ended at 30: 20 off, squared, over a variance of 100.
-    assert misses(rows, {(8, "1"): 130.0, (8, "2"): 100.0}) == [pytest.approx(4.0)]
+    finals = {(8, "1"): 130.0, (8, "2"): 100.0}
+    assert misses(week(110, 100), finals) == [pytest.approx(4.0)]
+
+
+def test_a_matchup_seen_only_late_in_its_week_is_left_out() -> None:
+    finals = {(8, "1"): 130.0, (8, "2"): 100.0}
+    assert misses(week(110, 100, mornings=3, variance=1.0), finals) == []
 
 
 def test_a_matchup_without_both_finals_is_left_out() -> None:
-    rows = [morning(MONDAY, "1", "2", 110), morning(MONDAY, "2", "1", 100)]
+    rows = week(110, 100)
     assert misses(rows, {(8, "1"): 130.0}) == []
     assert misses(rows, {(8, "1"): 130.0, (8, "2"): 0.0}) == []
-    assert misses(rows[:1], {(8, "1"): 130.0, (8, "2"): 100.0}) == []
+    alone = [r for r in rows if r.team_external_id == "1"]
+    assert misses(alone, {(8, "1"): 130.0, (8, "2"): 100.0}) == []
 
 
 def test_a_forecast_with_no_spread_is_left_out() -> None:
-    rows = [morning(MONDAY, "1", "2", 9, variance=0), morning(MONDAY, "2", "1", 8, variance=0)]
-    assert misses(rows, {(8, "1"): 9.0, (8, "2"): 9.0}) == []
+    assert misses(week(9, 8, variance=0.0), {(8, "1"): 9.0, (8, "2"): 9.0}) == []

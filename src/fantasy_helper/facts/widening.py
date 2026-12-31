@@ -11,6 +11,9 @@ from fantasy_helper.engine.win_probability import spread_widening
 from fantasy_helper.storage.repositories import league_data, team_forecasts
 from fantasy_helper.storage.tables import TeamForecastRow
 
+# A matchup forecast on fewer mornings than this doesn't count. Late in a week little is left to
+# play, so the forecast spread is tiny, and one surprise would outweigh whole weeks.
+MIN_MORNINGS = 4
 Finals = Mapping[tuple[int, str], float]  # (period, team): its points
 
 
@@ -30,9 +33,10 @@ def measured_widening(
 def misses(rows: Sequence[TeamForecastRow], finals: Finals) -> list[float]:
     """For each finished matchup, over its mornings: how far the final margin was from the
     projected one, squared, over the variance the forecasts gave it. Left out: a matchup without
-    both finals (0 means there is none), and one whose forecasts had no spread."""
+    both finals (0 means there is none), and one forecast on fewer than MIN_MORNINGS mornings or
+    with no spread."""
     mornings = {(r.for_date, r.team_external_id): r for r in rows}
-    totals: dict[tuple[int, str, str], list[float]] = defaultdict(lambda: [0.0, 0.0])
+    totals: dict[tuple[int, str, str], list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0])
     for row in rows:
         team, opponent = row.team_external_id, row.opponent_external_id
         other = mornings.get((row.for_date, opponent))
@@ -44,4 +48,9 @@ def misses(rows: Sequence[TeamForecastRow], finals: Finals) -> list[float]:
         total = totals[row.period, team, opponent]
         total[0] += ((mine - theirs) - (row.points - other.points)) ** 2
         total[1] += row.variance + other.variance
-    return [missed / variance for missed, variance in totals.values() if variance > 0]
+        total[2] += 1
+    return [
+        missed / variance
+        for missed, variance, seen in totals.values()
+        if variance > 0 and seen >= MIN_MORNINGS
+    ]
