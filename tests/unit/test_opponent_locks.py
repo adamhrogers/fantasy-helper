@@ -109,6 +109,21 @@ def test_a_small_chance_to_play_is_never_worth_less_than_none() -> None:
     assert benched == pytest.approx(0.60 * 30, abs=0.6)  # that 55 was never his team's
 
 
+def test_playing_again_can_cost_a_lock_in_player_points() -> None:
+    """Monday's 54 counts if he sits, and can't be locked any more. He is still listed, and a
+    range never starts below what is locked."""
+    star = replace(player("Star", SAT, played=(54.0,)), lockable_points=None)
+    star = replace(star, week=replace(star.week, games=((SAT, GameDistribution(37, 9, 0.45)),)))
+    locked = player("Locked", played=(300.0,), locked=300.0)
+    sheet = weekly(team("Us", star, locked), team("Them", player("O", SAT)))
+    forecast = week_forecast(sheet)  # type: ignore[arg-type]
+    (swing,) = forecast.swings
+    assert swing.gain == pytest.approx(-17, abs=0.7)
+    assert swing.gain < swing.counted < 0
+    assert forecast.ranges is not None
+    assert forecast.ranges[0].low >= 300.0
+
+
 def test_an_out_players_game_on_the_bench_never_counts() -> None:
     starter = player("Starter", played=(20.0, 30.0))
     benched = out(player("Benched", SAT, slot="BENCH", played=(55.0,)))

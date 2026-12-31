@@ -6,9 +6,10 @@ from sqlalchemy.orm import Session
 
 from fantasy_helper.facts.weekly import load_weekly
 from fantasy_helper.pipeline.league_screen import ScreenParts, build_screen
-from fantasy_helper.pipeline.weekly import WeekForecast, week_forecast
+from fantasy_helper.pipeline.weekly import LoggedOdds, WeekForecast, log_odds, week_forecast
+from fantasy_helper.storage.repositories import users
 from fantasy_helper.storage.tables import PlayerGameStatRow
-from tests.integration.test_daily_recap import CATEGORY_RULES, NOW, World, build_world
+from tests.integration.test_daily_recap import CATEGORY_RULES, NOW, TUE, WED, World, build_world
 from tests.integration.test_day_to_day import report
 from tests.integration.test_weekly_chart import add_thursday_and_friday
 
@@ -98,12 +99,45 @@ def test_the_range_is_around_the_projection_and_never_below_what_is_banked(
     assert screen.matchup is not None
     assert screen.my_range is not None
     assert screen.their_range is not None
-    assert screen.swings == built.swings
+    # No chance to win was logged, so the list shows none either.
+    assert [(s.gain, s.win_if_plays, s.win_if_sits) for s in screen.swings] == [
+        (s.gain, None, None) for s in built.swings
+    ]
     m = screen.matchup
     assert m.my_banked is not None
     assert screen.my_range.low >= m.my_banked
     assert screen.my_range.low < m.my_points < screen.my_range.high
     assert screen.my_range.high == pytest.approx(m.my_points + 1.7 * m.my_sd, abs=0.2)
+
+
+def test_a_second_run_keeps_the_range_around_the_logged_totals(session: Session) -> None:
+    world = build_world(session)
+    add_thursday_and_friday(session, world)
+    user = users.get_by_id(session, world.league.user_id)
+    assert user is not None
+
+    def logged() -> LoggedOdds:
+        ws = load_weekly(session, world.league, now=NOW)
+        odds = log_odds(session, ws, week_forecast(ws), user=user, now=NOW)
+        assert odds is not None
+        return odds
+
+    first = logged().forecast
+    report(session, world, "out")
+    second = logged().forecast
+    assert second.matchup == first.matchup
+    assert second.ranges == first.ranges
+    assert second.swings == ()
+
+
+def test_a_missing_lineup_means_no_range(session: Session) -> None:
+    world = build_world(session, lineups_on=(TUE, WED))
+    add_thursday_and_friday(session, world)
+    report(session, world, "out")
+    built = forecast(session, world)
+    assert built.matchup is not None
+    assert built.matchup.win_probability is None
+    assert (built.ranges, built.swings) == (None, ())
 
 
 def test_a_categories_league_has_neither(session: Session) -> None:

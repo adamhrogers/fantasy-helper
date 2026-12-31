@@ -35,6 +35,7 @@ from fantasy_helper.domain.screens import (
     ScreenMode,
     SeasonView,
     Standing,
+    Swing,
 )
 from fantasy_helper.engine.recap import (
     DAY_TOLERANCE,
@@ -100,7 +101,7 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         odds_call_id=None if parts.odds is None else parts.odds.id,
         my_range=None if ranges is None else ranges[0],
         their_range=None if ranges is None else ranges[1],
-        swings=() if forecast is None else forecast.swings,
+        swings=_swings(parts),
         totals=None if forecast is None else forecast.totals,
         games_left=None if ws is None or forecast is None else _games_left(ws, forecast),
         adds=_adds(ws),
@@ -122,6 +123,15 @@ def _matchup(parts: ScreenParts) -> FactMatchup | None:
     if m is None or parts.odds is not None:
         return m
     return m.model_copy(update={"win_probability": None})
+
+
+def _swings(parts: ScreenParts) -> tuple[Swing, ...]:
+    """Who may not play, with the chances to win only where the screen shows one (`_matchup`)."""
+    swings = () if parts.forecast is None else parts.forecast.swings
+    if parts.odds is not None:
+        return swings
+    no_chance = {"win_if_plays": None, "win_if_sits": None}
+    return tuple(s.model_copy(update=no_chance) for s in swings)
 
 
 def _mode(rules: LeagueRules) -> ScreenMode:

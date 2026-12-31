@@ -36,6 +36,14 @@ describe('how it could end', () => {
     expect(screen.getByRole('listitem', { name: 'B Star' })).toHaveTextContent('Rivals · 60% to play 1 game');
   });
 
+  it('draws a player who costs points by playing', async () => {
+    show({ swings: [{ ...mine, gain: -17, counted: -7.6 }] });
+    await userEvent.setup().click(screen.getByRole('button', { name: '1 player may not play' }));
+    const star = screen.getByRole('listitem', { name: 'A Star (out)' });
+    expect(within(star).getAllByRole('definition').map((d) => d.textContent)).toEqual(['0 55% to win', '−7.6', '−17.0 71% to win']);
+    expect(star.querySelector('.lk-swing-bar span')).toHaveStyle({ width: '100%' });
+  });
+
   it('leaves out the chance to win when there is none', async () => {
     show({ swings: [{ ...mine, win_if_plays: null, win_if_sits: null }] });
     await userEvent.setup().click(screen.getByRole('button', { name: '1 player may not play' }));

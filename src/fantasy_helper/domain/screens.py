@@ -322,7 +322,8 @@ class Swing(ScreenPlayer):
     chance: float = Field(gt=0, lt=1)  # that he plays each one
     games: int = Field(ge=1)  # the games left that aren't sure
     # Points his team's final total gains if he plays them all, over sitting them all out. Someone
-    # else takes his slot when he sits, if anyone can.
+    # else takes his slot when he sits, if anyone can. Below 0 in a lock-in week when the game he
+    # has already played is better than the one to come.
     gain: float
     counted: float  # how much of `gain` the projection counts now
     win_if_plays: float | None = Field(default=None, ge=0, le=1)  # my chance to win

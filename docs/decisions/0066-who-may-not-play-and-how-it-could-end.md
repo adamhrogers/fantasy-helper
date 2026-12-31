@@ -3,9 +3,10 @@
 **Status:** Accepted · 2026-12-31 · builds on ADRs 0054, 0063 and 0065
 
 ## Decision
-- **A range for each team's final points that should hold 8 finals in 10:** the projection, give or take 1.7 spreads in a daily league and 2.4 in a lock-in league. The spread is the matchup's own (`my_sd`, `their_sd`), so it holds each game's normal ups and downs and, through `play_probability`, who may not play. It never goes below the points already banked.
+- **A range for each team's final points that should hold 8 finals in 10:** the projection, give or take 1.7 spreads in a daily league and 2.4 in a lock-in league. The spread is the matchup's own (`my_sd`, `their_sd`), so it holds each game's normal ups and downs and, through `play_probability`, who may not play. It never goes below the points already banked, or locked in a lock-in league. There is none while a day's lineup is missing, because the totals aren't finals then.
 - **For each player who may miss a game, on either team, three numbers:** his team's points if he sits (0), as the projection counts him now, and if he plays every one of those games. The two ends come with my chance to win.
 - **Each is the week worked out again** by the same code as the projection (`week_forecast`), so a bench player takes the slot when he can. It isn't his average times his games.
+- **When a second run finds the numbers an earlier run logged that morning** (ADR 0054), the range goes around the logged totals, and the players are left out, because they were worked out from another week. When no chance to win was logged, the list shows none either.
 - **Left out:** a player who changes his team's total by less than 1 point, such as one who wouldn't start.
 - **They follow a recalculation** (ADR 0064), like the totals and the chance to win.
 - **Where:** saved with the morning's screen (`my_range`, `their_range`, `swings` on `LeagueScreen`) and drawn in one card under the matchup. The players are a tap away, so the moves stay near the top. Points leagues only, daily and lock-in. A categories league has no projected total.

@@ -25,7 +25,7 @@ function Range({ name, side, total, range, at }: { name: string; side: 'me' | 't
 /** One player who may miss games: his team's points if he sits, as counted, and if he plays. */
 function MayMiss({ swing, opponent, most, espnIds }: { swing: Swing; opponent: string; most: number; espnIds: EspnIds }) {
   const word = useListed()(swing.player_id);
-  const width = (points: number) => `${Math.min(100, Math.max(0, (points / most) * 100))}%`;
+  const width = (points: number) => `${Math.min(100, (Math.abs(points) / most) * 100)}%`;
   const games = swing.games === 1 ? '1 game' : `each of ${swing.games} games`;
   const win = (chance: number | null | undefined) => (typeof chance === 'number' ? `${percent(chance)} to win` : null);
   return (
@@ -78,7 +78,7 @@ export function HowItCouldEnd({ screen, opponent, espnIds }: { screen: LeagueScr
   const swings = screen.swings ?? [];
   if (!matchup || !mine || !theirs) return null;
   const at = endScale([mine, theirs]);
-  const most = Math.max(...swings.map((swing) => swing.gain));
+  const most = Math.max(...swings.map((swing) => Math.abs(swing.gain)));
   return (
     <section className="lk-card" aria-label="How it could end">
       <h2>How it could end</h2>

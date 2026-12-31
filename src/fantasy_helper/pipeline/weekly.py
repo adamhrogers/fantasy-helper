@@ -362,14 +362,22 @@ class WeekForecast:
     ranges: tuple[PointRange, PointRange] | None = None
 
 
-def _ranges(m: FactMatchup, *, lock_in: bool) -> tuple[PointRange, PointRange]:
-    def around(points: float, sd: float, banked: float | None) -> PointRange:
+def _ranges(ws: WeeklySheet, m: FactMatchup | None) -> tuple[PointRange, PointRange] | None:
+    """None without a chance to win too: some of the points so far aren't known then, so the
+    totals aren't finals."""
+    if m is None or m.win_probability is None or ws.opponent is None:
+        return None
+    lock_in = ws.rules.lineup_mode is LineupMode.LOCK_IN
+
+    def around(points: float, sd: float, banked: float | None, team: TeamWeek) -> PointRange:
+        if lock_in:  # what is settled is the locked games
+            banked = sum(p.locked_points or 0.0 for p in team.active)
         low, high = likely_range(points, sd, banked, lock_in=lock_in)
-        return PointRange(low=round(low, 1), high=round(high, 1))
+        return PointRange(low=round(min(low, points), 1), high=round(high, 1))
 
     return (
-        around(m.my_points, m.my_sd, m.my_banked),
-        around(m.their_points, m.their_sd, m.their_banked),
+        around(m.my_points, m.my_sd, m.my_banked, ws.mine),
+        around(m.their_points, m.their_sd, m.their_banked, ws.opponent),
     )
 
 
@@ -388,14 +396,14 @@ def week_forecast(ws: WeeklySheet) -> WeekForecast:
         if points and theirs is not None and ws.opponent is not None
         else None
     )
-    lock_in = ws.rules.lineup_mode is LineupMode.LOCK_IN
+    ranges = _ranges(ws, matchup)
     return WeekForecast(
         mine=mine,
         theirs=theirs,
         matchup=matchup,
         totals=_running_totals(ws, mine, theirs) if points else None,
-        swings=_swings(ws, mine, theirs) if matchup is not None else (),
-        ranges=None if matchup is None else _ranges(matchup, lock_in=lock_in),
+        swings=_swings(ws, mine, theirs) if ranges is not None else (),
+        ranges=ranges,
     )
 
 
@@ -415,7 +423,7 @@ def _swings(
                 continue
             plays = _project(ws, _once_known(team, p, plays=True), True, opponent=not is_mine)
             sits = _project(ws, _once_known(team, p, plays=False), True, opponent=not is_mine)
-            if plays.points - sits.points < SMALLEST_SWING:
+            if abs(plays.points - sits.points) < SMALLEST_SWING:
                 continue
             chances = [
                 _matchup(ws, ws.opponent, *((week, theirs) if is_mine else (mine, week)))
@@ -428,7 +436,7 @@ def _swings(
                 counted=round(now.points - sits.points, 1),
                 win_if_plays=chances[0].win_probability, win_if_sits=chances[1].win_probability,
             ))  # fmt: skip
-    found.sort(key=lambda s: (-s.gain, str(s.player_id)))
+    found.sort(key=lambda s: (-abs(s.gain), str(s.player_id)))
     return tuple(found)
 
 
@@ -468,7 +476,12 @@ def log_odds(
             return None
         call, created = log_call(session, odds[1], key, now=now)
     matchup, totals = logged_forecast(call, forecast.totals)
-    return LoggedOdds(key, call, created, replace(forecast, matchup=matchup, totals=totals))
+    shown = replace(forecast, matchup=matchup, totals=totals)
+    if matchup != forecast.matchup:
+        # An earlier run logged other numbers: the range goes around those, and who may not play
+        # was worked out from a week that isn't the one shown.
+        shown = replace(shown, ranges=_ranges(ws, matchup), swings=())
+    return LoggedOdds(key, call, created, shown)
 
 
 def head_to_head(ws: WeeklySheet) -> FactHeadToHead | None:
