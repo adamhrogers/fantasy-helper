@@ -603,6 +603,8 @@ export interface components {
              * @default []
              */
             roster: components["schemas"]["RosterPlayer"][];
+            /** Rosters Mark */
+            rosters_mark?: string | null;
             season?: components["schemas"]["SeasonView"] | null;
             /** Summary */
             summary?: string | null;
@@ -671,6 +673,11 @@ export interface components {
              * @default []
              */
             changes: components["schemas"]["LiveChange"][];
+            /**
+             * Joined Late
+             * @default []
+             */
+            joined_late: string[];
             /** Ruled Out */
             ruled_out?: {
                 [key: string]: string[];

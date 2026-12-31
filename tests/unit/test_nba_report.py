@@ -94,6 +94,16 @@ def test_each_player_gets_his_team_day_and_status() -> None:
         pdf((TITLE,)),
         pdf((TITLE, tuple(h for h in HEADINGS if h[1] != "Team"))),
         pdf((TITLE, HEADINGS, *[player(f"P{n}, Q", "Resting") for n in range(3)])),
+        # A team under a name we don't know: its players mustn't go to the team above.
+        pdf(
+            (
+                TITLE,
+                HEADINGS,
+                player("A, Q", "Out", before=((24, "12/31/2026"), (265, "Utah Jazz"))),
+                player("B, Q", "Out", before=((265, "Seattle SuperSonics"),)),
+                *[player(f"P{n}, Q", "Out") for n in range(2)],
+            )
+        ),
     ],
 )
 def test_a_report_with_another_layout_is_refused_whole(body: bytes) -> None:

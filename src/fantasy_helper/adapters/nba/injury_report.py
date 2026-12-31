@@ -89,7 +89,8 @@ def read(body: bytes) -> list[GameStatusRecord]:
             month, dom, year = (int(part) for part in when.groups())
             day = date(year, month, dom)
         # Each is named once, above all of its games or players.
-        team = TEAMS.get(_between(line, at_team, at_player), team)
+        if named := _between(line, at_team, at_player):
+            team = TEAMS.get(named)  # one we don't know leaves his players unread, not misplaced
         name, status = _between(line, at_player, at_status), _between(line, at_status, at_reason)
         if not name and not status:
             continue  # a reason that runs on to another line, or a team that hasn't reported yet

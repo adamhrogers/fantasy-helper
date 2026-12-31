@@ -972,6 +972,17 @@
             "title": "Roster",
             "type": "array"
           },
+          "rosters_mark": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rosters Mark"
+          },
           "season": {
             "anyOf": [
               {
@@ -1126,6 +1137,15 @@
               "$ref": "#/components/schemas/LiveChange"
             },
             "title": "Changes",
+            "type": "array"
+          },
+          "joined_late": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Joined Late",
             "type": "array"
           },
           "ruled_out": {

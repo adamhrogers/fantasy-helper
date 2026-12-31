@@ -16,6 +16,7 @@ per-game rows, RotoWire's numbers), then a per-game season average (Sleeper, the
 scored by this league's rules and given a spread from the player's own box scores.
 """
 
+import hashlib
 from collections import defaultdict
 from collections.abc import Sequence, Set
 from dataclasses import dataclass, field
@@ -153,6 +154,14 @@ class WeeklySheet:
     # Everyone listed out, suspended or day to day now, on any team or none: also a free agent
     # with no game left this week, who isn't in `free_agents`.
     listed: dict[UUID, InjuryStatus] = field(default_factory=dict)
+    rosters_mark: str | None = None  # `rosters_mark` of every team's, as loaded
+
+
+def rosters_mark(rosters: Sequence[tuple[str, UUID, str]]) -> str:
+    """The same for the same rosters, whatever their order: to see later whether they're still the
+    ones some numbers were worked out from (ADR 0073)."""
+    text = "\n".join(sorted(f"{team} {pid} {slot}" for team, pid, slot in rosters))
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 def load_weekly(
@@ -337,7 +346,7 @@ def load_weekly(
             if rules.scoring.weights
             else 1.0
         ),
-        listed=listed,
+        listed=listed, rosters_mark=rosters_mark(rosters),
     )  # fmt: skip
 
 

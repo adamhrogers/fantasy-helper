@@ -76,9 +76,13 @@ class World:
     store: LocalRawStore
     owner: User
     calls: list[tuple[League, Roster | None, Now, Callable[[], None]]] = field(default_factory=list)
-    report: httpx.Response = field(default_factory=lambda: httpx.Response(404))
+    report: httpx.Response = field(
+        default_factory=lambda: nba_report(("Nobody, Known", "Utah Jazz", "Out"))
+    )
     statuses: httpx.Response = field(default_factory=lambda: httpx.Response(404))
     note: Callable[..., bool] = lambda *_a, **_k: True  # what stands in for `update_league`
+    monkeypatch: pytest.MonkeyPatch = field(default_factory=pytest.MonkeyPatch)
+    last_seen: dict[Platform, datetime | None] = field(default_factory=dict)
     override: dict[str, httpx.Response] = field(default_factory=dict)  # by a part of the address
 
     def answer(self, request: httpx.Request) -> httpx.Response:
@@ -111,7 +115,7 @@ def world(session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     """Three leagues as the morning's ingest leaves them, each with today's report. Updating a
     league is test_live_update's: here it only notes what it was given."""
     owner = setup_owner(session)
-    world = World(session, seed_snapshots(tmp_path / "raw"), owner)
+    world = World(session, seed_snapshots(tmp_path / "raw"), owner, monkeypatch=monkeypatch)
     client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
     done = run_ingest(session, client, store=world.store, user=owner, key=KEY, clock=FixedClock())
     assert done.errors == []
@@ -123,7 +127,9 @@ def world(session: Session, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     def update_league(
         _session: Session, league: League, _user: User, _report: ReportDocument,
         roster: Roster | None, now: Now, *, load_adds: Callable[[], None],
+        last_seen: datetime | None,
     ) -> bool:  # fmt: skip
+        world.last_seen[league.platform] = last_seen
         world.calls.append((league, roster, now, load_adds))
         return True
 
@@ -208,12 +214,64 @@ def test_a_report_is_saved_only_when_it_says_something_new(world: World) -> None
     # The next one can't be read: the last one still counts, and the check says so.
     world.report = httpx.Response(200, content=b"%PDF-broken")
     asked = live_check.ask(client, world.store, due, AT)
-    assert [r.status for r in asked.heard.report] == [InjuryStatus.DAY_TO_DAY]
+    assert [r.status for r in asked.heard.report or ()] == [InjuryStatus.DAY_TO_DAY]
     assert "the NBA's injury report couldn't be read" in asked.problems
     world.report = httpx.Response(404)
     asked = live_check.ask(client, world.store, due, AT)
-    assert len(asked.heard.report) == 1
+    assert len(asked.heard.report or ()) == 1
     assert "the NBA's injury report: none from the last 45 minutes" in asked.problems
+
+
+def test_no_league_is_touched_when_who_is_hurt_isnt_known(world: World) -> None:
+    """No report could be read, and none was saved: that isn't "nobody is hurt"."""
+    world.report, world.statuses = httpx.Response(200, content=b"%PDF-broken"), statuses()
+    asked, checked = world.check()
+    assert asked.heard.report is None
+    assert (world.calls, checked.updated) == ([], 0)
+    assert checked.problems == ["the NBA's injury report couldn't be read"]
+
+
+def test_a_report_that_cant_be_saved_still_counts(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    player_id, name, team = someone(world.session)
+    world.report, world.statuses = nba_report((name, team, "Out")), statuses()
+
+    def full(**_: object) -> None:
+        raise OSError("no space")
+
+    monkeypatch.setattr(world.store, "put", full)
+    asked = world.check()[0]
+    assert "the NBA's injury report couldn't be saved" in asked.problems
+    assert world.calls[0][2].news.status(player_id) is InjuryStatus.OUT
+
+
+def test_a_player_listed_only_for_tomorrow_plays_tonight(world: World) -> None:
+    world.statuses = statuses()
+    player_id, name, team = someone(world.session)
+    first = player(name, "Out", before=((24, f"{TODAY + timedelta(days=1):%m/%d/%Y}"),
+                                        (265, team)))  # fmt: skip
+    world.report = httpx.Response(200, content=pdf((TITLE, HEADINGS, first)))
+    code = injury_report.TEAMS[team]
+    for playing_tonight in (False, True):
+        world.monkeypatch.setattr(
+            "fantasy_helper.pipeline.live_news.nba.games_between",
+            lambda *_a, on=playing_tonight: [(None, AT, TODAY, code, "XXX")] if on else [],
+        )
+        world.check()
+        news = world.calls[0][2].news
+        assert news.chance(player_id, TODAY + timedelta(days=1)) == 0.0
+        assert news.status(player_id) is (None if playing_tonight else InjuryStatus.OUT)
+
+
+def test_the_next_check_knows_when_a_leagues_rosters_were_last_seen(world: World) -> None:
+    world.report, world.statuses = nba_report(("Nobody, Known", "Utah Jazz", "Out")), statuses()
+    world.override["/rosters"] = httpx.Response(200, json=[])  # Sleeper's can't be read
+    checked = world.check()[1]
+    assert set(world.last_seen.values()) == {None}
+    live_check.remember_seen(world.store, checked, AT)
+    world.check(AT + timedelta(minutes=15))
+    assert world.last_seen == {Platform.ESPN: AT, Platform.SLEEPER: None}
 
 
 def test_a_status_change_at_espn_is_recorded_once_and_its_answer_saved(world: World) -> None:

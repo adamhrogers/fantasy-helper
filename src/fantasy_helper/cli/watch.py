@@ -96,7 +96,10 @@ def _update_numbers(settings: Settings, store: RawStore) -> bool:
             if not database.try_lock_pipeline(session):
                 typer.echo("✓ another run is working on the numbers: the next check looks again")
                 return True
+            # Asking can take minutes, and a call must be logged before a game starts (ADR 0005).
+            now = SystemClock().now()
             checked = live_check.apply(session, client, store, due, asked, now)
+        live_check.remember_seen(store, checked, now)  # only once it's committed
     typer.echo(
         f"{'✗' if checked.problems else '✓'} numbers updated in {checked.updated} of "
         f"{len(due.leagues)} leagues; {checked.status_changes} status changes at ESPN; "

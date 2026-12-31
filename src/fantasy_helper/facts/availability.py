@@ -9,7 +9,7 @@ A game that is projected for a listed player isn't sure either, so it counts at 
 plays: `chance_to_play` (ADRs 0063 and 0065).
 """
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Set
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from uuid import UUID
@@ -32,17 +32,21 @@ class GameNews:
     stored as his injury status. While it stands it goes before every provider's status."""
 
     games: Mapping[UUID, Mapping[date, InjuryStatus]] = field(default_factory=dict)
+    # Listed only for a later game than his next one: he plays that one as if he weren't listed.
+    later_only: Set[UUID] = frozenset()
 
     def status(self, player_id: UUID) -> InjuryStatus | None:
-        """For the first game it lists him for. None: it doesn't list him."""
+        """For his next game. None: it doesn't list him for that one."""
         games = self.games.get(player_id)
-        return games[min(games)] if games else None
+        return games[min(games)] if games and player_id not in self.later_only else None
 
     def chance(self, player_id: UUID, day: date) -> float | None:
         """That he plays that day, where the report settles it. None: it doesn't."""
         status = self.games.get(player_id, {}).get(day)
         if status is InjuryStatus.ACTIVE:
             return 1.0
+        if status is InjuryStatus.DAY_TO_DAY and player_id in self.later_only:
+            return DAY_TO_DAY_PLAYS
         return 0.0 if status is InjuryStatus.OUT else None
 
     def ruled_out(self, player_id: UUID) -> int:

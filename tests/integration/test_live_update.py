@@ -32,7 +32,7 @@ from fantasy_helper.pipeline.live_update import LeagueHeldError, Now, can_update
 from fantasy_helper.storage.raw_store import LocalRawStore
 from fantasy_helper.storage.repositories import league_data, nba
 from fantasy_helper.storage.repositories import reports as saved_reports
-from fantasy_helper.storage.tables import RecommendationRow
+from fantasy_helper.storage.tables import PlayerExternalIdRow, RecommendationRow
 from tests.integration.test_daily_recap import CATEGORY_RULES, NOW, World, build_world, key
 from tests.integration.test_daily_sheets import owner_of, run_league
 from tests.integration.test_day_to_day import report as list_player_a
@@ -81,6 +81,7 @@ def check(
     roster: list[tuple[RosterEntryRecord, UUID]] | None = None,
     minutes: int = 0,
     adds: list[str] | None = None,
+    last_seen: datetime | None = None,
 ) -> bool:
     now = Now(
         LATER + timedelta(minutes=minutes), heard, lambda season: nba.box_scores(session, season)
@@ -95,6 +96,7 @@ def check(
         roster,
         now,
         load_adds=lambda: (adds if adds is not None else []).append("asked"),
+        last_seen=last_seen,
     )
 
 
@@ -440,6 +442,81 @@ def test_a_player_added_after_his_game_began_doesnt_get_tonights_points(session:
     after = screen_of(session, world).matchup
     assert after is not None
     assert after.my_points < late.my_points
+
+
+def test_a_move_seen_first_after_the_start_counts_when_no_check_ran_at_it(
+    session: Session,
+) -> None:
+    """The check at the start failed. 7:46 PM's is the first look since, so a starter benched may
+    have been benched in time. Had 7:31's check seen him starting, he'd count today."""
+    world = build_world(session, lock_in=True)
+    add_thursday_and_friday(session, world)
+    morning(session, world)
+    benched = roster_with(session, world, A=("1", "BENCH"))
+    tip, late = datetime(2026, 11, 6, 0, 30, tzinfo=UTC), 3 * 60 + 45
+    seen = tip + timedelta(minutes=1)
+    assert not check(session, world, roster=benched, minutes=late, last_seen=seen)
+    seen = tip - timedelta(minutes=14)
+    assert check(session, world, roster=benched, minutes=late, last_seen=seen)
+
+
+def test_a_starter_dropped_after_his_game_began_still_counts_today(session: Session) -> None:
+    world = build_world(session)
+    add_thursday_and_friday(session, world)
+    session.add(
+        PlayerExternalIdRow(
+            source="espn", external_id="A", player_id=world.players["A"], match_method="primary"
+        )
+    )
+    before = morning(session, world)
+    assert not check(session, world, roster=roster_with(session, world, A=None), minutes=4 * 60)
+    assert screen_of(session, world) == before
+    # Someone on the bench wasn't going to score: he's gone at once.
+    assert check(session, world, roster=roster_with(session, world, C=None), minutes=4 * 60)
+    assert said(screen_of(session, world)) == [("Player C", LiveKind.DROPPED, True)]
+
+
+def test_a_move_another_run_stored_first_is_still_counted(session: Session) -> None:
+    """The weekly run, or Adam's own `fh ingest`, stores the rosters and leaves the screen."""
+    world = streaming_world(session)
+    before = morning(session, world)
+    roster = roster_with(session, world, I=("1", "UTIL"), C=None)
+    league_data.replace_roster(session, world.league.id, THU, roster)
+    assert check(session, world, roster=roster)
+    after = screen_of(session, world)
+    assert before.matchup is not None
+    assert after.matchup is not None
+    assert after.matchup.my_points > before.matchup.my_points + 10
+    assert set(said(after)) == {
+        ("Player I", LiveKind.ADDED, True),
+        ("Player C", LiveKind.DROPPED, True),
+    }
+    assert not check(session, world, roster=roster, minutes=15)
+    # Claude's words, saved with the screen from before the update, put it behind again.
+    report = saved(session, world)
+    assert report.id is not None
+    saved_reports.update_screen(session, report.id, before)
+    assert check(session, world, roster=roster, minutes=30)
+    assert screen_of(session, world).matchup == after.matchup
+
+
+def test_a_new_suggestion_who_is_listed_is_labeled_and_no_news_later(session: Session) -> None:
+    """Suggested for the first time by the update itself, so nobody was watching him before it."""
+    world = streaming_world(session)
+    morning(session, world)
+    heard = news(world, I={THU: OUT, FRI: OUT})
+    with session.begin_nested() as trial:
+        assert check(session, world, heard)
+        (other, *_) = [m.add for m in screen_of(session, world).moves]
+        trial.rollback()
+    maybe = {other.player_id: {THU: MAYBE, FRI: MAYBE}}
+    heard = GameNews({**heard.games, **maybe})
+    assert check(session, world, heard)
+    first = screen_of(session, world)
+    assert other.player_id in {m.add.player_id for m in first.moves}
+    assert first.listed[other.player_id] is MAYBE
+    assert not check(session, world, heard, minutes=15)
+    assert screen_of(session, world) == first
 
 
 # --------------------------------------------------------------------------- when not to

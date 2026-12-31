@@ -13,7 +13,7 @@ tries again.
 
 from collections.abc import Callable, Sequence, Set
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.holds import Hold
 from fantasy_helper.domain.league import League, LineupMode
+from fantasy_helper.domain.player import IdSource
 from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.domain.recommendations import (
     LIVE_SETUP,
@@ -29,7 +30,7 @@ from fantasy_helper.domain.recommendations import (
     Recommendation,
     ai_key,
 )
-from fantasy_helper.domain.records import RosterEntryRecord
+from fantasy_helper.domain.records import PlayerKey, RosterEntryRecord
 from fantasy_helper.domain.reports import ReportDocument
 from fantasy_helper.domain.screens import (
     LeagueScreen,
@@ -46,7 +47,7 @@ from fantasy_helper.engine.lock_in import decide
 from fantasy_helper.facts.availability import SITTING, GameNews, listings
 from fantasy_helper.facts.lock_in import LockInSheet, load_lock_in
 from fantasy_helper.facts.season import load_season
-from fantasy_helper.facts.weekly import BENCHED, IR, WeeklySheet, load_weekly
+from fantasy_helper.facts.weekly import BENCHED, IR, WeeklySheet, load_weekly, rosters_mark
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.daily import open_decisions
 from fantasy_helper.pipeline.daily_sheet import LoggedLockCall
@@ -56,6 +57,7 @@ from fantasy_helper.pipeline.preflight import preflight
 from fantasy_helper.pipeline.season_calls import season_calls
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
+from fantasy_helper.pipeline.tip_lineups import NEAR_TIP
 from fantasy_helper.pipeline.weekly import week_forecast
 from fantasy_helper.pipeline.what_if import can_recalculate, dump_week
 from fantasy_helper.registry.calls import log_call
@@ -71,7 +73,6 @@ from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import PlayerGameStatRow
 
 log = get_logger(__name__)
-CHECK_EVERY = timedelta(minutes=15)
 LIVE_PRODUCER = Producer(agent_setup=LIVE_SETUP, models=(), prompt_version="live-v1")
 
 Roster = list[tuple[RosterEntryRecord, UUID]]
@@ -128,42 +129,56 @@ def update_league(
     now: Now,
     *,
     load_adds: Callable[[], None],
+    last_seen: datetime | None = None,
 ) -> bool:
     """True when the league's numbers were worked out again. `roster` is every team's as it is now;
-    None keeps the one stored. `load_adds` loads this week's adds, which only my own change."""
+    None keeps the one stored. `load_adds` loads this week's adds, which only my own change.
+    `last_seen` is when a check last had this league's rosters."""
     screen = report.screen
     if screen is None:
         return False
-    before: dict[UUID, Spot] = _spots(league_data.latest_rosters(session, league.id))
+    me = league.my_team_external_id or ""
+    stored = league_data.latest_rosters(session, league.id)
+    # Another run stored newer rosters since, or Claude's words were saved over an update.
+    behind = screen.rosters_mark is not None and screen.rosters_mark != rosters_mark(stored)
+    before = _spots(stored)
     after = before
-    earlier = () if screen.live is None else screen.live.changes
     if roster is not None:
-        roster = _as_started(session, league, roster, before, now)
+        roster = _as_started(session, league, roster, before, now, last_seen)
         after = _spots([(e.team_external_id, pid, e.slot) for e, pid in roster])
         if after != before:
             league_data.replace_roster(session, league.id, now.today, roster)
+    if behind:
+        before = _as_shown(screen, before, me)
+    mark = rosters_mark([(team, pid, slot) for pid, (team, slot) in after.items()])
     found = _changes(session, league, screen, before, after, now)
-    if not found.counts:
-        if found.labels != screen.listed:
-            labelled = screen.model_copy(update={"listed": found.labels})
-            saved_reports.update_screen(session, report.id, labelled)
+    if not found.counts and not behind:
+        if (found.labels, mark) != (screen.listed, screen.rosters_mark):
+            noted = screen.model_copy(update={"listed": found.labels, "rosters_mark": mark})
+            saved_reports.update_screen(session, report.id, noted)
         return False
     if any(c.kind is LiveKind.ADDED and c.mine for c in found.lines):
         load_adds()
-    added = {c.player_id: c.at for c in (*found.lines, *earlier) if c.kind is LiveKind.ADDED}
-    begun = _begun(session, league, set(added), now)
-    joined_late = {pid for pid, at in added.items() if pid in begun and at > begun[pid]}
+    added = {c.player_id for c in found.lines if c.kind is LiveKind.ADDED}
+    joined_late = set(_begun(session, league, added, now, last_seen))
+    if screen.live is not None:
+        joined_late |= set(screen.live.joined_late) & set(after)
     fresh, week = _work_out(session, league, user, screen, now, joined_late)
-    shown = _merge(screen, fresh, found, after, league.my_team_external_id, now)
+    shown = _merge(screen, fresh, found, after, me, joined_late, now)
     saved_week = dump_week(week) if can_recalculate(shown) else None
     shown = shown.model_copy(update={"can_recalculate": saved_week is not None})
     if all(c.kind is LiveKind.RULED_OUT for c in found.lines) and _same_numbers(screen, shown):
         # The report confirmed what the numbers already counted: note it, and say nothing.
-        quiet = LiveUpdate(at=now.at, changes=earlier, ruled_out=found.ruled_out)
-        if screen.live is not None:
-            quiet = quiet.model_copy(update={"at": screen.live.at})
-        shown = screen.model_copy(update={"listed": found.labels, "live": quiet})
-        saved_reports.update_screen(session, report.id, shown)
+        quiet = LiveUpdate(
+            at=now.at if screen.live is None else screen.live.at,
+            changes=() if screen.live is None else screen.live.changes,
+            ruled_out=found.ruled_out,
+            joined_late=tuple(sorted(joined_late)),
+        )
+        noted = screen.model_copy(
+            update={"listed": found.labels, "rosters_mark": mark, "live": quiet}
+        )
+        saved_reports.update_screen(session, report.id, noted)
         return False
     saved_reports.update_screen(session, report.id, shown)
     saved_reports.save_week(session, report.id, saved_week)
@@ -178,38 +193,67 @@ def _spots(rosters: Sequence[tuple[str, UUID, str]]) -> dict[UUID, Spot]:
     return {pid: (team, slot) for team, pid, slot in rosters}
 
 
+def _as_shown(screen: LeagueScreen, stored: dict[UUID, Spot], me: str) -> dict[UUID, Spot]:
+    """The stored rosters with my team as the screen has it, so its moves are told as changes."""
+    shown = {p.player_id for p in screen.roster}
+    others = {pid: spot for pid, spot in stored.items() if spot[0] != me or pid in shown}
+    return {pid: (me, "BENCH") for pid in shown} | others
+
+
 def _begun(
-    session: Session, league: League, player_ids: Set[UUID], now: Now
-) -> dict[UUID, datetime]:
-    """Which of these players' games today have begun, and since when a move is too late for one.
-    The first check after a start shows the lineup as it was then, so that's from the next one."""
+    session: Session,
+    league: League,
+    player_ids: Set[UUID],
+    now: Now,
+    last_seen: datetime | None,
+) -> set[UUID]:
+    """Which of these players' games today began too long ago for a move seen now to count in them:
+    a check already saw the lineup after the start, or it was over half an hour ago (ADR 0072)."""
     if not player_ids:
-        return {}
+        return set()
     games = nba.games_between(session, league.season, now.today, now.today)
     begun = {
-        team: tip + CHECK_EVERY
+        team
         for _, tip, _, *teams in games
         for team in teams
-        if tip + CHECK_EVERY < now.at
+        if (last_seen is not None and tip <= last_seen) or tip + NEAR_TIP < now.at
     }
     teams = players.names_and_teams(session, sorted(player_ids))
-    return {pid: begun[team] for pid, (_, team) in teams.items() if team in begun}
+    return {pid for pid, (_, team) in teams.items() if team in begun}
 
 
 def _as_started(
-    session: Session, league: League, roster: Roster, before: dict[UUID, Spot], now: Now
+    session: Session,
+    league: League,
+    roster: Roster,
+    before: dict[UUID, Spot],
+    now: Now,
+    last_seen: datetime | None,
 ) -> Roster:
-    """The rosters, with a player benched or started after his game began where he was at its start:
-    that's where today's game counts. Tomorrow's report has him where he is."""
+    """The rosters, with a player who started today's game where he was at its start: benching or
+    dropping him later doesn't take its points away. The same for one started too late. Tomorrow's
+    report has him where he is."""
+    spots = {pid: (e.team_external_id, e.slot) for e, pid in roster}
     moved = {
-        pid: before[pid][1]
-        for e, pid in roster
-        if pid in before and before[pid][0] == e.team_external_id and before[pid][1] != e.slot
+        pid
+        for pid, spot in before.items()
+        if spots.get(pid) != spot
+        and (spot[1] not in BENCHED or (pid in spots and spots[pid][0] == spot[0]))
     }
-    begun = _begun(session, league, set(moved), now)
-    return [
-        (e.model_copy(update={"slot": moved[pid]}) if pid in begun else e, pid) for e, pid in roster
-    ]
+    begun = _begun(session, league, moved, now, last_seen)
+    kept = []
+    for entry, pid in roster:
+        if pid in begun:
+            team, slot = before[pid]
+            entry = entry.model_copy(update={"team_external_id": team, "slot": slot})
+        kept.append((entry, pid))
+    source = IdSource(league.platform.value)
+    gone = sorted(begun - set(spots))
+    for pid, external_id in players.external_ids(session, gone, source.value).items():
+        team, slot = before[pid]
+        key = PlayerKey(source=source, external_id=external_id)
+        kept.append((RosterEntryRecord(team_external_id=team, player=key, slot=slot), pid))
+    return kept
 
 
 def _changes(
@@ -424,7 +468,8 @@ def _merge(
     fresh: LeagueScreen,
     found: Changes,
     rosters: dict[UUID, Spot],
-    me: str | None,
+    me: str,
+    joined_late: Set[UUID],
     now: Now,
 ) -> LeagueScreen:
     """The new numbers, with what only the morning worked out: last night, the categories so far,
@@ -454,19 +499,21 @@ def _merge(
             "warnings": old.warnings,
             "summary": old.summary,
             "recap": old.recap,
-            "listed": found.labels,
+            # What was just suggested may be listed too, and `found` was worked out before it was.
+            "listed": fresh.listed | found.labels,
             "locks": _with_words(fresh.locks, old.locks),
             "live": LiveUpdate(
                 at=now.at,
                 changes=(*found.lines, *_still_news(earlier, found.lines)),
                 ruled_out=found.ruled_out,
+                joined_late=tuple(sorted(joined_late)),
             ),
         }
     )
 
 
 def _same_numbers(one: LeagueScreen, other: LeagueScreen) -> bool:
-    apart: dict[str, object] = {"live": None, "listed": {}}
+    apart: dict[str, object] = {"live": None, "listed": {}, "rosters_mark": None}
     return one.model_copy(update=apart) == other.model_copy(update=apart)
 
 

@@ -395,6 +395,8 @@ class LiveUpdate(DomainModel):
     changes: tuple[LiveChange, ...] = ()
     # The games ahead that both teams' players are ruled out of, as counted in these numbers.
     ruled_out: dict[UUID, tuple[date, ...]] = Field(default_factory=dict)
+    # Added today after their game had started: these numbers leave that game out.
+    joined_late: tuple[UUID, ...] = ()
 
 
 # ----------------------------------------------------------------------- the screen
@@ -412,6 +414,8 @@ class LeagueScreen(DomainModel):
     # Points and lock-in leagues: both teams' projected week and my chance to win.
     matchup: FactMatchup | None = None
     odds_call_id: UUID | None = None  # the logged chance to win
+    # Which rosters these numbers were worked out from. Another run can store newer ones since.
+    rosters_mark: str | None = None
     # The week behind the chance to win was saved, so the app can ask for it again (ADR 0064).
     can_recalculate: bool = False
     my_range: PointRange | None = None  # final points; None without a matchup

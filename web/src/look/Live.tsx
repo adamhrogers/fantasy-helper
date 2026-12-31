@@ -14,7 +14,7 @@ function said({ kind, mine }: LiveChange, opponent: string): string {
     case 'active':
       return 'is off the injury list';
     case 'ruled_out':
-      return 'is ruled out of his next game';
+      return 'is ruled out of a game';
     case 'added':
       return `joined ${team}`;
     case 'dropped':

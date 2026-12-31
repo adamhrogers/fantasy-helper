@@ -242,6 +242,7 @@ def updating(monkeypatch: pytest.MonkeyPatch, checked: live_check.Checked) -> No
     monkeypatch.setattr(live_check, "leagues_due", lambda *_a: due)
     monkeypatch.setattr(live_check, "ask", lambda *_a: asked)
     monkeypatch.setattr(live_check, "apply", lambda *_a: checked)
+    monkeypatch.setattr(live_check, "remember_seen", lambda *_a: None)
     monkeypatch.setattr(database, "try_lock_pipeline", lambda _s: True)
 
 

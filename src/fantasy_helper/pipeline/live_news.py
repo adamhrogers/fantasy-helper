@@ -37,7 +37,7 @@ log = get_logger(__name__)
 class Heard:
     """One check's answers, before they're matched to players."""
 
-    report: list[GameStatusRecord] = field(default_factory=list)
+    report: list[GameStatusRecord] | None = None  # None: unknown, which isn't "nobody is hurt"
     statuses: RawResponse | None = None  # ESPN's
     problems: list[str] = field(default_factory=list)
 
@@ -45,12 +45,7 @@ class Heard:
 def listen(client: httpx.Client, store: RawStore, season: int, now: datetime) -> Heard:
     """Never raises: each source fails on its own."""
     heard = Heard()
-    try:
-        heard.report = _nba_report(client, store, now, heard.problems)
-    except Exception as exc:
-        kind = classify_exception(exc)
-        log.error("nba_report_failed", kind=kind.value, error=type(exc).__name__)
-        heard.problems.append(f"the NBA's injury report: {kind.describe}")
+    heard.report = _nba_report(client, store, now, heard.problems)
     try:
         answer = espn_public.player_statuses(client, season)
         if not answer.ok:
@@ -70,35 +65,47 @@ def listen(client: httpx.Client, store: RawStore, season: int, now: datetime) ->
 
 def _nba_report(
     client: httpx.Client, store: RawStore, now: datetime, problems: list[str]
-) -> list[GameStatusRecord]:
+) -> list[GameStatusRecord] | None:
     """The newest report, or the last one saved when there's no new one to read: without it, every
-    player it lists would seem to have changed status."""
-    today = now.date()
-    keys = [
-        key
-        for day in (today - timedelta(days=1), today)  # the store files by UTC day
-        for key in store.keys_on(injury_report.SOURCE, injury_report.DATASET, day)
-    ]
-    last = injury_report.read(store.get(keys[-1])) if keys else []
+    player it lists would seem to have changed status. None: neither could be read."""
+    try:
+        last = _last_report(store, now)
+    except Exception as exc:
+        log.error("last_nba_report_unread", error=type(exc).__name__)
+        last = None
     try:
         response = injury_report.fetch(client, now)
         if response is None:
             problems.append("the NBA's injury report: none from the last 45 minutes")
             return last
         found = injury_report.read(response.body)
-    except (httpx.HTTPError, injury_report.ReportUnreadableError) as exc:
+    except Exception as exc:
         log.error("nba_report_unread", error=str(exc) or type(exc).__name__)
         problems.append("the NBA's injury report couldn't be read")
         return last
-    if set(found) != set(last):
-        store.put(
-            source=injury_report.SOURCE,
-            dataset=injury_report.DATASET,
-            fetched_at=response.fetched_at,
-            body=response.body,
-            meta={"url": response.url, "status_code": 200, "items": len(found)},
-        )
+    if last is None or set(found) != set(last):
+        try:
+            store.put(
+                source=injury_report.SOURCE,
+                dataset=injury_report.DATASET,
+                fetched_at=response.fetched_at,
+                body=response.body,
+                meta={"url": response.url, "status_code": 200, "items": len(found)},
+            )
+        except Exception as exc:
+            log.error("nba_report_not_saved", error=type(exc).__name__)
+            problems.append("the NBA's injury report couldn't be saved")
     return found
+
+
+def _last_report(store: RawStore, now: datetime) -> list[GameStatusRecord] | None:
+    today = now.date()
+    keys = [
+        key
+        for day in (today - timedelta(days=1), today)  # the store files by UTC day
+        for key in store.keys_on(injury_report.SOURCE, injury_report.DATASET, day)
+    ]
+    return injury_report.read(store.get(keys[-1])) if keys else None
 
 
 def save_statuses(session: Session, store: RawStore, answer: RawResponse) -> int:
@@ -134,7 +141,7 @@ def save_statuses(session: Session, store: RawStore, answer: RawResponse) -> int
 
 
 def game_news(
-    session: Session, report: Iterable[GameStatusRecord], now: datetime
+    session: Session, report: Iterable[GameStatusRecord], season: int, now: datetime
 ) -> tuple[GameNews, int]:
     """The report's games from today on, by player, and how many of its players for those games
     match nobody by name and team (most are two-way players no league can roster)."""
@@ -153,4 +160,11 @@ def game_news(
             unmatched.add((r.name, r.nba_team))
         for player_id in found:  # a player saved twice, once a platform, is still one player
             games[player_id][r.game_date] = r.status
-    return GameNews(games), len(unmatched)
+    playing = {
+        team for _, _, _, *teams in nba.games_between(session, season, today, today)
+        for team in teams
+    }  # fmt: skip
+    tomorrows = {(normalize_name(r.name), r.nba_team) for r in ahead if r.nba_team in playing}
+    tomorrows -= {(normalize_name(r.name), r.nba_team) for r in ahead if r.game_date == today}
+    later_only = frozenset(pid for name in tomorrows for pid in known.get(name, []))
+    return GameNews(games, later_only), len(unmatched)

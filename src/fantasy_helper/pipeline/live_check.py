@@ -7,7 +7,7 @@ The questions are asked before the database is locked, so a slow answer never ho
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -25,7 +25,7 @@ from fantasy_helper.domain.reports import ReportDocument, ReportKind
 from fantasy_helper.domain.users import EspnCredentials, User
 from fantasy_helper.identity.crosswalk import Resolver
 from fantasy_helper.observability.logs import get_logger
-from fantasy_helper.pipeline.box_cache import season_box_scores
+from fantasy_helper.pipeline.box_cache import SOURCE, season_box_scores
 from fantasy_helper.pipeline.ingest import PLATFORM_NAMES, keep
 from fantasy_helper.pipeline.live_news import Heard, game_news, listen, save_statuses
 from fantasy_helper.pipeline.live_update import (
@@ -37,7 +37,7 @@ from fantasy_helper.pipeline.live_update import (
 )
 from fantasy_helper.pipeline.retry import classify_exception
 from fantasy_helper.pipeline.tip_lineups import saves_on
-from fantasy_helper.storage.raw_store import RawStore
+from fantasy_helper.storage.raw_store import RawStore, fetched_at_from_key
 from fantasy_helper.storage.repositories import (
     credentials,
     league_data,
@@ -48,6 +48,7 @@ from fantasy_helper.storage.repositories import reports as saved_reports
 from fantasy_helper.storage.tables import PlayerGameStatRow
 
 log = get_logger(__name__)
+SEEN = "rosters_seen"
 
 
 @dataclass(frozen=True)
@@ -73,6 +74,7 @@ class Checked:
     unmatched: int = 0  # players on the NBA's report we don't know
     status_changes: int = 0
     problems: list[str] = field(default_factory=list)
+    seen: set[UUID] = field(default_factory=set)  # leagues whose rosters are now stored
 
 
 def leagues_due(session: Session, user: User, key: bytes, at: datetime) -> Due:
@@ -110,7 +112,11 @@ def apply(
     checked = Checked(problems=list(asked.problems))
     if asked.heard.statuses is not None:
         checked.status_changes = save_statuses(session, store, asked.heard.statuses)
-    news, checked.unmatched = game_news(session, asked.heard.report, at)
+    if asked.heard.report is None:
+        return checked  # without it, everyone it lists would seem to be cleared to play
+    season = max(league.season for league in due.leagues)
+    news, checked.unmatched = game_news(session, asked.heard.report, season, at)
+    seen = _last_seen(store, at)
     seasons: dict[int, list[PlayerGameStatRow]] = {}
 
     def box_scores(season: int) -> Sequence[PlayerGameStatRow]:
@@ -128,17 +134,21 @@ def apply(
         platform = league.platform.value
         try:
             with session.begin_nested():
+                roster = _resolved(session, store, league, asked, resolver, at, checked.problems)
                 checked.updated += update_league(
                     session,
                     league,
                     due.user,
                     report,
-                    _resolved(session, store, league, asked, resolver, at, checked.problems),
+                    roster,
                     now,
+                    last_seen=seen.get(league.id),
                     load_adds=lambda league=league: _load_adds(  # type: ignore[misc]
                         session, client, store, league, due.espn, at
                     ),
                 )
+            if roster is not None:
+                checked.seen.add(league.id)
         except LeagueHeldError as exc:
             log.warning("live_update_held", platform=platform, reason=str(exc))
             checked.held += 1
@@ -147,6 +157,36 @@ def apply(
             log.exception("live_update_failed", platform=platform, kind=kind.value)
             checked.problems.append(f"{PLATFORM_NAMES[league.platform]} league: {kind.describe}")
     return checked
+
+
+def remember_seen(store: RawStore, checked: Checked, at: datetime) -> None:
+    """Which leagues' rosters this check had, for the next one: a move it finds in a game that had
+    started by then came too late for that game. Never raises."""
+    if not checked.seen:
+        return
+    body = json.dumps(sorted(str(league_id) for league_id in checked.seen)).encode()
+    try:
+        store.put(source=SOURCE, dataset=SEEN, fetched_at=at, body=body, meta={})
+    except Exception as exc:
+        log.warning("rosters_seen_not_saved", error=type(exc).__name__)
+
+
+def _last_seen(store: RawStore, at: datetime) -> dict[UUID, datetime]:
+    """When a check last had each league's rosters, over the last few checks."""
+    try:
+        keys = [
+            key
+            for day in (at.date() - timedelta(days=1), at.date())
+            for key in store.keys_on(SOURCE, SEEN, day)
+        ][-4:]
+        return {
+            UUID(league_id): fetched_at_from_key(key)
+            for key in keys
+            for league_id in json.loads(store.get(key))
+        }
+    except Exception as exc:  # then half an hour after a start decides
+        log.warning("rosters_seen_unread", error=type(exc).__name__)
+        return {}
 
 
 def _todays(session: Session, user: User, at: datetime) -> dict[UUID, ReportDocument]:
