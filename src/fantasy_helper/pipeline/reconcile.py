@@ -4,7 +4,8 @@ Settled data only:
 - ESPN points leagues: every rostered player's season total, leaving out anyone whose team
   played after the latest box score we've loaded (a snapshot not run yet, or missed) or has a
   game today that's tipped: ESPN would count games we don't have yet.
-- Sleeper lock-in leagues: completed weeks only. Mid-week, Sleeper's numbers move during the day.
+- Sleeper lock-in leagues: completed weeks only. A player's number is one of his games that week,
+  often not the one that counted (ADR 0069), so this checks box scores and scoring, not finals.
 
 The thresholds come from the first check (2026-11-06): ESPN matched exactly (155 of 155);
 Sleeper 405 of 417, the rest from the two stat feeds crediting one stat differently.

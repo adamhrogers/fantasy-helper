@@ -39,6 +39,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `engine/season_value.py`, `facts/season.py`, `pipeline/season_calls.py`, `reports/season.py`, `web/src/look/Season.tsx` | The adds worth making for the rest of the season, in every league: the estimate, who can be judged and who was left out, the logged calls, the cards and the app's section (ADR 0061). Not graded yet, and Claude doesn't see them. |
 | `identity/search.py`, `facts/player_numbers.py`, `web/src/look/Takes.tsx`, `web/src/lib/takes.ts` | My takes: finding a player by part of his name, his averages and what the app expects of him, and the page to write, read and replace takes, opened from the league menu (ADR 0013). Only the chat reads takes. |
 | `adapters/ratball.py`, `pipeline/ratball.py` | RatBall's daily file, saved raw by the morning snapshot after it has handed on (ADR 0062). Nothing in the app reads it. |
+| `pipeline/injuries.py` | ESPN's injury list with the date each player is expected back, saved raw beside both snapshots the same way (ADR 0062). Nothing in the app reads it yet. |
 | `pipeline/what_if.py`, `api/limits.py`, `web/src/useWhatIf.ts`, `web/src/look/WhatIf.tsx` | Recalculating a matchup on request (`POST /v1/recalculate`): the week the daily run saved, with the taps since and without the games the user rules out, through the same `week_forecast`. Never logged (ADR 0064). |
 | `cli/entry.py` | Where `fh` starts. `fh serve` loads only the API, so Cloud Run starts it faster (ADR 0059). |
 | `web/src/lib/saved.ts`, `openTime.ts` | The last report kept on the phone, and how long each open took (ADR 0059). |
@@ -116,6 +117,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 - **0015:** `takes.season`, for a take that holds for the rest of the season instead of some days; `direction` and `conviction` may be empty, and the text may be 1,000 characters (ADR 0013's update of 2026-12-29). A backup from before it leaves the column out.
 - **0016:** `reports.saved_week`, the week a daily report was worked out from, for a recalculation (ADR 0064). Deferred, so opening the app never reads it. A backup from before it leaves the column out.
 - **0017:** `brain_attempts.purpose` may be `pick`, for Claude's own add (ADR 0067).
+- **0018:** `standings`, each Sleeper team's season points by week, for true weekly finals (ADR 0069). Backed up, because Sleeper only sends the current totals.
 - **0020:** `chat_turns`, one row for each message to Carter, never rewritten once its turn is over (a trigger), backed up and hidden from the read-only login. `brain_attempts.purpose` may be `chat`, and only then are `report_kind` and `fact_sheet_id` empty (ADR 0071).
 - **0014:** `player_news`, one row for each RotoWire note about a player (ADR 0058). Rebuilt from the raw files, so not backed up.
 

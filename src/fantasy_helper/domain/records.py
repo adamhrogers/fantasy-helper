@@ -34,6 +34,16 @@ class TeamRecord(DomainModel):
     name: str  # a leaguemate's team name: private league data, never in fixtures or logs
 
 
+class StandingsRecord(DomainModel):
+    """One Sleeper team's season points once `week` was scored. A week's final is the difference
+    between two of these (ADR 0069)."""
+
+    team_external_id: str
+    week: int = Field(ge=1)
+    points_for: float
+    points_against: float
+
+
 class RosterEntryRecord(DomainModel):
     team_external_id: str
     player: PlayerKey
@@ -47,6 +57,7 @@ class MatchupSide(DomainModel):
     total_points: float | None = None
     points_by_period: dict[int, float] = Field(default_factory=dict)  # ESPN: per scoring day
     player_points: dict[str, float] = Field(default_factory=dict)  # Sleeper: per player, the week
+    # (in a lock-in league, any one of his games that week: never his counted one, ADR 0069)
     # ESPN: the matchup's running total in each category (by name: "PTS", "FG%"), as ESPN counts
     # it. A check on our own totals, never an input (ADR 0022).
     category_scores: dict[str, float] = Field(default_factory=dict)

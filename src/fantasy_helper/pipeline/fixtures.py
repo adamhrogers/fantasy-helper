@@ -21,6 +21,7 @@ from fantasy_helper.adapters.redaction import (
     RedactionLeakError,
     Redactor,
     redact_espn,
+    redact_injuries,
     redact_news,
     redact_sleeper,
 )
@@ -230,6 +231,19 @@ def record_news(client: httpx.Client) -> Fixture:
         NEWS_FIXTURE,
         redact_news(_json(espn_public.player_news(client, NEWS_PLAYER))),
         "one player's news feed; the words replaced by their length, links and pictures dropped",
+    )
+
+
+INJURIES_FIXTURE = "espn_public/injuries.json"
+
+
+def record_injuries(client: httpx.Client) -> Fixture:
+    """The first teams of ESPN's public injury list. Needs no league and no login."""
+    return Fixture(
+        INJURIES_FIXTURE,
+        redact_injuries(_json(espn_public.injuries(client))),
+        "three teams of the injury list; names and player ids numbered, the words replaced by "
+        "their length",
     )
 
 

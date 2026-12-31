@@ -20,9 +20,7 @@ from datetime import date, timedelta
 import httpx
 from pydantic import SecretStr
 
-from fantasy_helper.adapters import _http
-from fantasy_helper.adapters._http import RETRY_STATUSES, RawResponse
-from fantasy_helper.domain.ports import SystemClock
+from fantasy_helper.adapters._http import RawResponse, get_limited
 
 SOURCE = "ratball"
 DATASET = "daily_file"
@@ -33,9 +31,6 @@ STATS = (
 )  # fmt: skip
 COLUMNS = ("source", "as_of", "player_id", "name", "team", "games_left", *STATS)
 MIN_PLAYERS = 300  # for each source: there were 516 and 486 on 2026-12-28
-ATTEMPTS = 3
-TIMEOUT_SECONDS = 20.0  # for each read
-TOTAL_SECONDS = 60.0  # for a whole answer
 MAX_BYTES = 5_000_000  # it was 112 KB on 2026-12-28
 
 
@@ -49,39 +44,12 @@ class Checked:
 def daily_file(
     client: httpx.Client, url: SecretStr, *, monotonic: Callable[[], float] = time.monotonic
 ) -> RawResponse:
-    """The file, or the last answer that wasn't one. Unlike `get_raw`, an answer has a limit on its
-    whole time and its size: httpx only limits each read, and an endless one would hold the
-    snapshot job until it's killed. Raises httpx.TransportError when no attempt gets an answer."""
-    for attempt in range(1, ATTEMPTS + 1):
-        try:
-            status, body = _read(client, url, monotonic)
-        except httpx.TransportError:
-            if attempt == ATTEMPTS:
-                raise
-        else:
-            if status not in RETRY_STATUSES or attempt == ATTEMPTS:
-                return RawResponse(
-                    source=SOURCE, dataset=DATASET, url=url.get_secret_value(), params={},
-                    headers={}, status_code=status, body=body, fetched_at=SystemClock().now(),
-                    attempts=attempt,
-                )  # fmt: skip
-        _http._sleep(2.0 * attempt)
-    raise AssertionError("unreachable")  # pragma: no cover
-
-
-def _read(
-    client: httpx.Client, url: SecretStr, monotonic: Callable[[], float]
-) -> tuple[int, bytes]:
-    deadline = monotonic() + TOTAL_SECONDS
-    body = bytearray()
-    with client.stream("GET", url.get_secret_value(), timeout=TIMEOUT_SECONDS) as response:
-        for chunk in response.iter_bytes():
-            body += chunk
-            if len(body) > MAX_BYTES:
-                raise httpx.ReadError("an answer far too long")
-            if monotonic() > deadline:
-                raise httpx.ReadTimeout("the answer took too long")
-    return response.status_code, bytes(body)
+    """The file, or the last answer that wasn't one, with limits on its whole time and size.
+    Raises httpx.TransportError when no attempt gets an answer."""
+    return get_limited(
+        client, source=SOURCE, dataset=DATASET, url=url.get_secret_value(), max_bytes=MAX_BYTES,
+        monotonic=monotonic,
+    )  # fmt: skip
 
 
 def check(body: bytes, today: date) -> Checked:

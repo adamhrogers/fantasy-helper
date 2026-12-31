@@ -9,6 +9,7 @@ through unnoticed: the recorder refuses to write anything that still contains on
 """
 
 import copy
+import itertools
 import re
 from collections.abc import Iterable
 from typing import Any
@@ -103,6 +104,31 @@ def redact_news(data: Any) -> Any:
             | {k: f"{k}, {len(item[k])} characters" for k in _NEWS_TEXT if item.get(k)}
             for item in data["feed"]
         ],
+    }
+
+
+def redact_injuries(data: Any, *, teams: int = 3) -> Any:
+    """The first few teams of ESPN's injury list, without names, players' ids or words: a fixture
+    needs the shape, the statuses and the dates. Everything not listed is dropped."""
+    number = itertools.count(1)
+    return {
+        "timestamp": data["timestamp"],
+        "injuries": [
+            {"injuries": [_redact_injury(entry, next(number)) for entry in team["injuries"]]}
+            for team in data["injuries"][:teams]
+        ],
+    }
+
+
+def _redact_injury(entry: Any, number: int) -> dict[str, Any]:
+    profile = f"https://www.espn.com/nba/player/_/id/{number}/player-{number}"
+    return {
+        "status": entry["status"],
+        "date": entry["date"],
+        "type": entry["type"],
+        "details": entry["details"],
+        "athlete": {"displayName": f"Player {number}", "links": [{"href": profile}]},
+        "shortComment": f"shortComment, {len(entry['shortComment'])} characters",
     }
 
 
