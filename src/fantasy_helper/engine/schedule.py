@@ -108,9 +108,7 @@ def project_week(players: Sequence[PlayerWeek], slots: Sequence[RosterSlot]) -> 
                 started.setdefault(pid, []).append(day)
                 points += dist.expected
                 points_by_day[day] += dist.expected
-                prob = dist.play_probability
-                # variance of a 0-or-Normal game: p * (sd^2 + mean^2) - (p * mean)^2
-                variance += prob * (dist.sd**2 + dist.mean**2) - (prob * dist.mean) ** 2
+                variance += dist.variance
                 startable += 1
     return WeekProjection(
         started={pid: tuple(days) for pid, days in started.items()},
