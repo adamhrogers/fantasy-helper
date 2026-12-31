@@ -37,6 +37,7 @@ GRADED_TYPES = (CallType.LOCK_OR_PASS, CallType.STREAM, CallType.MATCHUP_ODDS)
 EPSILON = 1e-9  # two totals this close are equal; an average this close to 0 is 0
 REPLAY_TOLERANCE = 0.05  # the saved value of waiting is rounded; a bigger gap means a mismatch
 SECOND_RESULT_AFTER = timedelta(hours=48)
+FINAL_WAIT = timedelta(days=7)  # how long after its week a Sleeper final may still be saved
 MIN_LEAGUE_WEEKS = 5
 RESAMPLES = 10_000
 BUCKET_EDGES = (0.2, 0.4, 0.6, 0.8)
@@ -65,6 +66,7 @@ class Reason(StrEnum):
     NO_WINNER = "no official winner yet"
     WRONG_PERIODS = "wrong scoring periods"
     TIE = "tie"
+    NO_FINAL = "no saved final"  # Sleeper's, from the standings (ADR 0069)
     WINDOW_OPEN = "window still open"
 
 
@@ -109,6 +111,7 @@ class Matchup:
     my_side: str  # "home" or "away"
     my_periods: tuple[str, ...]  # keys of `points_by_period`, as saved
     their_periods: tuple[str, ...]
+    from_standings: bool = False  # Sleeper: the winner is the higher saved final, no periods
 
 
 @dataclass(frozen=True)
@@ -691,16 +694,22 @@ def _grade_odds(call: SavedCall, ctx: CallContext, now: datetime) -> tuple[Resul
     if not 0 <= p <= 1:
         return _cant(Reason.UNREADABLE), _cant(Reason.UNREADABLE)
     try:
-        if not ctx.is_espn:
-            raise _CantError(Reason.NOT_ESPN)
         matchup = ctx.matchup
+        standings = matchup is not None and matchup.from_standings
+        if not ctx.is_espn and not standings:
+            raise _CantError(Reason.NOT_ESPN)
         if matchup is None or not matchup.has_opponent:
             raise _CantError(Reason.NO_MATCHUP)
+        if matchup.winner is None and standings:
+            if now < call.window_end + FINAL_WAIT:
+                raise _WaitError(Reason.NO_FINAL)
+            raise _CantError(Reason.NO_FINAL)
         if matchup.winner is None:
             raise _WaitError(Reason.NO_WINNER)
         if matchup.winner not in ("home", "away", "tie"):
             raise _CantError(Reason.UNREADABLE)
-        _check_periods(call, ctx, matchup)
+        if not standings:
+            _check_periods(call, ctx, matchup)
         if matchup.winner == "tie":
             raise _CantError(Reason.TIE)
     except _CantError as exc:

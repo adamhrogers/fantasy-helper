@@ -250,6 +250,14 @@ def season_last_tip(session: Session, season: int) -> datetime | None:
     return session.scalar(select(func.max(NbaGameRow.tip_utc)).where(NbaGameRow.season == season))
 
 
+def tips(session: Session, season: int) -> dict[UUID, datetime]:
+    """When each of the season's games starts, by game ID."""
+    rows = session.execute(
+        select(NbaGameRow.id, NbaGameRow.tip_utc).where(NbaGameRow.season == season)
+    )
+    return {game_id: tip for game_id, tip in rows}
+
+
 def matchup_calendar(session: Session, season: int, platform: Platform) -> MatchupCalendar | None:
     """The platform's matchup weeks. None before the schedule is loaded."""
     opening = season_start(session, season)
@@ -330,16 +338,13 @@ def latest_projection_snapshot(
 
 
 def projection_rows(
-    session: Session, snapshot_id: UUID, player_ids: Sequence[UUID]
+    session: Session, snapshot_id: UUID, player_ids: Sequence[UUID] | None = None
 ) -> list[ProjectionValueRow]:
-    return list(
-        session.scalars(
-            select(ProjectionValueRow).where(
-                ProjectionValueRow.snapshot_id == snapshot_id,
-                ProjectionValueRow.player_id.in_(player_ids),
-            )
-        )
-    )
+    """One pull's rows, for some players or (None) everyone."""
+    query = select(ProjectionValueRow).where(ProjectionValueRow.snapshot_id == snapshot_id)
+    if player_ids is not None:
+        query = query.where(ProjectionValueRow.player_id.in_(player_ids))
+    return list(session.scalars(query))
 
 
 def games_between(

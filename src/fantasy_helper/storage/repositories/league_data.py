@@ -518,6 +518,59 @@ def recent_adds(
 
 
 @dataclass(frozen=True)
+class Pickup:
+    """One completed free agent or waiver move that added someone, with the platform's own player
+    IDs. A waiver's time is when it was claimed, not when it went through."""
+
+    source: str
+    proposed_at: datetime | None
+    waiver: bool
+    added: tuple[str, ...]
+    dropped: tuple[str, ...]
+
+
+def pickups(session: Session, league_id: UUID, team_external_id: str) -> list[Pickup]:
+    """One team's pickups this season, oldest first, those with no saved time at the end."""
+    rows = session.scalars(
+        select(TransactionRow)
+        .where(
+            TransactionRow.league_id == league_id,
+            TransactionRow.team_external_id == team_external_id,
+            TransactionRow.kind.in_(["free_agent", "waiver"]),
+            TransactionRow.status == "executed",
+        )
+        .order_by(TransactionRow.proposed_at.asc().nulls_last(), TransactionRow.external_id)
+    )
+    out = []
+    for t in rows:
+        by = {
+            action: tuple(str(i["external_id"]) for i in t.items if i.get("action") == action)
+            for action in ("add", "drop")
+        }
+        if by["add"]:
+            source = next(i["source"] for i in t.items if i.get("action") == "add")
+            out.append(Pickup(source, t.proposed_at, t.kind == "waiver", by["add"], by["drop"]))
+    return out
+
+
+def days_on_team(
+    session: Session, league_id: UUID, team_external_id: str
+) -> dict[UUID, list[date]]:
+    """The days each player was on a team in the saved daily rosters, in order."""
+    days: dict[UUID, list[date]] = {}
+    for pid, as_of in session.execute(
+        select(RosterEntryRow.player_id, RosterEntryRow.as_of)
+        .where(
+            RosterEntryRow.league_id == league_id,
+            RosterEntryRow.team_external_id == team_external_id,
+        )
+        .order_by(RosterEntryRow.as_of)
+    ):
+        days.setdefault(pid, []).append(as_of)
+    return days
+
+
+@dataclass(frozen=True)
 class RosterMove:
     """A player joining or leaving a team, at the moment it took effect, with the platform's own
     player ID (identity resolves it when read)."""

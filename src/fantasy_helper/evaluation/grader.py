@@ -72,11 +72,24 @@ def _side_and_periods(
     return row.away_team is not None, row.winner, side, periods(side), periods(other)
 
 
-def _matchup(row: MatchupRow | None, team: str | None) -> Matchup | None:
+Finals = dict[tuple[int, str], float]
+
+
+def _matchup(row: MatchupRow | None, team: str | None, finals: Finals | None) -> Matchup | None:
+    """`finals`: a Sleeper league's, from its standings (ADR 0069). None for ESPN, which names the
+    winner itself."""
     if row is None or team is None:
         return None
     has_opponent, winner, side, mine, theirs = _side_and_periods(row, team)
-    return Matchup(has_opponent, winner, side, mine, theirs)
+    if finals is None:
+        return Matchup(has_opponent, winner, side, mine, theirs)
+    home = finals.get((row.period, row.home_team))
+    away = None if row.away_team is None else finals.get((row.period, row.away_team))
+    if home is None or away is None:
+        winner = None
+    else:
+        winner = "tie" if home == away else "home" if home > away else "away"
+    return Matchup(has_opponent, winner, side, (), (), from_standings=True)
 
 
 def grade_calls(
@@ -127,12 +140,17 @@ def grade_calls(
         for lg in {leagues[c.league_id].id: leagues[c.league_id] for c in heads}.values()
     }
     matchups = _load_matchups(session, heads, leagues)
+    finals = {
+        lid: league_data.weekly_finals(session, lid)
+        for lid in {c.league_id for c in heads}
+        if leagues[lid].platform is Platform.SLEEPER
+    }
 
     grades: list[CallGrade] = []
     shown: dict[UUID, Matchup | None] = {}
     for call in heads:
         league = leagues[call.league_id]
-        ctx = _context(call, league, rules, set(names), rows_by_season, calendars, matchups)
+        ctx = _context(call, league, rules, set(names), rows_by_season, calendars, matchups, finals)
         if call.call_type == CallType.MATCHUP_ODDS.value:
             shown[call.id] = ctx.matchup
         grades.append(metrics.grade_call(call, ctx, now))
@@ -178,6 +196,7 @@ def _context(
     rows_by_season: dict[int, dict[UUID, list[PlayerGameStatRow]]],
     calendars: dict[tuple[int, Platform], MatchupCalendar | None],
     matchups: dict[tuple[UUID, int], list[MatchupRow]],
+    finals: dict[UUID, Finals],
 ) -> CallContext:
     version = metrics.settings_version_of(call)
     league_rules = rules.get((call.league_id, version)) if version is not None else None
@@ -208,6 +227,6 @@ def _context(
         existing_players=frozenset(wanted & existing),
         boxes=boxes,
         is_espn=league.platform is Platform.ESPN,
-        matchup=_matchup(found, league.my_team_external_id),
+        matchup=_matchup(found, league.my_team_external_id, finals.get(league.id)),
         calendar=calendars.get((league.season, league.platform)),
     )

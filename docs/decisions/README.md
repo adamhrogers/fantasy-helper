@@ -83,6 +83,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0070](0070-the-chance-to-win-is-widened-by-how-far-finals-land.md) | The chance to win and the range of finals are widened by how far finals really land, learned from each league's finished weeks | Accepted · 2026-12-31 |
 | [0071](0071-carter-makes-its-own-call-first.md) | In the chat, Carter makes its own call before it reads the user's message or takes, then argues both sides; its adds are logged, with their own spending limits. | Accepted · 2026-12-31 |
 | [0073](0073-the-chat-in-the-app.md) | The chat with Carter is in the app, for the owner, behind the `FH_CHAT` switch (off); the app asks how far an answer got, so a dropped connection loses nothing; the agent is called Carter wherever the app said Claude | Accepted · 2026-12-31 |
+| [0075](0075-you-carter-and-the-numbers-on-one-scoreboard.md) | The user's adds, Carter's and the numbers' are scored on one question, at 7 days and since; takes are scored against the app's number that day. | Accepted · 2026-12-31 |
 
 ## Template
 
@@ -96,4 +97,3 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 ## Rejected
 ## Consequences   (optional)
 ```
-| [0075](0075-you-carter-and-the-numbers-on-one-scoreboard.md) | The user's adds, Carter's and the numbers' are scored on one question, at 7 days and since; takes are scored against the app's number that day |

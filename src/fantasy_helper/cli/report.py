@@ -13,12 +13,13 @@ import typer
 from sqlalchemy import text
 
 from fantasy_helper.adapters._http import make_client
+from fantasy_helper.cli import scoreboard_text
 from fantasy_helper.cli._common import fail, transaction, write_report_page
 from fantasy_helper.config import get_settings
 from fantasy_helper.domain.ports import SystemClock
 from fantasy_helper.domain.recommendations import MIN_GRADED_CALLS
 from fantasy_helper.domain.reports import ReportKind
-from fantasy_helper.evaluation import grader, metrics
+from fantasy_helper.evaluation import grader, metrics, scoreboard_data
 from fantasy_helper.pipeline.app_check import check_app
 from fantasy_helper.storage.repositories import leagues, reports, users
 
@@ -318,10 +319,14 @@ def _call_lines(report: grader.GradeReport) -> list[str]:
 @app.command("grades")
 def grades(
     calls: Annotated[
-        bool, typer.Option("--calls", help="Also list every headline call, to check by hand.")
+        bool,
+        typer.Option(
+            "--calls", help="Also list every add, take and headline call, to check by hand."
+        ),
     ] = False,
 ) -> None:
-    """Score the engine's saved calls against their simple baselines (read-only, nothing saved)."""
+    """The scoreboard: your adds, Carter's and the numbers', and your takes (ADR 0075). Then the
+    engine's saved calls against their simple baselines. Read-only, free, nothing saved."""
     settings = get_settings()
     if settings.database_url is None:
         raise fail("DATABASE_URL is not set (see .env.example)")
@@ -333,6 +338,10 @@ def grades(
         if owner is None:
             raise fail("no user yet: run `fh league add` first")
         report = grader.grade_calls(session, owner.id, now)
+        board = scoreboard_data.load(session, owner.id, now)
+    for board_line in scoreboard_text.lines(board, now, every=calls):
+        typer.echo(board_line)
+    typer.echo("")
     typer.echo(f"Engine call grades as of {now:%Y-%m-%d %H:%M} UTC. Read-only: nothing is saved.")
     typer.echo(incomplete_rule())
     for summary in report.summaries:
