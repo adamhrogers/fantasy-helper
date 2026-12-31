@@ -25,6 +25,7 @@ from fantasy_helper.storage.raw_store import LocalRawStore
 from fantasy_helper.storage.repositories import leagues, nba, users
 
 EASTERN = ZoneInfo("America/New_York")
+EVENING = (("espn", "season"), ("espn", "players_projections"), ("sleeper", "projections_week"))
 runner = CliRunner()
 
 
@@ -80,9 +81,7 @@ def test_lineups_are_saved_until_half_an_hour_after_the_last_start() -> None:
 # ------------------------------------------------------------------------- evening snapshot
 
 
-def test_the_evening_snapshot_is_due_from_515_until_something_of_it_is_saved(
-    tmp_path: Path,
-) -> None:
+def test_the_evening_snapshot_is_due_from_515_until_all_of_it_is_saved(tmp_path: Path) -> None:
     store = LocalRawStore(tmp_path)
     put(store, et(6, 17), "espn", "players_projections")  # the morning's doesn't count
     assert not evening_snapshot_due(store, et(17, 1))
@@ -90,8 +89,11 @@ def test_the_evening_snapshot_is_due_from_515_until_something_of_it_is_saved(
     assert evening_snapshot_due(store, et(17, 31))  # the 5:16 check failed: this one makes up
     assert evening_snapshot_due(store, et(18, 46))
     assert not evening_snapshot_due(store, et(19, 1))  # games have started
-    # One saved file means it ran. It retries by itself, so it's never started twice.
+    # A run cut short after one file is started again: the missing ones can't be made up later.
     put(store, et(17, 18), "sleeper", "projections_week")
+    assert evening_snapshot_due(store, et(17, 31))
+    put(store, et(17, 32), "espn", "players_projections")
+    put(store, et(17, 32), "espn", "season")
     assert not evening_snapshot_due(store, et(17, 31))
 
 
@@ -99,7 +101,8 @@ def test_the_evening_snapshot_is_found_in_summer_time_too(tmp_path: Path) -> Non
     store = LocalRawStore(tmp_path)
     april = datetime(2027, 4, 5, 17, 16, tzinfo=EASTERN).astimezone(UTC)
     assert evening_snapshot_due(store, april)
-    put(store, april + timedelta(minutes=1), "espn", "season")
+    for source, dataset in EVENING:
+        put(store, april + timedelta(minutes=1), source, dataset)
     assert not evening_snapshot_due(store, april + timedelta(minutes=15))
 
 
@@ -124,10 +127,13 @@ def test_lineups_are_asked_for_fresh_and_saved_as_they_came(tmp_path: Path) -> N
     assert json.loads(store.get(key))[0]["starters"] == ["1"]
 
 
-def test_an_empty_answer_is_a_problem_and_never_saved(tmp_path: Path) -> None:
+@pytest.mark.parametrize("answer", [[], {"error": "busy"}])
+def test_an_answer_without_teams_is_a_problem_and_never_saved(
+    answer: object, tmp_path: Path
+) -> None:
     store = LocalRawStore(tmp_path)
     client = _http.make_client(
-        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=[]))
+        transport=httpx.MockTransport(lambda _: httpx.Response(200, json=answer))
     )
     saved, problems = save_lineups(client, store, [league()], et(19, 1))
     assert (saved, len(problems)) == (0, 1)

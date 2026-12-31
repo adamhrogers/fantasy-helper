@@ -44,15 +44,14 @@ class TipLineups:
     old_saves: int  # games whose nearest save is from more than NEAR_TIP before the start
 
 
-def rosters_dataset(league: League) -> str:
-    return f"leagues/{league.external_id}/rosters"
-
-
-def saves_on(store: RawStore, league: League, day: date) -> list[tuple[datetime, str]]:
-    """(when, key) of each time the league's rosters were saved that day, oldest first."""
+def saves_on(
+    store: RawStore, league: League, day: date, dataset: str = "rosters"
+) -> list[tuple[datetime, str]]:
+    """(when, key) of each time the league's rosters (or another answer) were saved that day,
+    oldest first."""
     start = datetime.combine(day, time(0), NBA_TIMEZONE)
     end = datetime.combine(day + timedelta(days=1), DAY_OVER, NBA_TIMEZONE)
-    source, dataset = league.platform.value, rosters_dataset(league)
+    source, dataset = league.platform.value, f"leagues/{league.external_id}/{dataset}"
     # An Eastern day runs into the next UTC day, and the store files by UTC day.
     keys = [k for d in (day, day + timedelta(days=1)) for k in store.keys_on(source, dataset, d)]
     return sorted((at, k) for k in keys if start <= (at := fetched_at_from_key(k)) < end)
@@ -120,9 +119,11 @@ def tip_lineups(
     }
     return TipLineups(
         entries=list(chosen.values()),
+        # In any of the saves: which game an unknown player's was can't be said.
         unresolved_starters=frozenset(
             e.team_external_id
-            for e, pid in by_save[last[1]]
+            for rows in by_save.values()
+            for e, pid in rows
             if pid is None and e.slot not in NON_STARTING_SLOTS
         ),
         games=len(games),

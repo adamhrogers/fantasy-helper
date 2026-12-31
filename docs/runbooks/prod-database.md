@@ -12,7 +12,7 @@ All commands run in your own Terminal app, from `~/projects/fantasy-helper`, unl
 | `snapshot-evening` | `watch`, at 17:16 | `fh snapshot --set evening` | `fh-jobs` | the same |
 | `daily` | **`snapshot-morning`, when everything saved and passed** | `fh run daily --require-snapshot-today` | `fh-reports` | the same, plus the database and the encryption key |
 | `weekly` | **`daily`, when it finishes** | `fh run weekly --require-snapshot-today` | `fh-reports` | the same |
-| `watch` | Cloud Scheduler, every 15 minutes, 10:01 to 22:46 | `fh watch` | `fh-reports` | the same as the snapshots, plus the database (no encryption key) |
+| `watch` | Cloud Scheduler, every 15 minutes, 10:01 to 22:46 | `fh watch` | `fh-reports` | the same as the snapshots, plus the database (it isn't given the encryption key) |
 | `migrate` | the deploy | `fh migrate` | `fh-reports` | the database |
 
 **The morning is a chain, not three clocks** (ADR 0028): `snapshot-morning` → `daily` → `weekly`. Only the first is on a schedule. The snapshot writes a completion marker and starts `daily` only if **every** dataset saved and passed its checks (projections, box scores, injuries, the schedule, all of it); if anything failed, nothing downstream runs, and the snapshot's own alert says what. `daily` starts `weekly` when it finishes, whatever its result (unless it never got going). Each job may start only the next one.

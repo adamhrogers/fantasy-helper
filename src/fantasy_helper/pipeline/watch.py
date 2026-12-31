@@ -6,7 +6,7 @@ writes nothing to the database.
 
 It also starts the evening snapshot, whose own schedule it took over: Google gives three free ones.
 A failed check must not cost a snapshot (ADR 0014), so every check from 17:16 until 19:00 starts
-it if nothing of it has been saved yet.
+it while any file of it is still missing.
 """
 
 import json
@@ -34,17 +34,18 @@ EVENING_SAVES_FROM = time(17)  # a set started by hand a little early counts
 
 
 def evening_snapshot_due(store: RawStore, now: datetime) -> bool:
-    """True when it's time for the evening snapshot and nothing of it has been saved. A set that
-    saved only in part isn't started again: it retried by itself and told the phone."""
+    """True when it's time for the evening snapshot and some file of it hasn't been saved. A run
+    that saved only a part is started again: a second copy does no harm, a missing one can't be
+    made up. A file that was saved but looks wrong counts, kept as evidence."""
     local = now.astimezone(NBA_TIMEZONE)
     if not EVENING_FROM <= local.time() < EVENING_UNTIL:
         return False
     since = datetime.combine(local.date(), EVENING_SAVES_FROM, NBA_TIMEZONE)
-    return not any(
-        fetched_at_from_key(key) >= since
+    day = since.astimezone(UTC).date()
+    return any(
+        not any(fetched_at_from_key(key) >= since for key in store.keys_on(d.source, d.name, day))
         for d in DATASETS
         if SnapshotSet.EVENING in d.sets
-        for key in store.keys_on(d.source, d.name, since.astimezone(UTC).date())
     )
 
 
@@ -63,7 +64,8 @@ def save_lineups(
             continue
         try:
             answer = sleeper_league.fetch_rosters(client, league.external_id, asked_at=now)
-            if not json.loads(answer.body):
+            teams = json.loads(answer.body)
+            if not isinstance(teams, list) or not teams:
                 raise ValueError("Sleeper returned no teams")
             keep(store, league, answer)
             saved += 1

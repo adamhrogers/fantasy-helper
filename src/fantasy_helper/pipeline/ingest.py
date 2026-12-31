@@ -46,7 +46,7 @@ from fantasy_helper.identity.crosswalk import CrosswalkReport, Resolver, sync_pl
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.retry import classify_exception, outcome
-from fantasy_helper.pipeline.tip_lineups import tip_lineups
+from fantasy_helper.pipeline.tip_lineups import saves_on, tip_lineups
 from fantasy_helper.storage.raw_store import RawStore, fetched_at_from_key
 from fantasy_helper.storage.repositories import credentials, database, leagues, nba, raw_loads
 from fantasy_helper.storage.repositories import league_data as store_league
@@ -91,8 +91,8 @@ class LeagueResult:
     # (team, day) for each unmatched player who started on a day already played (the
     # days with a lineup of their own).
     unresolved_starts: set[tuple[str, date]] = field(default_factory=set)
-    # Sleeper: last night's games whose lineups come from over half an hour before the start,
-    # because the 15-minute check missed them (ADR 0072).
+    # Sleeper: last night's games with no lineup saved near the start, because the 15-minute check
+    # missed them (ADR 0072). An older lineup stands in, at worst the morning's.
     old_lineups: int = 0
     trades_without_players: int = 0  # ESPN hides other teams' proposals (M1 spike)
     rostered_sleeper: int = 0
@@ -168,7 +168,7 @@ def run_ingest(
             if league.platform is Platform.ESPN:
                 fetched.append(_fetch_espn(session, client, store, league, user, key, today))
             elif league.platform is Platform.SLEEPER:
-                fetched.append(_fetch_sleeper(client, store, league, sleeper_week))
+                fetched.append(_fetch_sleeper(client, store, league, sleeper_week, now))
         except Exception as exc:  # one league failing never stops the others
             kind = classify_exception(exc)
             report.leagues.append(LeagueResult(league=league, failure=kind))
@@ -241,8 +241,8 @@ def run_ingest(
             )
         if result.old_lineups:
             report.warnings.append(
-                f"{f.league.name!r}: the lineups for {result.old_lineups} of last night's games "
-                "are from over 30 minutes before the start (the 15-minute check missed them)"
+                f"{f.league.name!r}: {result.old_lineups} of last night's games have no lineup "
+                "saved near the start, so an older one stands in (see the 15-minute check)"
             )
     loaded = [lg for lg in report.leagues if lg.failure is None]
     _step(
@@ -364,14 +364,16 @@ def _finished_days(
     return [(day, espn.scoring_period_of(day, opening)) for day in days]
 
 
-def _fetch_sleeper(client: httpx.Client, store: RawStore, league: League, week: int) -> _Fetched:
+def _fetch_sleeper(
+    client: httpx.Client, store: RawStore, league: League, week: int, now: datetime
+) -> _Fetched:
     lid = league.external_id
     return _Fetched(
         league,
         {
             "league": keep(store, league, sleeper_league.fetch_league(client, lid)),
             "users": keep(store, league, sleeper_league.fetch_users(client, lid)),
-            "rosters": keep(store, league, sleeper_league.fetch_rosters(client, lid)),
+            "rosters": keep(store, league, sleeper_league.fetch_rosters(client, lid, asked_at=now)),
             "matchups": {
                 wk: keep(store, league, sleeper_league.fetch_matchups(client, lid, wk))
                 for wk in range(1, week + 1)
@@ -611,19 +613,34 @@ def _store_tip_lineups(
     today: date,
 ) -> None:
     """Each finished day's lineups as they were at tip-off, in place of that morning's (ADR 0072).
-    A day whose saves can't say keeps the roster it has."""
-
-    def entries_of(rosters: Any) -> list[RosterEntryRecord]:
-        return sleeper.map_rosters(f.data["league"], rosters, f.data["users"])[1]
-
+    A day whose saves can't say, or can't be read, keeps the roster it has: it never costs the
+    league."""
+    yesterday = today - timedelta(days=1)
     for day, _ in _finished_days(session, f.league.season, today, Platform.SLEEPER):
-        found = tip_lineups(session, store, f.league, day, resolver, entries_of)
-        if found is None:
-            continue
-        store_league.replace_roster(session, f.league.id, day, found.entries)
-        result.unresolved_starts |= {(team, day) for team in found.unresolved_starters}
-        if day == today - timedelta(days=1):
-            result.old_lineups = found.old_saves
+        found = None
+        try:
+            # The slots the league had that day: they say which starter is in which.
+            asked = saves_on(store, f.league, day, "league")
+            league = json.loads(store.get(asked[-1][1])) if asked else f.data["league"]
+
+            def entries_of(rosters: Any, league: Any = league) -> list[RosterEntryRecord]:
+                return sleeper.map_rosters(league, rosters, f.data["users"])[1]
+
+            with session.begin_nested():
+                found = tip_lineups(session, store, f.league, day, resolver, entries_of)
+                if found is not None:
+                    store_league.replace_roster(session, f.league.id, day, found.entries)
+        except Exception as exc:
+            found = None
+            log.error("tip_lineups_failed", day=day.isoformat(), error=type(exc).__name__)
+        if found is not None:
+            result.unresolved_starts |= {(team, day) for team in found.unresolved_starters}
+        if day == yesterday:
+            result.old_lineups = (
+                found.old_saves
+                if found is not None
+                else len(nba.games_between(session, f.league.season, day, day))
+            )
 
 
 def phone_summary(report: IngestReport, attempts: int) -> tuple[str, list[str]]:
@@ -660,8 +677,8 @@ def phone_summary(report: IngestReport, attempts: int) -> tuple[str, list[str]]:
     old = [lg for lg in loaded if lg.old_lineups]
     if old:
         problems.append(
-            f"{sum(lg.old_lineups for lg in old)} of last night's games have a Sleeper lineup from "
-            "over 30 minutes before the start: the 15-minute check missed them"
+            f"{sum(lg.old_lineups for lg in old)} of last night's games have no Sleeper lineup "
+            "saved near the start, so an older one stands in (see the 15-minute check)"
         )
     unmapped = sum(1 for lg in loaded if lg.unmapped_scoring)
     if unmapped:

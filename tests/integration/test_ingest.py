@@ -387,6 +387,34 @@ def test_a_sleeper_day_is_put_together_from_the_lineups_saved_at_each_tip_off(
     # Today's own roster is still the one read this morning.
     assert league_data.roster_on(session, league_id, date(2026, 11, 6)) == today
 
+    # The league had one starting slot fewer that day: the slots are read from that day's answer.
+    settings = json.loads((RECORDED / "sleeper_points" / "league.json").read_text())
+    settings["roster_positions"].remove("C")
+    store.put(
+        source="sleeper", dataset=f"leagues/{SLEEPER_LEAGUE}/league", fetched_at=first,
+        body=json.dumps(settings).encode(), meta={},
+    )  # fmt: skip
+    ingest()
+    on_day = league_data.roster_on(session, league_id, wednesday)
+    assert "C" in {slot for _, slot in slots.values()}
+    assert "C" not in {slot for _, _, slot in on_day}
+
+
+@pytest.mark.parametrize("body", [{"error": "busy"}, []])
+def test_a_save_that_cant_be_read_costs_the_day_and_not_the_league(
+    session: Session, tmp_path: Path, body: Any
+) -> None:
+    owner = setup_owner(session)
+    store = seed_snapshots(tmp_path / "raw")
+    client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
+    save_rosters(store, datetime(2026, 11, 6, 3, 1, tzinfo=UTC), body)  # the 10 PM game's save
+    report = run_ingest(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
+    (found,) = [lg for lg in report.leagues if lg.league.platform is Platform.SLEEPER]
+    assert found.failure is None
+    assert found.roster_entries
+    assert found.old_lineups == 1  # said on the phone, not passed over
+    assert league_data.roster_on(session, found.league.id, date(2026, 11, 5)) == []
+
 
 def test_a_sleeper_player_dropped_before_his_game_is_on_no_team_that_day(
     session: Session, tmp_path: Path
@@ -402,13 +430,13 @@ def test_a_sleeper_player_dropped_before_his_game_is_on_no_team_that_day(
         report = run_ingest(session, client, store=store, user=owner, key=KEY, clock=FixedClock())
         (sleeper,) = [lg for lg in report.leagues if lg.league.platform is Platform.SLEEPER]
         _, problems = phone_summary(report, attempts=1)
-        assert bool(sleeper.old_lineups) == any("30 minutes" in w for w in report.warnings)
+        assert bool(sleeper.old_lineups) == any("near the start" in w for w in report.warnings)
         return sleeper, " ".join(problems)
 
     # Only the morning's save: it stands in, and says so.
     found, problems = ingest()
     assert found.old_lineups == 1  # the one game that night
-    assert "1 of last night's games have a Sleeper lineup from over 30 minutes" in problems
+    assert "1 of last night's games have no Sleeper lineup saved near the start" in problems
 
     rosters[0]["starters"][0] = "0"
     rosters[0]["players"].remove(gone)
