@@ -119,6 +119,7 @@ espn/players_projections/
 espn/game_logs/
 espn/pro_schedule/
 espn/athletes/
+espn/injuries/
 sleeper/state/
 sleeper/players/
 sleeper/projections_season/
