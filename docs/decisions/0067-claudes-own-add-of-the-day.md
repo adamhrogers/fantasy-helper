@@ -42,7 +42,12 @@ It costs about 3.4 cents a pick, so about 10 cents a morning for three leagues, 
 ## Consequences
 - **Nothing grades these picks yet.** The scoreboard is the next piece. The rows hold what it needs.
 - **Categories leagues are untested.** The pick is the most total value, not the best fit for the team's weak categories, and the app says so.
-- **The numbers' pick here isn't the engine's plan.** It uses Sleeper's projections as they come, as the tests did, and looks 7 days ahead whatever the matchup. The three lists on a screen can name three players.
-- **A day to day player keeps his full projection here,** as in the tests. If the week's plan starts marking them down, this should follow, with a new rules version.
+- **The numbers' pick here isn't the engine's plan.** It uses Sleeper's projections, with the week's plan's own cut for day to day players (see the update below), and looks 7 days ahead whatever the matchup. The three lists on a screen can name three players.
 - **The attempts table needs a morning's fact sheet,** so a pick's row points at the daily one. Its `sheet_hash` is the hash of the question itself.
 - The words and the pick don't know about each other. Claude's summary may praise one player and its own add be another.
+
+## Update, 2026-12-31: a day to day player's games count at his chance to play
+- **What changed.** Each projected game of a day to day player now counts at the app's own chance that he plays (76%, ADR 0063). It is read from `facts/availability.py`, never copied, so a better number there reaches the picks too. The first version used his full projection, as the paid tests did.
+- **It counts everywhere the projection does:** who is offered, the numbers' pick, what the app shows and what is logged. Claude's facts give the lower numbers and say they are already lowered, so it doesn't mark him down twice.
+- **Nothing else moves.** A player listed out or suspended still can't be offered, and is counted on the screen, so the chances for out players (ADR 0065) don't come up. Out and day to day teammates are described as before. The 4 by recent form go by what they scored, so they aren't marked down.
+- **The rules version is now `pick-2`.** No pick was logged under `pick-1` in the cloud, because this has been off there since it was built. The results table above is from the old numbers: against marked down numbers Claude's lead may be smaller, since the free rule that skips day to day players took most of it.
