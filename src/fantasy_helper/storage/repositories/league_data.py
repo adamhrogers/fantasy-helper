@@ -464,8 +464,8 @@ def upsert_standings(session: Session, league_id: UUID, records: list[StandingsR
 def weekly_finals(session: Session, league_id: UUID) -> dict[tuple[int, str], float]:
     """{(week, team): its final} for every finished week of a Sleeper league that can be worked
     out: a team's season points after the week, less those after the week before (ADR 0069). A week
-    without both is left out, and so is one where any team gained nothing (the standings may not
-    count the playoffs)."""
+    without both is left out, and so is one where no team gained anything (the standings may not
+    count the playoffs). One team at 0 is a real final: an empty lineup."""
     by_week: dict[int, dict[str, float]] = {}
     for row in session.scalars(select(StandingsRow).where(StandingsRow.league_id == league_id)):
         by_week.setdefault(row.week, {})[row.team_external_id] = row.points_for
@@ -475,7 +475,7 @@ def weekly_finals(session: Session, league_id: UUID) -> dict[tuple[int, str], fl
         if before.keys() != after.keys():
             continue
         gained = {team: round(after[team] - before[team], 2) for team in after}
-        if min(gained.values()) > 0:
+        if any(points > 0 for points in gained.values()):
             finals |= {(week, team): points for team, points in gained.items()}
     return finals
 

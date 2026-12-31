@@ -62,8 +62,13 @@ def test_standings_are_saved_only_when_its_clear_which_weeks_they_cover() -> Non
     assert sum(r.points_for for r in records.values()) == sum(
         r.points_against for r in records.values()
     )
+    # With 9 teams, one has a bye each week: 8 results a week, 16 by now.
+    nine = [{**r, "settings": {**r["settings"], "wins": 2, "losses": 0}} for r in rosters[:9]]
+    nine[0]["settings"]["wins"] = nine[1]["settings"]["wins"] = 1
+    assert len(mapper.map_standings(league, nine)) == 9
     # Sleeper scored week 3 between the two answers: the totals aren't week 2's.
-    rosters[0]["settings"]["wins"] += 1
+    for roster in rosters:
+        roster["settings"]["wins"] += 1
     assert mapper.map_standings(league, rosters) == []
     # Playing the median too gives two results a week.
     for roster in rosters:

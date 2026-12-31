@@ -4,7 +4,7 @@
 
 ## Decision
 - **Each ingest saves every Sleeper team's season points** through the last scored week (`standings`, one row per team and week). A week's final is a team's points after the week less those after the week before (`league_data.weekly_finals`).
-- **Only when it's clear which weeks the points cover.** The league and its rosters are two requests, so the totals are saved only when every team's games played match the league's last scored week. A week without both saves, or where a team gained nothing, has no final.
+- **Only when it's clear which weeks the points cover.** The league and its rosters are two requests, so the totals are saved only when the league's wins, losses and ties add up to its last scored week (allowing for byes). A week without both saves, or where no team gained anything, has no final.
 - **Sleeper's score is never shown during a lock-in week,** in the report or to Claude. After the week, the final from the standings is shown, and the end-of-week check (ADR 0037) compares our count with it.
 - **`standings` is backed up.** Sleeper sends only the current totals, so a past week can't be fetched again.
 
