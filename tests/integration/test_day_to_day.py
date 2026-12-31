@@ -1,6 +1,5 @@
 """A day to day player is good for 76% of his projection in the week ahead (ADR 0063)."""
 
-import dataclasses
 import math
 from datetime import timedelta
 
@@ -8,6 +7,7 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.engine.distributions import normal_cdf
 from fantasy_helper.facts.weekly import WeekPlayer, load_weekly
 from fantasy_helper.pipeline.league_screen import ScreenParts, build_screen
@@ -103,31 +103,27 @@ def test_adding_a_day_to_day_player_is_a_less_certain_call(session: Session) -> 
     assert call.confidence == pytest.approx(normal_cdf(call.expected_value / spread), abs=0.001)
 
 
-def test_the_screen_names_my_day_to_day_players_and_the_free_agents(session: Session) -> None:
+def test_the_screen_names_everyone_listed(
+    session: Session,
+) -> None:
     world = streaming_world(session)
-    ids = {world.players["A"], world.players["I"]}
+    ws = load_weekly(session, world.league, now=NOW)
+    assert ws.opponent is not None
+    ids = {
+        world.players["A"]: InjuryStatus.OUT,
+        world.players["I"]: InjuryStatus.DAY_TO_DAY,
+        ws.opponent.players[0].player_id: InjuryStatus.SUSPENDED,
+        next(p.player_id for p in ws.mine.players if p.player_id != world.players["A"]): (
+            InjuryStatus.ACTIVE
+        ),
+    }
+    assert len(ids) == 4
     session.add_all(InjuryObservationRow(
-        player_id=pid, provider="espn", status="day_to_day",
+        player_id=pid, provider="espn", status=status.value,
         observed_at=NOW - timedelta(hours=1), note="",
-    ) for pid in ids)  # fmt: skip
+    ) for pid, status in ids.items())  # fmt: skip
     session.flush()
     ws = load_weekly(session, world.league, now=NOW)
     built = build_screen(ScreenParts(weekly=ws))
     assert built is not None
-    assert set(built.day_to_day) == ids
-
-
-def test_a_player_with_nothing_marked_down_isnt_named(session: Session) -> None:
-    world = build_world(session)
-    add_thursday_and_friday(session, world)
-    assert not player_a(session, world).marked_down
-    report(session, world, "out")
-    assert not player_a(session, world).marked_down
-    report(session, world, "day_to_day", hours_ago=0)
-    listed = player_a(session, world)
-    assert listed.marked_down
-    # No games left to lower, or a lock-in week that is already settled.
-    assert not dataclasses.replace(
-        listed, week=dataclasses.replace(listed.week, games=())
-    ).marked_down
-    assert not dataclasses.replace(listed, locked_points=30.0).marked_down
+    assert built.listed == {p: s for p, s in ids.items() if s is not InjuryStatus.ACTIVE}

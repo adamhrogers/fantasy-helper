@@ -34,6 +34,7 @@ This describes the look approved on 2026-12-24: one screen per league, in `web/s
 | Green | Good: an add, ahead, winning a category |
 | Red, beside green | Bad: a drop, behind, losing a category |
 | Amber | Take care: a warning, a player to wait on, a player listed day to day, or a game with no open lineup slot |
+| Red word beside a name | Listed out or suspended |
 | Green up arrow, red down arrow on a photo | Add, drop |
 | Lock, hourglass | Lock this game, wait for a later one |
 

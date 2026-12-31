@@ -14,6 +14,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.facts import FactAdds, FactMatchup
 from fantasy_helper.domain.holds import Hold, held_line
+from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind
 from fantasy_helper.domain.screens import (
     DayGames,
@@ -231,8 +232,12 @@ def full_screen(today: date) -> LeagueScreen:
             rostered("Corey Keller", "BENCH", {d[1]: starts}, -4.2),
             rostered("Ayo Dosanto", "BENCH", {}, -2.8),
         ),
-        day_to_day=tuple(map(pid, ("Shay Gilcrest-Alexandrov", "Jabari Smithson Jr.",
-                                   "Tyler Hartley", "Devonte Bookman"))),
+        listed={
+            **dict.fromkeys(map(pid, ("Shay Gilcrest-Alexandrov", "Jabari Smithson Jr.",
+                                      "Devonte Bookman")), InjuryStatus.DAY_TO_DAY),
+            **dict.fromkeys(map(pid, ("Evan Mobleyson", "Tyler Hartley", "Corey Keller")),
+                            InjuryStatus.OUT),
+        },
         warnings=("Our totals don't match ESPN's, so treat them with care.",),
         summary=SUMMARY, recap=RECAP,
     )  # fmt: skip

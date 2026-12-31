@@ -263,7 +263,7 @@ export function pointsScreen(overrides: Partial<LeagueScreen> = {}): LeagueScree
       rostered(4, 'Mine Missing', { days: [{ day: '2026-11-05', status: 'out' }] }),
       rostered(5, 'Mine Idle', { days: [{ day: '2026-11-06', status: 'starts' }], over_replacement: -4.2 }),
     ],
-    day_to_day: [],
+    listed: {},
     warnings: [],
     summary: 'You lead and it is close.',
     recap: 'A good night.',

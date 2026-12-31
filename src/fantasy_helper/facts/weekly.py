@@ -35,6 +35,7 @@ from fantasy_helper.domain.league import (
 )
 from fantasy_helper.domain.locks import first_locked_game
 from fantasy_helper.domain.player import Position
+from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.engine.distributions import (
     DAY_TO_DAY_PLAYS,
     GameDistribution,
@@ -43,7 +44,7 @@ from fantasy_helper.engine.distributions import (
 )
 from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.engine.scoring import game_points
-from fantasy_helper.facts.availability import day_to_day, sitting
+from fantasy_helper.facts.availability import SITTING, listings
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
 from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
@@ -80,6 +81,7 @@ class WeekPlayer:
     # report says so. None: not known (a hand-built player).
     no_projection_days: tuple[date, ...] = ()
     team_games_this_week: int | None = None  # all his team's games this matchup week
+    listed: InjuryStatus | None = None  # his latest injury status. None: active, or not known
 
     @property
     def expected(self) -> float:
@@ -88,13 +90,6 @@ class WeekPlayer:
     @property
     def per_game(self) -> float:
         return self.expected / len(self.week.games) if self.week.games else 0.0
-
-    @property
-    def marked_down(self) -> bool:
-        """He is listed day to day, so games that still count are projected lower (ADR 0063)."""
-        return self.locked_points is None and any(
-            0 < dist.play_probability < 1 for _, dist in self.week.games
-        )
 
 
 @dataclass(frozen=True)
@@ -201,8 +196,10 @@ def load_weekly(
     fa_ids = [pid for pid in candidates if pid in pool and pid not in rostered]
     ids = list(rostered) + fa_ids
     profiles = players.profiles(session, ids)
-    book = ProjectionBook(session, snapshots, ids, sitting(session, ids))
-    may_miss = day_to_day(session, ids)
+    listed = listings(session, ids)
+    book = ProjectionBook(
+        session, snapshots, ids, {pid for pid, status in listed.items() if status in SITTING}
+    )
     history, prior_cv, by_day, by_game = _scored_history(session, league, rules, box_scores)
     locked_points = _locked_points(
         session, league, lock_in, week_start, today, day_of_game, by_game
@@ -221,7 +218,7 @@ def load_weekly(
         name, team, positions = profiles[pid]
         games = []
         no_projection: list[date] = []
-        plays = DAY_TO_DAY_PLAYS if pid in may_miss else 1.0
+        plays = DAY_TO_DAY_PLAYS if listed.get(pid) is InjuryStatus.DAY_TO_DAY else 1.0
         for tip, day in sorted(games_by_team.get(team or "", [])):
             if slot == FREE_AGENT and tip <= now:
                 continue  # a free agent can't be added in time for a game that's started
@@ -253,6 +250,7 @@ def load_weekly(
             played_days=tuple(played_days_this_week.get(pid, ())),
             no_projection_days=tuple(no_projection),
             team_games_this_week=len(team_week.get(team or "", [])),
+            listed=listed.get(pid),
         )  # fmt: skip
 
     names = league_data.team_names(session, league.id)

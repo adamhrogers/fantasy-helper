@@ -524,6 +524,16 @@
         "title": "Horizon",
         "type": "integer"
       },
+      "InjuryStatus": {
+        "enum": [
+          "active",
+          "day_to_day",
+          "out",
+          "suspended"
+        ],
+        "title": "InjuryStatus",
+        "type": "string"
+      },
       "JsonValue": {},
       "LastNight": {
         "additionalProperties": false,
@@ -709,15 +719,6 @@
               }
             ]
           },
-          "day_to_day": {
-            "default": [],
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "title": "Day To Day",
-            "type": "array"
-          },
           "games_left": {
             "anyOf": [
               {
@@ -727,6 +728,16 @@
                 "type": "null"
               }
             ]
+          },
+          "listed": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InjuryStatus"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Listed",
+            "type": "object"
           },
           "locks": {
             "anyOf": [

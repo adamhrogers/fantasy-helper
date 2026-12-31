@@ -222,7 +222,8 @@ describe('the rest of a player’s week', () => {
       { day: '2026-11-07', status: 'out' },
       { day: '2026-11-08', status: 'no_projection' },
     ] as const;
-    expect(weekNotes(rostered(1, 'A', { days: [...days] }))).toEqual(['Plays Thu', 'No open slot Fri', 'Out Sat', 'No projection Sun']);
+    expect(weekNotes(rostered(1, 'A', { days: [...days] }))).toEqual(['Plays Thu', 'No open slot Fri', 'Not expected Sat', 'No projection Sun']);
+    expect(weekNotes(rostered(1, 'A', { days: [...days] }), 'points', undefined, true)[0]).toBe('May play Thu');
   });
 
   it('says when a free agent would be better, and only then', () => {

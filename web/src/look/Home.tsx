@@ -21,6 +21,7 @@ import { LEAGUE_KEY, remember, remembered, type Theme } from './device';
 import { GamesLeft } from './GamesLeft';
 import { Icon } from './icons';
 import { LockIn } from './LockIn';
+import { ListedContext } from './Listed';
 import { MoreSheet } from './MoreSheet';
 import { Moves } from './Moves';
 import { Season } from './Season';
@@ -285,96 +286,98 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   };
 
   return (
-    <div className="lk">
-      <div inert={more || takesOpen}>
-        <UpdateBar />
-        <header className="lk-top">
-          <button type="button" className="lk-plain lk-pick" ref={pickButton} aria-expanded={menu} onClick={() => setMenu(!menu)}>
-            <span className="lk-pick-name">
-              <h1 className={(entry?.name.length ?? 0) > 18 ? 'lk-long' : ''}>{entry?.name ?? 'Fantasy Helper'}</h1>
-              {entry?.type && <span className="lk-muted">{entry.type}</span>}
-            </span>
-            <span className="lk-chevron">
-              <Icon name="chevron" size={22} weight={2.8} />
-            </span>
-          </button>
-          <p className="lk-date">
-            <span>{screen ? `Week ${screen.week}, ${weekday(day)}` : formatDay(day)}</span>
-            {first && <span>{first}</span>}
-          </p>
-          <button type="button" className="lk-plain lk-round" onClick={onFlipTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
-            <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={21} weight={2} />
-          </button>
-          {menu && (
-            <Menu entries={entries} current={entry?.id} loaded={reports !== null} stale={state.state !== 'current'} locks={lockActions.locks} now={now} onPick={pick} onClose={closeMenu}>
-              <div className="lk-settings">
-                <button
-                  type="button"
-                  className="lk-plain lk-setting"
-                  aria-haspopup="dialog"
-                  onClick={() => {
-                    setMenu(false);
-                    setTakesOpen(true);
-                  }}
-                >
-                  <Icon name="take" weight={2.2} /> My takes
-                </button>
-                <button type="button" className="lk-plain lk-setting" onClick={onRefresh} disabled={refreshing}>
-                  <Icon name="refresh" weight={2.2} /> {refreshing ? 'Refreshing…' : 'Refresh'}
-                </button>
-                <button type="button" className="lk-plain lk-setting" onClick={onSignOut}>
-                  <Icon name="out" weight={2.2} /> Sign out
-                </button>
-                <Notifications control={notifications} />
-                <p className="lk-muted">
-                  {report && `Report built ${formatTime(report.generated_at, me.timezone)} · `}Signed in as {me.name} · build {__APP_BUILD__}
-                  {openTime && ` · ${openTime}`}
-                </p>
-              </div>
-            </Menu>
-          )}
-        </header>
-        <Warnings key={entry?.id} lines={warningsOf(daily, state, entries, report, me.timezone, now, refreshing)} report={report} />
-        <main className="lk-main">
-          {!installDismissed && <InstallHelp onDismiss={() => setInstallDismissed(true)} />}
-          {!reports ? (
-            daily.error ? (
-              <LoadProblem error={daily.error} onRetry={onRefresh} />
-            ) : (
-              <p className="lk-quiet">Loading…</p>
-            )
-          ) : !entry ? (
-            <p className="lk-quiet">No leagues are set up yet.</p>
-          ) : !report ? (
-            <p className="lk-quiet">No report was built for this league{reports.for_date ? ` for ${formatDay(reports.for_date)}` : ''}.</p>
-          ) : !screen ? (
-            <CardsMeanwhile entry={{ ...entry, report }} espnIds={espnIds} lockActions={lockActions} />
-          ) : (
-            // A league's own state (the day picked, the moves opened) starts fresh with each report.
-            <div key={report.id} className="lk-screen">
-              {week ? (
-                <LockIn screen={screen} week={week} leagueId={entry.id} actions={lockActions} espnIds={espnIds} timeZone={me.timezone} />
-              ) : screen.mode === 'categories' ? (
-                <Categories screen={screen} />
+    <ListedContext value={screen?.listed}>
+      <div className="lk">
+        <div inert={more || takesOpen}>
+          <UpdateBar />
+          <header className="lk-top">
+            <button type="button" className="lk-plain lk-pick" ref={pickButton} aria-expanded={menu} onClick={() => setMenu(!menu)}>
+              <span className="lk-pick-name">
+                <h1 className={(entry?.name.length ?? 0) > 18 ? 'lk-long' : ''}>{entry?.name ?? 'Fantasy Helper'}</h1>
+                {entry?.type && <span className="lk-muted">{entry.type}</span>}
+              </span>
+              <span className="lk-chevron">
+                <Icon name="chevron" size={22} weight={2.8} />
+              </span>
+            </button>
+            <p className="lk-date">
+              <span>{screen ? `Week ${screen.week}, ${weekday(day)}` : formatDay(day)}</span>
+              {first && <span>{first}</span>}
+            </p>
+            <button type="button" className="lk-plain lk-round" onClick={onFlipTheme} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
+              <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={21} weight={2} />
+            </button>
+            {menu && (
+              <Menu entries={entries} current={entry?.id} loaded={reports !== null} stale={state.state !== 'current'} locks={lockActions.locks} now={now} onPick={pick} onClose={closeMenu}>
+                <div className="lk-settings">
+                  <button
+                    type="button"
+                    className="lk-plain lk-setting"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      setMenu(false);
+                      setTakesOpen(true);
+                    }}
+                  >
+                    <Icon name="take" weight={2.2} /> My takes
+                  </button>
+                  <button type="button" className="lk-plain lk-setting" onClick={onRefresh} disabled={refreshing}>
+                    <Icon name="refresh" weight={2.2} /> {refreshing ? 'Refreshing…' : 'Refresh'}
+                  </button>
+                  <button type="button" className="lk-plain lk-setting" onClick={onSignOut}>
+                    <Icon name="out" weight={2.2} /> Sign out
+                  </button>
+                  <Notifications control={notifications} />
+                  <p className="lk-muted">
+                    {report && `Report built ${formatTime(report.generated_at, me.timezone)} · `}Signed in as {me.name} · build {__APP_BUILD__}
+                    {openTime && ` · ${openTime}`}
+                  </p>
+                </div>
+              </Menu>
+            )}
+          </header>
+          <Warnings key={entry?.id} lines={warningsOf(daily, state, entries, report, me.timezone, now, refreshing)} report={report} />
+          <main className="lk-main">
+            {!installDismissed && <InstallHelp onDismiss={() => setInstallDismissed(true)} />}
+            {!reports ? (
+              daily.error ? (
+                <LoadProblem error={daily.error} onRetry={onRefresh} />
               ) : (
-                <WeekGraph screen={screen} />
-              )}
-              {(screen.mode === 'points' || screen.moves.length > 0) && <Moves screen={screen} espnIds={espnIds} />}
-              {screen.season && <Season view={screen.season} adds={screen.adds} espnIds={espnIds} />}
-              {screen.mode === 'points' && screen.games_left && <GamesLeft games={screen.games_left} start={screen.week_start} opponent={opponent} />}
+                <p className="lk-quiet">Loading…</p>
+              )
+            ) : !entry ? (
+              <p className="lk-quiet">No leagues are set up yet.</p>
+            ) : !report ? (
+              <p className="lk-quiet">No report was built for this league{reports.for_date ? ` for ${formatDay(reports.for_date)}` : ''}.</p>
+            ) : !screen ? (
+              <CardsMeanwhile entry={{ ...entry, report }} espnIds={espnIds} lockActions={lockActions} />
+            ) : (
+              // A league's own state (the day picked, the moves opened) starts fresh with each report.
+              <div key={report.id} className="lk-screen">
+                {week ? (
+                  <LockIn screen={screen} week={week} leagueId={entry.id} actions={lockActions} espnIds={espnIds} timeZone={me.timezone} />
+                ) : screen.mode === 'categories' ? (
+                  <Categories screen={screen} />
+                ) : (
+                  <WeekGraph screen={screen} />
+                )}
+                {(screen.mode === 'points' || screen.moves.length > 0) && <Moves screen={screen} espnIds={espnIds} />}
+                {screen.season && <Season view={screen.season} adds={screen.adds} espnIds={espnIds} />}
+                {screen.mode === 'points' && screen.games_left && <GamesLeft games={screen.games_left} start={screen.week_start} opponent={opponent} />}
+              </div>
+            )}
+          </main>
+          {screen && (
+            <div className="lk-bottom">
+              <button type="button" className="lk-plain lk-more" ref={moreButton} aria-haspopup="dialog" onClick={() => setMore(true)}>
+                <Icon name="more" size={22} weight={3.4} /> More
+              </button>
             </div>
           )}
-        </main>
-        {screen && (
-          <div className="lk-bottom">
-            <button type="button" className="lk-plain lk-more" ref={moreButton} aria-haspopup="dialog" onClick={() => setMore(true)}>
-              <Icon name="more" size={22} weight={3.4} /> More
-            </button>
-          </div>
-        )}
+        </div>
+        {takesOpen && <Takes api={api} state={takes} league={me.leagues.find((league) => league.id === entry?.id) ?? null} now={now} timeZone={me.timezone} onClose={closeTakes} />}
+        {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}
       </div>
-      {takesOpen && <Takes api={api} state={takes} league={me.leagues.find((league) => league.id === entry?.id) ?? null} now={now} timeZone={me.timezone} onClose={closeTakes} />}
-      {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}
-    </div>
+    </ListedContext>
   );
 }

@@ -214,7 +214,7 @@ describe('a lock-in league', () => {
 
   it('says in the roster that a locked player is done, and shows games left under More', async () => {
     const mine = [night(3, 'Mine Locked', { value: 12 })];
-    const made = lockScreen({ night: { ...lockScreen().night!, mine }, day_to_day: [mine[0]!.player_id], roster: [{ player_id: mine[0]!.player_id, name: 'Mine Locked', slot: 'PG', days: [{ day: '2026-11-06', status: 'starts' }] }] });
+    const made = lockScreen({ night: { ...lockScreen().night!, mine }, roster: [{ player_id: mine[0]!.player_id, name: 'Mine Locked', slot: 'PG', days: [{ day: '2026-11-06', status: 'starts' }] }] });
     const { user } = await open(LEAGUE_B, made);
     await user.click(screen.getByRole('button', { name: 'More' }));
     const sheet = within(screen.getByRole('dialog'));
@@ -223,7 +223,6 @@ describe('a lock-in league', () => {
     await user.click(sheet.getByRole('button', { name: /^Mine Locked/ }));
     expect(sheet.getByText('Locked Mon, 44.5.')).toBeInTheDocument();
     expect(sheet.queryByText(/Plays Fri/)).toBeNull();
-    expect(sheet.queryByText('Day to day')).toBeNull(); // nothing left to lower
     await user.click(sheet.getByRole('button', { name: 'Games' }));
     expect(sheet.getByRole('img', { name: 'You have 8, Rivals 7' })).toBeInTheDocument();
     await user.click(sheet.getByRole('button', { name: 'Claude' }));

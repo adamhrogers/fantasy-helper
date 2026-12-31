@@ -19,6 +19,7 @@ from pydantic import Field, model_validator
 
 from fantasy_helper.domain._base import DomainModel, UtcDatetime
 from fantasy_helper.domain.facts import FactAdds, FactMatchup
+from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.domain.totals import RunningTotals
 
 
@@ -325,9 +326,9 @@ class LeagueScreen(DomainModel):
     season: SeasonView | None = None  # None: too early in the season, held, or it broke
     night: LastNight | None = None
     roster: tuple[RosterPlayer, ...] = ()
-    # Listed day to day, so projected lower this week: my players and the free agents (ADR 0063).
-    # Empty on screens saved before 2026-12-29.
-    day_to_day: tuple[UUID, ...] = ()
+    # Everyone on the screen who was listed out, suspended or day to day that morning: both teams
+    # and the free agents. Empty on screens saved before 2026-12-31.
+    listed: dict[UUID, InjuryStatus] = Field(default_factory=dict)
     locks: LockBoard | None = None  # lock-in leagues only
     categories: CategoryBoard | None = None  # categories leagues only
     warnings: tuple[str, ...] = ()  # one short line each: what to treat with care today
