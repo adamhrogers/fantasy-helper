@@ -20,6 +20,11 @@ export type LocksOut = components['schemas']['LocksOut'];
 export type Take = components['schemas']['TakeOut'];
 export type TakeBody = components['schemas']['TakeIn'];
 export type TakesOut = components['schemas']['TakesOut'];
+/** A game the user says a player won't play, and the matchup worked out again without it (ADR 0064). */
+export type MissedGame = components['schemas']['MissedGame'];
+export type RecalculateBody = components['schemas']['RecalculateIn'];
+export type Recalculated = components['schemas']['RecalculateOut'];
+export type PlayerAhead = components['schemas']['PlayerAhead'];
 export type FoundPlayer = components['schemas']['PlayerOut'];
 export type PlayersOut = components['schemas']['PlayersOut'];
 /** His averages so far, and what the app expects from here on. */

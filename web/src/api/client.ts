@@ -1,6 +1,6 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './schema';
-import type { LockOut, LockTarget, LocksOut, Me, PlayerNumbers, PlayersOut, PushKey, ReportKind, ReportsOut, SubscriptionBody, Take, TakeBody, TakesOut } from './types';
+import type { LockOut, LockTarget, LocksOut, Me, PlayerNumbers, PlayersOut, PushKey, Recalculated, RecalculateBody, ReportKind, ReportsOut, SubscriptionBody, Take, TakeBody, TakesOut } from './types';
 
 export type ApiErrorKind = 'unauthorized' | 'forbidden' | 'network' | 'server';
 
@@ -22,6 +22,8 @@ export interface Api {
   lock(target: LockTarget): Promise<ApiResult<LockOut>>;
   /** Undo a tap; there is no body to read in the answer. */
   unlock(target: LockTarget): Promise<ApiResult<null>>;
+  /** The report's matchup worked out again, with the locks saved since and without some games. */
+  recalculate(changes: RecalculateBody): Promise<ApiResult<Recalculated>>;
   /** All the user's takes, newest first, the replaced ones included. */
   takes(): Promise<ApiResult<TakesOut>>;
   /** Saves a take under an id the app made, so a retry of the same take saves it once. */
@@ -56,6 +58,7 @@ function failureFor(status: number): { ok: false; error: ApiError } {
   // Trying again won't change a refusal (for push: a browser whose push service isn't on the list).
   if (status === 404) return failure('server', 'The server couldn’t find that (status 404).');
   if (status === 422) return failure('server', 'The server didn’t accept this request (status 422).');
+  if (status === 429) return failure('server', 'That was a lot at once. Try again in a minute.');
   return failure('server', `The server had a problem (status ${status}). Try again in a minute.`);
 }
 
@@ -101,6 +104,7 @@ export function createApi({ baseUrl, getToken, fetch: fetchImpl }: ApiOptions): 
     lock: (target) => call((headers) => client.PUT('/v1/locks', { body: target, headers })),
     unlock: (target) =>
       call<null>((headers) => client.DELETE('/v1/locks', { body: target, headers }), null),
+    recalculate: (changes) => call((headers) => client.POST('/v1/recalculate', { body: changes, headers })),
     takes: () => call((headers) => client.GET('/v1/takes', { headers })),
     saveTake: (id, take) =>
       call((headers) => client.PUT('/v1/takes/{take_id}', { params: { path: { take_id: id } }, body: take, headers })),

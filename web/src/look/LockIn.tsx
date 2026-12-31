@@ -1,4 +1,4 @@
-import { createContext, use, useMemo, useState } from 'react';
+import { createContext, use, useMemo, useState, type ReactNode } from 'react';
 import type { ApiResult } from '../api/client';
 import type { LeagueScreen, LockGame, LockStarter, LockTarget } from '../api/types';
 import type { LockActions } from '../components/LockControl';
@@ -64,7 +64,8 @@ function LockBar({ name, side, score, full }: { name: string; side: 'me' | 'them
   );
 }
 
-function Score({ screen, week, opponent }: { screen: LeagueScreen; week: LockWeek; opponent: string }) {
+/** `children` stands in for the chance to win, where it can be recalculated. */
+function Score({ screen, week, opponent, children }: { screen: LeagueScreen; week: LockWeek; opponent: string; children?: ReactNode }) {
   const { mine, theirs, changed } = week;
   const { matchup } = screen;
   const chance = matchup?.win_probability;
@@ -98,8 +99,12 @@ function Score({ screen, week, opponent }: { screen: LeagueScreen; week: LockWee
         <LockBar name="You" side="me" score={mine} full={full} />
         {theirs && <LockBar name={opponent} side="them" score={theirs} full={full} />}
       </ul>
-      {typeof chance === 'number' && <WinBar chance={chance} />}
-      {typeof chance === 'number' && changed && <p className="lk-muted">Your latest taps count in the chance to win from the next report.</p>}
+      {children ?? (
+        <>
+          {typeof chance === 'number' && <WinBar chance={chance} />}
+          {typeof chance === 'number' && changed && <p className="lk-muted">Your latest taps count in the chance to win from the next report.</p>}
+        </>
+      )}
     </section>
   );
 }
@@ -318,7 +323,7 @@ function OpponentLocks({ week, opponent, ...rest }: { week: LockWeek; opponent: 
 
 // ------------------------------------------------------------------------------------ the screen
 
-export function LockIn({ screen, week, leagueId, actions, espnIds, timeZone }: { screen: LeagueScreen; week: LockWeek; leagueId: string; actions: LockActions; espnIds: EspnIds; timeZone: string }) {
+export function LockIn({ screen, week, leagueId, actions, espnIds, timeZone, children }: { screen: LeagueScreen; week: LockWeek; leagueId: string; actions: LockActions; espnIds: EspnIds; timeZone: string; children?: ReactNode }) {
   const opponent = screen.opponent ?? 'Opponent';
   const { decisions } = week;
   const most = Math.max(1, ...decisions.flatMap(({ game, advice }) => [game.points, advice?.waiting ?? 0]));
@@ -338,7 +343,9 @@ export function LockIn({ screen, week, leagueId, actions, espnIds, timeZone }: {
   );
   return (
     <Saving value={saving}>
-      <Score screen={screen} week={week} opponent={opponent} />
+      <Score screen={screen} week={week} opponent={opponent}>
+        {children}
+      </Score>
       <section className="lk-flat" aria-label="Lock or wait">
         <h2>Lock or wait</h2>
         {decisions.length === 0 ? (

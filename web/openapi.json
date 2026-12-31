@@ -406,6 +406,33 @@
         "title": "FantasyPointsOut",
         "type": "object"
       },
+      "GameAhead": {
+        "additionalProperties": false,
+        "properties": {
+          "chance": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Chance",
+            "type": "number"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "points": {
+            "title": "Points",
+            "type": "number"
+          }
+        },
+        "required": [
+          "day",
+          "points",
+          "chance"
+        ],
+        "title": "GameAhead",
+        "type": "object"
+      },
       "GameDay": {
         "additionalProperties": false,
         "description": "The NBA schedule for one date, the same for every league: how many games, and when the\nfirst tips. The phone shows it once at the top of a day's reports.",
@@ -698,6 +725,11 @@
                 "type": "null"
               }
             ]
+          },
+          "can_recalculate": {
+            "default": false,
+            "title": "Can Recalculate",
+            "type": "boolean"
           },
           "categories": {
             "anyOf": [
@@ -1170,6 +1202,28 @@
         "title": "Me",
         "type": "object"
       },
+      "MissedGame": {
+        "additionalProperties": false,
+        "description": "A game the user says a player won't play.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_id",
+          "day"
+        ],
+        "title": "MissedGame",
+        "type": "object"
+      },
       "MoveSource": {
         "enum": [
           "claude",
@@ -1220,6 +1274,46 @@
           "threes"
         ],
         "title": "PerGameOut",
+        "type": "object"
+      },
+      "PlayerAhead": {
+        "additionalProperties": false,
+        "properties": {
+          "espn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espn Id"
+          },
+          "games": {
+            "items": {
+              "$ref": "#/components/schemas/GameAhead"
+            },
+            "title": "Games",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_id",
+          "name",
+          "espn_id",
+          "games"
+        ],
+        "title": "PlayerAhead",
         "type": "object"
       },
       "PlayerNight": {
@@ -1552,6 +1646,75 @@
           "auth"
         ],
         "title": "PushKeys",
+        "type": "object"
+      },
+      "RecalculateIn": {
+        "additionalProperties": false,
+        "description": "The locks aren't sent: the server reads the ones it has saved.",
+        "properties": {
+          "missed": {
+            "items": {
+              "$ref": "#/components/schemas/MissedGame"
+            },
+            "maxItems": 100,
+            "title": "Missed",
+            "type": "array"
+          },
+          "report_id": {
+            "format": "uuid",
+            "title": "Report Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "report_id"
+        ],
+        "title": "RecalculateIn",
+        "type": "object"
+      },
+      "RecalculateOut": {
+        "additionalProperties": false,
+        "description": "The same week worked out twice from the morning's projections: as it was saved, and with\nthe locks and missed games. Never logged or graded (ADR 0064).",
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/FactMatchup"
+          },
+          "before": {
+            "$ref": "#/components/schemas/FactMatchup"
+          },
+          "mine": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerAhead"
+            },
+            "title": "Mine",
+            "type": "array"
+          },
+          "theirs": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerAhead"
+            },
+            "title": "Theirs",
+            "type": "array"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RunningTotals"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "totals",
+          "mine",
+          "theirs"
+        ],
+        "title": "RecalculateOut",
         "type": "object"
       },
       "ReportDocument": {
@@ -2826,6 +2989,53 @@
         "summary": "Save Subscription",
         "tags": [
           "push"
+        ]
+      }
+    },
+    "/v1/recalculate": {
+      "post": {
+        "description": "The matchup of one of the user's daily reports, worked out again with the locks tapped since\nand without the games they say a player will miss (ADR 0064). Saves nothing.",
+        "operationId": "recalculate_v1_recalculate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecalculateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecalculateOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Recalculate",
+        "tags": [
+          "app"
         ]
       }
     },
