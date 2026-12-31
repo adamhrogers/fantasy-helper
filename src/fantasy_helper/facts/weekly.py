@@ -37,14 +37,13 @@ from fantasy_helper.domain.locks import first_locked_game
 from fantasy_helper.domain.player import Position
 from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.engine.distributions import (
-    DAY_TO_DAY_PLAYS,
     GameDistribution,
     game_distribution,
     league_cv,
 )
 from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.engine.scoring import game_points
-from fantasy_helper.facts.availability import SITTING, listings
+from fantasy_helper.facts.availability import SITTING, chances_to_play, listings
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
 from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
@@ -202,6 +201,7 @@ def load_weekly(
     book = ProjectionBook(
         session, snapshots, ids, {pid for pid, status in listed.items() if status in SITTING}
     )
+    chances = chances_to_play(session, league.season, listed, before=today, box_scores=box_scores)
     history, prior_cv, by_day, by_game = _scored_history(session, league, rules, box_scores)
     locked_points = _locked_points(
         session, league, lock_in, week_start, today, day_of_game, by_game
@@ -220,7 +220,7 @@ def load_weekly(
         name, team, positions = profiles[pid]
         games = []
         no_projection: list[date] = []
-        plays = DAY_TO_DAY_PLAYS if listed.get(pid) is InjuryStatus.DAY_TO_DAY else 1.0
+        plays = chances.get(pid, 1.0)
         for tip, day in sorted(games_by_team.get(team or "", [])):
             if slot == FREE_AGENT and tip <= now:
                 continue  # a free agent can't be added in time for a game that's started

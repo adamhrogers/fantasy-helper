@@ -198,7 +198,7 @@ def _project(
     values = {p.player_id: lock_in_value(p, untold_spread=opponent) for p in team.active}
     chosen = fill_day(
         [(p.player_id, p.positions, values[p.player_id][0]) for p in team.active
-         if p.week.games or p.locked_points is not None
+         if _may_play(p) or p.locked_points is not None
          or (p.slot not in BENCHED and (p.lockable_points is not None or p.played_points))],
         expand_slots(slots),
         first={p.player_id for p in team.active if p.locked_points is not None},
@@ -207,7 +207,7 @@ def _project(
     return WeekProjection(
         started={
             pid: by_id[pid].week.games[0][:1]
-            if by_id[pid].week.games and by_id[pid].locked_points is None
+            if _may_play(by_id[pid]) and by_id[pid].locked_points is None
             else ()
             for pid in chosen
         },
@@ -216,6 +216,11 @@ def _project(
         games=sum(len(p.week.games) for p in team.active),
         startable=len(chosen),
     )
+
+
+def _may_play(p: WeekPlayer) -> bool:
+    """Whether he has a game left that he may play, not only games he is expected to miss."""
+    return any(g.play_probability > 0 for _, g in p.week.games)
 
 
 def lock_in_value(p: WeekPlayer, *, untold_spread: bool = False) -> tuple[float, float]:
@@ -228,13 +233,18 @@ def lock_in_value(p: WeekPlayer, *, untold_spread: bool = False) -> tuple[float,
     the spread of the games he has played is kept (ADR 0037)."""
     if p.locked_points is not None:
         return p.locked_points, 0.0
-    if untold_spread and not p.week.games and p.played_points:
+    left = _may_play(p)  # a player out for the rest of the week is done for it
+    if untold_spread and not left and p.played_points:
         # Done for the week: his last game is still "lockable" (no later game closes it), but
         # an earlier lock nobody told us about is as likely, so the spread stays.
         return p.played_points[-1], statistics.pvariance(p.played_points)
-    if p.week.games or p.lockable_points is not None:
+    if left or p.lockable_points is not None:
         return week_value(
-            [d for _, d in p.week.games], latest=p.lockable_points, seed=p.player_id.int % 2**31
+            [d for _, d in p.week.games] if left else [],
+            latest=p.lockable_points,
+            # If he sits the rest, the last game he played counts, unless that was on the bench.
+            last_played=p.played_points[-1] if p.played_points and p.slot not in BENCHED else 0.0,
+            seed=p.player_id.int % 2**31,
         )
     return (p.played_points[-1], 0.0) if p.played_points else (0.0, 0.0)
 
