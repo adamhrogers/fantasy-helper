@@ -47,7 +47,9 @@ DAY_TOLERANCE = 0.5  # our day's points against the platform's: closer than this
 CATEGORY_TOLERANCE = 0.5  # a counting category's week-to-date total
 RATIO_TOLERANCE = 0.001  # a ratio category (FG%) as a fraction
 TIE = 1e-9
-USUAL_SPREADS = 1.0  # a player's usual range: what's expected, and this many spreads either side
+# A player's usual range: what's expected, and this many spreads either side. 0.67 holds the middle
+# half of his games, so about one night in four is above it and one in four below (ADR 0054).
+USUAL_SPREADS = 0.67
 MIN_LEAN = 0.05  # a category that isn't tied always leans at least this far
 
 
@@ -255,8 +257,8 @@ class Performance:
 
     @property
     def usual_range(self) -> tuple[float, float] | None:
-        """Where most of his games land: his typical game, one spread either side. None when he
-        neither played nor was expected to, or there is nothing at all to go on."""
+        """Where about half his games land: his typical game, USUAL_SPREADS either side. None
+        when he neither played nor was expected to, or there is nothing at all to go on."""
         typical = self.typical
         if typical is None or typical.sd <= 0:
             return None
