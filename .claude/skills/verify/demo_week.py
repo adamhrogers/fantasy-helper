@@ -1,6 +1,6 @@
 """The weeks behind the made-up screens, so the demo app can recalculate them (ADR 0064). Built from
-the same made-up players as the screen, and the screen takes its totals, graph and chance from the
-real forecast of that week, so the two agree. Every player and number is invented.
+the same made-up players as the screen, and the screen takes its totals, graph, ranges and chance
+from the real forecast of that week, so the two agree. Every player and number is invented.
 """
 # ruff: noqa: S101
 
@@ -22,6 +22,9 @@ from fantasy_helper.pipeline.weekly import week_forecast
 from fantasy_helper.pipeline.what_if import dump_week
 
 ANYWHERE = tuple(Position)
+# Listed players who may still play, and how likely (ADRs 0063 and 0065).
+UNSURE = {"Tyler Hartley": 0.20, "Devonte Bookman": 0.76, "Donovan Mitchum": 0.60,
+          "Jason Tatham": 0.45, "Jaylen Bruntson": 0.76, "Brandon Millerton": 0.76}  # fmt: skip
 # (name, his average, the days from today he plays); 0 for an average is a player listed out.
 MINE = (
     ("Tyrell Maxwell", 38.2, (1, 3)), ("Cass Cunningsworth", 36.8, (0, 2)),
@@ -39,7 +42,7 @@ THEIRS = (
 
 
 def games(name: str, mean: float, days: list[date]) -> PlayerWeek:
-    game = GameDistribution(mean, mean * 0.25, 1.0 if mean > 0 else 0.0)
+    game = GameDistribution(mean, mean * 0.25, UNSURE.get(name, 1.0) if mean > 0 else 0.0)
     return PlayerWeek(pid(name), ANYWHERE, tuple((day, game) for day in days))
 
 
@@ -110,5 +113,8 @@ def with_week(doc: ReportDocument, ws: WeeklySheet) -> tuple[ReportDocument, dic
     forecast = week_forecast(ws)
     screen = doc.screen.model_copy(update={
         "matchup": forecast.matchup, "totals": forecast.totals, "can_recalculate": True,
+        "my_range": forecast.ranges[0] if forecast.ranges else None,
+        "their_range": forecast.ranges[1] if forecast.ranges else None,
+        "swings": forecast.swings,
     })  # fmt: skip
     return doc.model_copy(update={"screen": screen}), dump_week(ws)

@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from demo_points import ending, games, night, pid, rostered, season_view, swing
+from demo_points import games, night, pid, rostered, season_view
 
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
@@ -113,9 +113,6 @@ def lock_screen(today: date) -> LeagueScreen:
         opponent=RIVALS,
         matchup=FactMatchup(opponent=RIVALS, my_points=402.0, my_sd=24.0, their_points=392.0,
                             their_sd=30.0, win_probability=0.58),
-        my_range=ending(402.0, 24.0, lock_in=True),
-        their_range=ending(392.0, 30.0, lock_in=True),
-        swings=(swing("Jason Tatham", True, 0.45, 1, 21.7, 9.8, (0.74, 0.46)),),
         odds_call_id=pid("lock odds"),
         games_left=games(d[0], [(1, 0, 2), (2, 0, 2), (2, 0, 1), (2, 0, 1)]),
         night=LastNight(

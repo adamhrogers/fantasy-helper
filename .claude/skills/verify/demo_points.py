@@ -33,7 +33,6 @@ from fantasy_helper.domain.screens import (
     ScreenPlayer,
     SeasonMove,
     SeasonView,
-    Swing,
 )
 from fantasy_helper.domain.totals import RunningTotals, TeamTotals, TotalsPoint
 from fantasy_helper.engine.recap import USUAL_SPREADS
@@ -188,13 +187,6 @@ def full_screen(today: date) -> LeagueScreen:
         matchup=FactMatchup(opponent=RIVALS, my_points=ends[0], my_sd=62.0, their_points=ends[1],
                             their_sd=60.0, my_banked=sum(bank[0]), their_banked=sum(bank[1]),
                             win_probability=0.64),
-        my_range=ending(ends[0], 62.0), their_range=ending(ends[1], 60.0),
-        swings=(
-            swing("Evan Mobleyson", True, 0.45, 2, 58.4, 24.9, (0.71, 0.55)),
-            swing("Kawhi Leonardson", False, 0.60, 2, 52.0, 30.2, (0.58, 0.72)),
-            swing("Devonte Bookman", True, 0.76, 2, 41.3, 31.0, (0.66, 0.51)),
-            swing("Tyler Hartley", True, 0.20, 1, 17.6, 2.8, (0.68, 0.63)),
-        ),
         totals=line,
         games_left=games(d[0], [(8, 0, 8), (10, 2, 9), (7, 0, 9), (9, 0, 7)]),
         adds=FactAdds(allowed=4, left=3),
@@ -246,8 +238,9 @@ def full_screen(today: date) -> LeagueScreen:
         ),
         listed={
             **dict.fromkeys(map(pid, ("Shay Gilcrest-Alexandrov", "Jabari Smithson Jr.",
-                                      "Devonte Bookman")), InjuryStatus.DAY_TO_DAY),
-            **dict.fromkeys(map(pid, ("Kawhi Leonardson", "Evan Mobleyson",
+                                      "Devonte Bookman", "Brandon Millerton")),
+                            InjuryStatus.DAY_TO_DAY),
+            **dict.fromkeys(map(pid, ("Donovan Mitchum", "Evan Mobleyson",
                                       "Tyler Hartley", "Corey Keller")), InjuryStatus.OUT),
         },
         warnings=("Our totals don't match ESPN's, so treat them with care.",),
@@ -255,15 +248,9 @@ def full_screen(today: date) -> LeagueScreen:
     )  # fmt: skip
 
 
-def ending(points: float, sd: float, *, lock_in: bool = False) -> PointRange:
-    low, high = likely_range(points, sd, lock_in=lock_in)
+def ending(points: float, sd: float) -> PointRange:
+    low, high = likely_range(points, sd)
     return PointRange(low=round(low, 1), high=round(high, 1))
-
-
-def swing(name: str, mine: bool, chance: float, games: int, gain: float, counted: float,
-          win: tuple[float, float]) -> Swing:  # fmt: skip
-    return Swing(player_id=pid(name), name=name, mine=mine, chance=chance, games=games, gain=gain,
-                 counted=counted, win_if_plays=win[0], win_if_sits=win[1])  # fmt: skip
 
 
 def quiet_screen(today: date) -> LeagueScreen:
