@@ -6,6 +6,7 @@ import { sentence, shortName, tenths } from '../lib/screen';
 import { Confidence } from './Confidence';
 import { Face } from './Face';
 import { Icon } from './icons';
+import { Listed, listedWords, useListed } from './Listed';
 
 const games = (n: number) => `${n} ${n === 1 ? 'game' : 'games'}`;
 
@@ -45,6 +46,8 @@ function chosenFrom({ offered, considered, hurt, no_games: idle, unmatched }: Pi
 export function AgentPick({ pick, adds, espnIds }: { pick: Pick; adds: LeagueScreen['adds']; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
   const [facts, setFacts] = useState(false);
+  const listed = useListed();
+  const said = (player: PickedPlayer) => `${player.name}${listedWords(listed(player.player_id))}`;
   const same = pick.pick.player_id === pick.numbers.player_id;
   const worth = (player: PickedPlayer) => `${tenths(player.projected)} ${pick.points ? 'projected points' : 'projected category score'}`;
   const days = `${weekday(pick.day)} to ${weekday(pick.last)}`;
@@ -58,12 +61,13 @@ export function AgentPick({ pick, adds, espnIds }: { pick: Pick; adds: LeagueScr
         type="button"
         className="lk-plain lk-move"
         aria-expanded={open}
-        aria-label={`Claude would add ${pick.pick.name}, ${worth(pick.pick)} in ${games(pick.pick.games)}, ${pick.confidence} confidence`}
+        aria-label={`Claude would add ${said(pick.pick)}, ${worth(pick.pick)} in ${games(pick.pick.games)}, ${pick.confidence} confidence`}
         onClick={() => setOpen(!open)}
       >
         <Face player={pick.pick} espnIds={espnIds} size="lg" badge="add" />
         <span className="lk-move-names">
           <b>{shortName(pick.pick.name)}</b>
+          <Listed id={pick.pick.player_id} />
           <span>
             {tenths(pick.pick.projected)} projected{pick.points ? '' : ' score'}, {games(pick.pick.games)}
           </span>
@@ -73,7 +77,7 @@ export function AgentPick({ pick, adds, espnIds }: { pick: Pick; adds: LeagueScr
           <Icon name="chevron" />
         </span>
       </button>
-      <p className="lk-quiet">{same ? 'The numbers alone say the same player.' : sentence(`The numbers alone say ${pick.numbers.name}: ${worth(pick.numbers)} in ${games(pick.numbers.games)}`)}</p>
+      <p className="lk-quiet">{same ? 'The numbers alone say the same player.' : sentence(`The numbers alone say ${said(pick.numbers)}: ${worth(pick.numbers)} in ${games(pick.numbers.games)}`)}</p>
       {open && (
         <div className="lk-note">
           {pick.reasons.map((why) => (

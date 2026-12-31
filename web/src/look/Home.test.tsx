@@ -240,6 +240,14 @@ describe('Claude’s own add', () => {
     expect(region().getByText(/Claude chose from 1 free agent who has played this season\. It picked.*hasn’t been tested for categories/)).toBeInTheDocument();
   });
 
+  it('says so when a player in it is listed', async () => {
+    const agent = agentPick();
+    await open({ agent, listed: { [agent.pick.player_id]: 'day_to_day', [agent.numbers.player_id]: 'day_to_day' } });
+    expect(region().getByText('Day to day')).toBeInTheDocument();
+    expect(region().getByRole('button', { name: /^Claude would add Hunch Player \(day to day\),/ })).toBeInTheDocument();
+    expect(region().getByText(/^The numbers alone say Volume Player \(day to day\):/)).toBeInTheDocument();
+  });
+
   it('is left out of a morning without one', async () => {
     await open({});
     expect(screen.queryByRole('region', { name: 'Claude’s own add' })).toBeNull();
