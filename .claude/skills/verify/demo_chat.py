@@ -73,7 +73,8 @@ def answer(
     if "broken" in message:
         save(question=question)
         save(status=TurnStatus.FACTS_ONLY, answered_at=utc_now(),
-             note="My answer didn't hold up against the facts, so here are the facts without it.")  # fmt: skip
+             note="My answer didn't hold up against the facts, so here are the facts without it."
+        )  # fmt: skip
         return turn
     save(
         question=question,
