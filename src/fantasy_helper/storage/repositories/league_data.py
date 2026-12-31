@@ -16,6 +16,7 @@ from fantasy_helper.domain.records import (
     MatchupRecord,
     RosterEntryRecord,
     RulesRecord,
+    StandingsRecord,
     TeamRecord,
     TransactionRecord,
 )
@@ -23,6 +24,7 @@ from fantasy_helper.storage.tables import (
     LeagueSettingsVersionRow,
     MatchupRow,
     RosterEntryRow,
+    StandingsRow,
     TeamRow,
     TransactionRow,
 )
@@ -415,17 +417,43 @@ def reported_category_scores(
     return {str(k): float(v) for k, v in scores.items()}
 
 
-def reported_matchup_points(
-    session: Session, league_id: UUID, period: int, team_external_id: str
-) -> float | None:
-    """A team's total for one matchup period, as the platform shows it. For a lock-in league
-    this is the only matchup score there is: it depends on locks the app can't see."""
-    found = _my_matchup(session, league_id, period, team_external_id)
-    if found is None:
-        return None
-    row, side = found
-    points = row.home_points if side == "home" else row.away_points
-    return None if points is None else float(points)
+def upsert_standings(session: Session, league_id: UUID, records: list[StandingsRecord]) -> int:
+    """The last save for a week wins, so a stat correction before the next week is kept."""
+    if not records:
+        return 0
+    stmt = pg_insert(StandingsRow).values(
+        [{"league_id": league_id, **r.model_dump(mode="python")} for r in records]
+    )
+    session.execute(
+        stmt.on_conflict_do_update(
+            index_elements=["league_id", "team_external_id", "week"],
+            set_={
+                "points_for": stmt.excluded.points_for,
+                "points_against": stmt.excluded.points_against,
+                "updated_at": func.now(),
+            },
+        )
+    )
+    return len(records)
+
+
+def weekly_finals(session: Session, league_id: UUID) -> dict[tuple[int, str], float]:
+    """{(week, team): its final} for every finished week of a Sleeper league that can be worked
+    out: a team's season points after the week, less those after the week before (ADR 0069). A week
+    without both is left out, and so is one where no team gained anything (the standings may not
+    count the playoffs). One team at 0 is a real final: an empty lineup."""
+    by_week: dict[int, dict[str, float]] = {}
+    for row in session.scalars(select(StandingsRow).where(StandingsRow.league_id == league_id)):
+        by_week.setdefault(row.week, {})[row.team_external_id] = row.points_for
+    finals: dict[tuple[int, str], float] = {}
+    for week, after in by_week.items():
+        before = dict.fromkeys(after, 0.0) if week == 1 else by_week.get(week - 1, {})
+        if before.keys() != after.keys():
+            continue
+        gained = {team: round(after[team] - before[team], 2) for team in after}
+        if any(points > 0 for points in gained.values()):
+            finals |= {(week, team): points for team, points in gained.items()}
+    return finals
 
 
 @dataclass(frozen=True)

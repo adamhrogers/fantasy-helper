@@ -115,6 +115,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 - **0015:** `takes.season`, for a take that holds for the rest of the season instead of some days; `direction` and `conviction` may be empty, and the text may be 1,000 characters (ADR 0013's update of 2026-12-29). A backup from before it leaves the column out.
 - **0016:** `reports.saved_week`, the week a daily report was worked out from, for a recalculation (ADR 0064). Deferred, so opening the app never reads it. A backup from before it leaves the column out.
 - **0017:** `brain_attempts.purpose` may be `pick`, for Claude's own add (ADR 0067).
+- **0018:** `standings`, each Sleeper team's season points by week, for true weekly finals (ADR 0069). Backed up, because Sleeper only sends the current totals.
 - **0014:** `player_news`, one row for each RotoWire note about a player (ADR 0058). Rebuilt from the raw files, so not backed up.
 
 ## Raw store layout
