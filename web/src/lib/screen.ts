@@ -193,9 +193,9 @@ export function againstUsual(player: PlayerNight): string {
   if (typeof low !== 'number' || typeof high !== 'number') return `Expected ${tenths(expected ?? 0)}.`;
   const place = mark === 'above' ? 'Above his usual range. ' : mark === 'below' ? 'Below his usual range. ' : 'A normal night. ';
   if (typeof expected !== 'number') {
-    return `${place}No game was projected for him, but his usual one is ${tenths(middle ?? 0)}, and most land from ${tenths(low)} to ${tenths(high)}.`;
+    return `${place}No game was projected for him, but his usual one is ${tenths(middle ?? 0)}, and about half land from ${tenths(low)} to ${tenths(high)}.`;
   }
-  return `${place}Expected ${tenths(expected)}, and most of his games land from ${tenths(low)} to ${tenths(high)}.`;
+  return `${place}Expected ${tenths(expected)}, and about half his games land from ${tenths(low)} to ${tenths(high)}.`;
 }
 
 /** The scale for the roster's bars: from 0 (or the lowest number) to a little past the highest, and
