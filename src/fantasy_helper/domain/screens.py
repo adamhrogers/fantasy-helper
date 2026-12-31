@@ -318,6 +318,8 @@ class LeagueScreen(DomainModel):
     # Points and lock-in leagues: both teams' projected week and my chance to win.
     matchup: FactMatchup | None = None
     odds_call_id: UUID | None = None  # the logged chance to win
+    # The week behind the chance to win was saved, so the app can ask for it again (ADR 0064).
+    can_recalculate: bool = False
     totals: RunningTotals | None = None  # the graph; daily-lineup points leagues only
     games_left: GamesLeft | None = None
     adds: FactAdds | None = None

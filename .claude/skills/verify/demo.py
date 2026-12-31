@@ -21,6 +21,7 @@ import uvicorn
 from cryptography.hazmat.primitives.asymmetric import ec
 from demo_formats import format_reports, lock_board, told
 from demo_points import held_report, points_reports
+from demo_week import lock_week, points_week, with_week
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import make_url, select, text
@@ -235,10 +236,16 @@ def seed_points_leagues(session: Session, user_id: UUID) -> None:
         )  # fmt: skip
         points = espn.map_rules(recorded("espn_points/settings.json"))
         league_data.save_rules(session, league.id, points, utc_now())
-        made.append(league.id)
+        made.append(league)
     today = utc_now().astimezone(NBA_TIMEZONE).date()
-    for doc in (*points_reports(user_id, today, *made[:2]), held_report(user_id, today, made[2])):
+    busy, quiet = points_reports(user_id, today, made[0].id, made[1].id)
+    save_with_week(session, *with_week(busy, points_week(busy, made[0], points.rules)))
+    for doc in (quiet, held_report(user_id, today, made[2].id)):
         saved_reports.save(session, doc)
+
+
+def save_with_week(session: Session, doc: ReportDocument, week: dict[str, Any]) -> None:
+    saved_reports.save_week(session, saved_reports.save(session, doc), week)
 
 
 def seed_other_leagues(session: Session, user_id: UUID) -> None:
@@ -259,8 +266,10 @@ def seed_other_leagues(session: Session, user_id: UUID) -> None:
     ):
         league_data.save_rules(session, league.id, rules, utc_now())
     today = utc_now().astimezone(NBA_TIMEZONE).date()
-    for doc in format_reports(user_id, today, lock.id, cats.id):
-        saved_reports.save(session, doc)
+    locks, categories = format_reports(user_id, today, lock.id, cats.id)
+    lock_rules = sleeper.map_rules(recorded("sleeper_points/league.json")).rules
+    save_with_week(session, *with_week(locks, lock_week(locks, lock, lock_rules)))
+    saved_reports.save(session, categories)
     board = lock_board(today)
     for starter in (*board.mine, *board.theirs):
         session.add(PlayerRow(id=starter.player_id, full_name=starter.name, nba_team="DEN",
