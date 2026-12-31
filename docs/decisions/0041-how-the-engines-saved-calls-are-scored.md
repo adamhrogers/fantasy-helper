@@ -8,6 +8,8 @@ The scoring rules were written before any call was scored, so the results couldn
 
 **Update, 2026-12-25: ESPN's two-week All-Star matchup.** No call from it exists yet. A streaming key's week is the calendar week, while `detail.week` stays the matchup. They differ only from the second week of that matchup on. So a move suggested again in the second week is its own call and headline, with its own numbers, instead of the first week's row coming back.
 
+**Update, 2026-12-31 (ADR 0075): Sleeper's odds.** A Sleeper matchup's winner now comes from the finals in the league's standings, so its odds can be scored from week 11. No Sleeper odds had been scored before this.
+
 ## Decision
 
 **What the score answers:** did the engine's call do better than the simple choice saved with it? Three other questions are kept apart from that one: whether the saved confidence was right, whether the user followed the call (not measured here), and whether the app helps anyone (a score can't show that).

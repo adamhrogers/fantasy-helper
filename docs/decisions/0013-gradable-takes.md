@@ -33,3 +33,7 @@ Built ahead of M5, so the chat's confirm step and M5's form share it. There is n
 - **How a season take is graded isn't decided.** It belongs to the scoreboard. What the app expected on the day can be worked out again from the box scores and projections already saved, so nothing is lost by waiting.
 - **Nothing reads takes yet.** The page says they don't change the report's advice.
 - **Rejected:** making the player optional, for takes on a team or a strategy (worth doing if Adam wants it; every rule here hangs on the player); a very long number of days for a season (the end would be a guess); a separate reason beside the text (two boxes for one thought); a delete button for typos (a wrong take could be made to disappear before it's graded; replacing it is one tap).
+
+## Update, 2026-12-31: how takes are graded (ADR 0075)
+
+Every take, season long ones included, is graded on his fantasy points a game after it against the number the form showed. A replaced take counts up to the day it was replaced.

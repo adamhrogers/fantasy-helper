@@ -96,6 +96,23 @@ def calls_for_grading(
     )
 
 
+def shown_calls(
+    session: Session, league_ids: Sequence[UUID], call_types: Sequence[str]
+) -> list[RecommendationRow]:
+    """Every producer's non-shadow calls of some types, oldest first, as saved."""
+    return list(
+        session.scalars(
+            select(RecommendationRow)
+            .where(
+                RecommendationRow.league_id.in_(list(league_ids)),
+                RecommendationRow.call_type.in_(list(call_types)),
+                RecommendationRow.is_shadow.is_(False),
+            )
+            .order_by(RecommendationRow.created_at, RecommendationRow.dedupe_key)
+        )
+    )
+
+
 def by_key(session: Session, league_id: UUID, dedupe_key: str) -> RecommendationRow | None:
     """The saved row under one league and key, or None."""
     return session.scalars(
