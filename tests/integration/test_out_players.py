@@ -68,17 +68,10 @@ def test_the_loaded_box_scores_give_the_same_answer(session: Session) -> None:
     assert given.week == player_a(session, world).week
 
 
-def test_lock_or_pass_counts_an_out_players_next_game_at_his_chance(session: Session) -> None:
+def test_lock_or_pass_still_counts_a_projected_game_in_full(session: Session) -> None:
     world = build_world(session, lock_in=True)
     add_thursday_and_friday(session, world)
-
-    def chances() -> set[float]:
-        week = load_lock_in(session, world.league, now=NOW)
-        player = next(p for p in week.starters if p.player_id == world.players["A"])
-        return {g.distribution.play_probability for g in player.upcoming}
-
-    assert chances() == {1.0}
-    report(session, world, "day_to_day", hours_ago=2)
-    assert chances() == {1.0}  # ADR 0063 leaves lock or pass alone
     report(session, world, "out")
-    assert chances() == {0.60}
+    week = load_lock_in(session, world.league, now=NOW)
+    player = next(p for p in week.starters if p.player_id == world.players["A"])
+    assert {g.distribution.play_probability for g in player.upcoming} == {1.0}

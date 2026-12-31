@@ -71,23 +71,32 @@ class LockDecision:
 
 
 def simulate_waiting(
-    games: Sequence[GameDistribution], *, runs: int = SIMULATIONS, seed: int = 0
+    games: Sequence[GameDistribution],
+    *,
+    runs: int = SIMULATIONS,
+    seed: int = 0,
+    last_played: float | None = None,
 ) -> list[float]:
     """The week played out `runs` times under the optimal policy: lock game k when it beats
-    V(k + 1); otherwise go on to the last game, which counts."""
+    V(k + 1); otherwise go on to the last game, which counts. A last game he sits out counts 0,
+    unless `last_played` is given (his latest game so far, 0 for none): then the last game he
+    played counts, which is what docs/reference/lock-in-rules.md assumes of the platform."""
     rng = random.Random(seed)  # noqa: S311 (a repeatable simulation, not security)
     values = continuation_values(games)
     outcomes = []
     for _ in range(runs):
         result = 0.0
+        latest = last_played
         for k, game in enumerate(games):
             played = rng.random() < game.play_probability
             x = rng.gauss(game.mean, game.sd) if played and game.sd > 0 else (
                 game.mean if played else 0.0
             )  # fmt: skip
             if k == len(games) - 1 or x >= values[k + 1]:
-                result = x
+                result = x if played or latest is None else latest
                 break
+            if played and latest is not None:
+                latest = x
         outcomes.append(result)
     return outcomes
 
@@ -119,21 +128,29 @@ def decide(
 
 
 def week_value(
-    games: Sequence[GameDistribution], *, latest: float | None = None, seed: int = 0
+    games: Sequence[GameDistribution],
+    *,
+    latest: float | None = None,
+    last_played: float | None = None,
+    seed: int = 0,
 ) -> tuple[float, float]:
     """A lock-in player's week: the expected score of the game that counts under optimal
     locking, and its variance (from the same seeded simulation). `latest` is a finished game
-    he can still lock: then it's E[max(latest, the rest played optimally)]."""
-    return _week_value(tuple(games), latest, seed)
+    he can still lock: then it's E[max(latest, the rest played optimally)]. `last_played` is
+    `simulate_waiting`'s."""
+    return _week_value(tuple(games), latest, last_played, seed)
 
 
 @lru_cache(maxsize=2048)  # one forecast asks for the same player many times (ADR 0066)
 def _week_value(
-    games: tuple[GameDistribution, ...], latest: float | None, seed: int
+    games: tuple[GameDistribution, ...],
+    latest: float | None,
+    last_played: float | None,
+    seed: int,
 ) -> tuple[float, float]:
     if not games:
         return (latest, 0.0) if latest is not None else (0.0, 0.0)
-    outcomes = simulate_waiting(games, seed=seed)
+    outcomes = simulate_waiting(games, seed=seed, last_played=last_played)
     if latest is not None:
         outcomes = [max(latest, o) for o in outcomes]
     mean = sum(outcomes) / len(outcomes)

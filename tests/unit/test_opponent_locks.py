@@ -97,6 +97,18 @@ def test_a_starter_out_for_the_rest_of_the_week_is_done_for_it() -> None:
     assert lock_in_value(out(player("Never played", SAT))) == (0.0, 0.0)
 
 
+def test_a_small_chance_to_play_is_never_worth_less_than_none() -> None:
+    """Monday's 55 can't be locked any more, but it still counts if he sits the rest."""
+    p = replace(player("Out", SAT, played=(55.0,)), lockable_points=None)
+    likely = GameDistribution(30.0, 9.0, 0.60)
+    unsure = replace(p, week=replace(p.week, games=((SAT, likely),)))
+    points, variance = lock_in_value(unsure)
+    assert points == pytest.approx(0.60 * 30 + 0.40 * 55, abs=0.6)
+    assert variance > 0
+    benched, _ = lock_in_value(replace(unsure, slot="BENCH"))
+    assert benched == pytest.approx(0.60 * 30, abs=0.6)  # that 55 was never his team's
+
+
 def test_an_out_players_game_on_the_bench_never_counts() -> None:
     starter = player("Starter", played=(20.0, 30.0))
     benched = out(player("Benched", SAT, slot="BENCH", played=(55.0,)))

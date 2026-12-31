@@ -244,6 +244,8 @@ def lock_in_value(p: WeekPlayer, *, untold_spread: bool = False) -> tuple[float,
         return week_value(
             [d for _, d in p.week.games] if left else [],
             latest=p.lockable_points,
+            # If he sits the rest, the last game he played counts, unless that was on the bench.
+            last_played=p.played_points[-1] if p.played_points and p.slot not in BENCHED else 0.0,
             seed=p.player_id.int % 2**31,
         )
     return (p.played_points[-1], 0.0) if p.played_points else (0.0, 0.0)
