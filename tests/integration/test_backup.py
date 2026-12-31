@@ -15,6 +15,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
 from fantasy_helper.adapters import _http
+from fantasy_helper.domain.chat import ChatTurn, TurnStatus
 from fantasy_helper.domain.league import Platform
 from fantasy_helper.domain.reports import CardKind
 from fantasy_helper.domain.takes import Direction, Horizon, Take
@@ -34,7 +35,7 @@ from fantasy_helper.storage.backup import (
 )
 from fantasy_helper.storage.db import make_engine, normalize_url
 from fantasy_helper.storage.raw_store import LocalRawStore
-from fantasy_helper.storage.repositories import game_locks, leagues, takes, users
+from fantasy_helper.storage.repositories import chat, game_locks, leagues, takes, users
 from tests.integration.test_ingest import (
     KEY,
     NOW,
@@ -77,8 +78,9 @@ def target(database_url: str) -> Iterator[tuple[str, Engine]]:
 
 def populate(engine: Engine, tmp_path: Path) -> LocalRawStore:
     """A day's real pipeline run in the source database: users, leagues, credentials, players,
-    games, calls, fact sheets, reports, one lock the user tapped and two takes. Returns
-    the raw snapshots it loaded, which a restore rebuilds the other tables from."""
+    games, calls, fact sheets, reports, one lock the user tapped, two takes and two
+    chat messages. Returns the raw snapshots it loaded, which a restore rebuilds the other
+    tables from."""
     monkey_client = _http.make_client(transport=httpx.MockTransport(serve_fixtures))
     with Session(engine) as session, session.begin():
         owner = setup_owner(session)
@@ -109,6 +111,15 @@ def populate(engine: Engine, tmp_path: Path) -> LocalRawStore:
                     conviction=3, text="A made-up opinion", supersedes_id=supersedes_id,
                 ),
             )  # fmt: skip
+        # A chat subject and a message that went on about it, whose id sorts first.
+        for turn_id in (UUID(int=2), UUID(int=1)):
+            turn = ChatTurn(
+                id=turn_id, topic_id=turn_id, user_id=owner.id, league_id=sleeper.id,
+                created_at=NOW, message="A made-up message",
+            )  # fmt: skip
+            chat.open_turn(session, turn)
+            done = {"topic_id": UUID(int=2), "status": TurnStatus.ASKED_BACK, "answered_at": NOW}
+            chat.save(session, turn.model_copy(update=done))
     return store
 
 
@@ -257,11 +268,11 @@ def test_a_database_at_another_revision_is_refused(
 @pytest.mark.parametrize(
     ("revision", "no_table"),
     [
-        ("0009", {"brain_attempts", "takes"}),
-        ("0010", {"takes"}),
-        ("0011", {"takes"}),
-        ("0012", {"takes"}),
-        ("0014", set()),
+        ("0009", {"brain_attempts", "takes", "chat_turns"}),
+        ("0010", {"takes", "chat_turns"}),
+        ("0011", {"takes", "chat_turns"}),
+        ("0012", {"takes", "chat_turns"}),
+        ("0014", {"chat_turns"}),
     ],
 )
 def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
@@ -273,9 +284,9 @@ def test_a_backup_from_before_a_later_migration_still_verifies_and_restores(
 ) -> None:
     """Backups taken at revision 0009 have no `brain_attempts` file (migration 0010 added the
     table), ones before 0011 have no `reports.screen`, ones before 0012
-    have no rejections in `brain_attempts`, ones before 0013 have no `takes`, and ones before
-    0015 have no `takes.season`. A database restored at that revision doesn't have them either:
-    an older backup must still work."""
+    have no rejections in `brain_attempts`, ones before 0013 have no `takes`, ones before
+    0015 have no `takes.season`, and ones before 0020 have no `chat_turns`. A database restored
+    at that revision doesn't have them either: an older backup must still work."""
     src_url, src = source
     dst_url, dst = target
     migrate.upgrade(src_url)

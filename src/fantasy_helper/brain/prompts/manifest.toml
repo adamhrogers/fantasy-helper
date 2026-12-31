@@ -60,3 +60,18 @@ why = "Follows writer-draft 4: the same text, then the problems."
 version = 1
 sha256 = "3fc5eab9625a4b30bf92041b9eec0f13cf020539de696be32675344188869043"
 why = "Claude's own add of the day (ADR 0067): the paid tests' question, plus how sure it is and a warning about the news."
+
+[[chat-read]]
+version = 1
+sha256 = "6b1145ba487175be0ce10c45d91bbd6eec2b6c4f2290adb0eb4dde578f9dc01a"
+why = "Sorts a chat message (ADR 0071): a kind and names only, so no opinion reaches the first call."
+
+[[chat-own]]
+version = 1
+sha256 = "f5a1cf5a8cd9a9b5a24e5d829fb2878ed112809f957656360afb9dadeb4a83bc"
+why = "Carter's own call before it reads the message or a take (ADR 0071), after pick-add's wording."
+
+[[chat-reply]]
+version = 1
+sha256 = "0dfdafc371ed3e7f52f0f4047078c46fdf0550d68618a255786c7fdba81bc610"
+why = "Carter's reply: the case for, the case against and its own call, with the user's words and takes marked as theirs (ADR 0071)."

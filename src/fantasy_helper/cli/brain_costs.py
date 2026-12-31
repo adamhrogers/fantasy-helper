@@ -33,9 +33,10 @@ def attempt_line(attempt: BrainAttemptRecord, league_name: str) -> str:
     rerun with the same inputs reuses for free."""
     cost = ("~" if attempt.cost_is_estimate else "") + _money(attempt.cost_usd)
     saved = "  draft saved" if attempt.draft is not None else ""
+    kind = "" if attempt.report_kind is None else f"{attempt.report_kind.value} "
     return (
         f"{attempt.created_at:%Y-%m-%d %H:%M} UTC  {attempt.purpose.value:<7}  "
-        f"{attempt.report_kind.value} {attempt.report_date}  {league_name}  "
+        f"{kind}{attempt.report_date}  {league_name}  "
         f"#{attempt.attempt_number}  {attempt.setup} ({attempt.model}, {attempt.effort}, "
         f"prompt {attempt.prompt_version})  {attempt.outcome}  "
         f"in {_tokens(attempt.input_tokens)} / out {_tokens(attempt.output_tokens)}  "
@@ -67,7 +68,7 @@ def costs(
         int, typer.Option("--limit", min=1, help="How many of the newest attempts to list.")
     ] = DEFAULT_LIMIT,
 ) -> None:
-    """Show what each model attempt (report or preview) cost, and the totals. Free, read-only."""
+    """Show what each model attempt cost, the chat's included, and the totals. Free, read-only."""
     settings = get_settings()
     if settings.database_url is None:
         raise fail("DATABASE_URL is not set (see .env.example)")

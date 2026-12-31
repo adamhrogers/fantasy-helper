@@ -678,7 +678,11 @@ class BrainAttemptRow(Base):
         CheckConstraint("draft IS NULL OR outcome = 'ok'", name="draft_only_when_ok"),
         # never JSON null, so a backup restores a missing draft exactly (SQL NULL either way)
         CheckConstraint("draft IS NULL OR jsonb_typeof(draft) = 'object'", name="draft_is_object"),
-        CheckConstraint("purpose IN ('report', 'preview', 'pick')", name="purpose_known"),
+        CheckConstraint("purpose IN ('report', 'preview', 'pick', 'chat')", name="purpose_known"),
+        CheckConstraint(
+            "num_nulls(report_kind, fact_sheet_id) = CASE purpose WHEN 'chat' THEN 2 ELSE 0 END",
+            name="only_a_chat_has_no_sheet",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
@@ -686,9 +690,9 @@ class BrainAttemptRow(Base):
     app_run_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     league_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leagues.id"))
     purpose: Mapped[str] = mapped_column(Text)  # `AttemptPurpose`
-    report_kind: Mapped[str] = mapped_column(Text)
+    report_kind: Mapped[str | None] = mapped_column(Text)  # NULL: a chat (ADR 0071)
     report_date: Mapped[date] = mapped_column(Date)
-    fact_sheet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("fact_sheets.id"))
+    fact_sheet_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("fact_sheets.id"))
     sheet_hash: Mapped[str] = mapped_column(Text)
     attempt_number: Mapped[int] = mapped_column(Integer)
     setup: Mapped[str] = mapped_column(Text)
@@ -712,3 +716,52 @@ class BrainAttemptRow(Base):
     rules_version: Mapped[str | None] = mapped_column(Text)  # the guardrails in force
     # Problems by kind, {} when it passed. NULL: no answer was checked.
     rejections: Mapped[dict[str, int] | None] = mapped_column(JSONB(none_as_null=True))
+
+
+# ------------------------------------------------------------ M4b: the chat (ADR 0071)
+
+
+class ChatTurnRow(Base):
+    """One message to Carter and what came of it. A trigger refuses to change the message, a
+    question or first call once it's saved, or anything once the turn is over, so the first call
+    stays as it was made. Rows go only when their user or league does.
+
+    `question`, `own_call` and `reply` are `domain.chat`'s shapes, read and written whole. A turn
+    that goes on about a subject points at the turn that raised it, which holds the question."""
+
+    __tablename__ = "chat_turns"
+    __table_args__ = (
+        UniqueConstraint("id", "user_id", "league_id"),  # what the foreign key below points at
+        ForeignKeyConstraint(
+            ["topic_id", "user_id", "league_id"],
+            ["chat_turns.id", "chat_turns.user_id", "chat_turns.league_id"],
+            deferrable=True,
+            initially="DEFERRED",
+        ),
+        Index("ix_chat_turns_user_id_league_id_created_at", "user_id", "league_id", "created_at"),
+        # One message at a time: two at once could each fit under the spending limit.
+        Index(
+            "uq_chat_turns_one_open", "user_id", unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+        CheckConstraint(
+            "status IN ('open', 'answered', 'asked_back', 'facts_only', 'over_limit', 'failed')",
+            name="status_known",
+        ),
+        CheckConstraint("char_length(message) BETWEEN 1 AND 2000", name="message_length"),
+        CheckConstraint("(status = 'open') = (answered_at IS NULL)", name="over_when_answered"),
+        CheckConstraint("status <> 'answered' OR reply IS NOT NULL", name="answered_has_reply"),
+    )  # fmt: skip
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)  # made by the app: a retry's too
+    topic_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    league_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leagues.id", ondelete="CASCADE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    message: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    question: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    own_call: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    reply: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    note: Mapped[str | None] = mapped_column(Text)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
