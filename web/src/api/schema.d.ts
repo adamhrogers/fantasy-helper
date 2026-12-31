@@ -144,6 +144,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/recalculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recalculate
+         * @description The matchup of one of the user's daily reports, worked out again with the locks tapped since
+         *     and without the games they say a player will miss (ADR 0064). Saves nothing.
+         */
+        post: operations["recalculate_v1_recalculate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/reports/{kind}": {
         parameters: {
             query?: never;
@@ -210,7 +231,7 @@ export interface components {
     schemas: {
         /**
          * AgentPick
-         * @description Claude's own add of the day beside the numbers' (ADR 0064), as logged in the registry. It
+         * @description Claude's own add of the day beside the numbers' (ADR 0067), as logged in the registry. It
          *     was made before Claude heard any of the user's takes.
          */
         AgentPick: {
@@ -397,6 +418,18 @@ export interface components {
             /** So Far */
             so_far: number | null;
         };
+        /** GameAhead */
+        GameAhead: {
+            /** Chance */
+            chance: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Points */
+            points: number;
+        };
         /**
          * GameDay
          * @description The NBA schedule for one date, the same for every league: how many games, and when the
@@ -532,6 +565,11 @@ export interface components {
         LeagueScreen: {
             adds?: components["schemas"]["FactAdds"] | null;
             agent?: components["schemas"]["AgentPick"] | null;
+            /**
+             * Can Recalculate
+             * @default false
+             */
+            can_recalculate: boolean;
             categories?: components["schemas"]["CategoryBoard"] | null;
             games_left?: components["schemas"]["GamesLeft"] | null;
             locks?: components["schemas"]["LockBoard"] | null;
@@ -728,6 +766,22 @@ export interface components {
             timezone: string;
         };
         /**
+         * MissedGame
+         * @description A game the user says a player won't play.
+         */
+        MissedGame: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+        };
+        /**
          * MoveSource
          * @enum {string}
          */
@@ -775,6 +829,20 @@ export interface components {
             player_id: string;
             /** Projected */
             projected: number;
+        };
+        /** PlayerAhead */
+        PlayerAhead: {
+            /** Espn Id */
+            espn_id: string | null;
+            /** Games */
+            games: components["schemas"]["GameAhead"][];
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
         };
         /**
          * PlayerNight
@@ -864,6 +932,33 @@ export interface components {
             auth: string;
             /** P256Dh */
             p256dh: string;
+        };
+        /**
+         * RecalculateIn
+         * @description The locks aren't sent: the server reads the ones it has saved.
+         */
+        RecalculateIn: {
+            /** Missed */
+            missed?: components["schemas"]["MissedGame"][];
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+        };
+        /**
+         * RecalculateOut
+         * @description The same week worked out twice from the morning's projections: as it was saved, and with
+         *     the locks and missed games. Never logged or graded (ADR 0064).
+         */
+        RecalculateOut: {
+            after: components["schemas"]["FactMatchup"];
+            before: components["schemas"]["FactMatchup"];
+            /** Mine */
+            mine: components["schemas"]["PlayerAhead"][];
+            /** Theirs */
+            theirs: components["schemas"]["PlayerAhead"][];
+            totals: components["schemas"]["RunningTotals"] | null;
         };
         /** ReportDocument */
         ReportDocument: {
@@ -1477,6 +1572,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recalculate_v1_recalculate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecalculateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecalculateOut"];
+                };
             };
             /** @description Validation Error */
             422: {

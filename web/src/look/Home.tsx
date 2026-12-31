@@ -15,6 +15,7 @@ import type { EspnIds } from '../lib/players';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
 import type { Resource } from '../useDashboard';
 import { useTakes } from '../useTakes';
+import { useWhatIf } from '../useWhatIf';
 import { usePush, type PushSetup } from '../usePush';
 import { AgentPick } from './AgentPick';
 import { Categories } from './Categories';
@@ -27,6 +28,7 @@ import { Moves } from './Moves';
 import { Season } from './Season';
 import { Takes } from './Takes';
 import { WeekGraph } from './WeekGraph';
+import { Chance, WhatIfSheet } from './WhatIf';
 import './look.css';
 
 export interface HomeProps {
@@ -238,6 +240,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
   const [takesOpen, setTakesOpen] = useState(false);
+  const [sitting, setSitting] = useState(false); // the sheet that asks who won't play
   const takes = useTakes(api); // here, not in the sheet: see useTakes
   const openTime = useOpenTimeText();
   const notifications = usePush(api, push, current); // here, not in the menu: see usePush
@@ -246,6 +249,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const closeMenu = useCallback(() => setMenu(false), []);
   const closeMore = useCallback(() => setMore(false), []);
   const closeTakes = useCallback(() => setTakesOpen(false), []);
+  const closeSitting = useCallback(() => setSitting(false), []);
   const pickButton = useRef<HTMLButtonElement>(null);
 
   // Back to the button that opened the sheet, once the page behind it can take focus again.
@@ -271,12 +275,16 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   // A refresh can bring a report with nothing for the sheet to show. Close it then, or the page
   // behind it would stay out of reach.
   if (more && !screen) setMore(false);
+  const whatIf = useWhatIf(api, report, screen, lockActions.locks);
+  if (sitting && !whatIf) setSitting(false);
   const week = entry && screen ? lockWeek(entry.id, screen, lockActions.locks, now) : null;
   const state = freshness(reports?.for_date ?? null, today);
   const espnIds: EspnIds = reports?.espn_ids ?? {};
   const opponent = screen?.opponent ?? 'Opponent';
   const day = reports?.for_date ?? today;
   const first = firstGame(reports?.games, today, me.timezone);
+
+  const chance = whatIf && screen ? <Chance whatIf={whatIf} morning={screen} onOpen={() => setSitting(true)} /> : undefined;
 
   const pick = (id: string) => {
     setChosen(id);
@@ -287,7 +295,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
 
   return (
     <div className="lk">
-      <div inert={more || takesOpen}>
+      <div inert={more || takesOpen || sitting}>
         <UpdateBar />
         <header className="lk-top">
           <button type="button" className="lk-plain lk-pick" ref={pickButton} aria-expanded={menu} onClick={() => setMenu(!menu)}>
@@ -354,11 +362,13 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
             // A league's own state (the day picked, the moves opened) starts fresh with each report.
             <div key={report.id} className="lk-screen">
               {week ? (
-                <LockIn screen={screen} week={week} leagueId={entry.id} actions={lockActions} espnIds={espnIds} timeZone={me.timezone} />
+                <LockIn screen={whatIf?.screen ?? screen} week={week} leagueId={entry.id} actions={lockActions} espnIds={espnIds} timeZone={me.timezone}>
+                  {chance}
+                </LockIn>
               ) : screen.mode === 'categories' ? (
                 <Categories screen={screen} />
               ) : (
-                <WeekGraph screen={screen} />
+                <WeekGraph screen={whatIf?.screen ?? screen}>{chance}</WeekGraph>
               )}
               {(screen.mode === 'points' || screen.moves.length > 0) && <Moves screen={screen} espnIds={espnIds} />}
               {screen.agent && <AgentPick pick={screen.agent} adds={screen.adds} espnIds={espnIds} />}
@@ -376,6 +386,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
         )}
       </div>
       {takesOpen && <Takes api={api} state={takes} league={me.leagues.find((league) => league.id === entry?.id) ?? null} now={now} timeZone={me.timezone} onClose={closeTakes} />}
+      {sitting && whatIf && <WhatIfSheet whatIf={whatIf} opponent={opponent} onClose={closeSitting} />}
       {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}
     </div>
   );

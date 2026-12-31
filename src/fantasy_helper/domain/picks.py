@@ -1,4 +1,4 @@
-"""Claude's own add of the day (ADR 0064): what it is asked to choose from, and its answer.
+"""Claude's own add of the day (ADR 0067): what it is asked to choose from, and its answer.
 
 `facts` builds the question, `brain` asks it and checks the answer, and `pipeline` logs the pick.
 They can't import each other, so the shapes live here.

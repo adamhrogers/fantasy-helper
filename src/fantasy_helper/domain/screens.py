@@ -139,7 +139,7 @@ class PickWhy(DomainModel):
 
 
 class AgentPick(DomainModel):
-    """Claude's own add of the day beside the numbers' (ADR 0064), as logged in the registry. It
+    """Claude's own add of the day beside the numbers' (ADR 0067), as logged in the registry. It
     was made before Claude heard any of the user's takes."""
 
     recommendation_id: UUID
@@ -351,6 +351,8 @@ class LeagueScreen(DomainModel):
     # Points and lock-in leagues: both teams' projected week and my chance to win.
     matchup: FactMatchup | None = None
     odds_call_id: UUID | None = None  # the logged chance to win
+    # The week behind the chance to win was saved, so the app can ask for it again (ADR 0064).
+    can_recalculate: bool = False
     totals: RunningTotals | None = None  # the graph; daily-lineup points leagues only
     games_left: GamesLeft | None = None
     adds: FactAdds | None = None

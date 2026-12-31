@@ -1,4 +1,4 @@
-"""Claude's own add of the day (ADR 0064): the question, and the check of the answer.
+"""Claude's own add of the day (ADR 0067): the question, and the check of the answer.
 
 The check is short on purpose: the pick is one of the players offered, every reason rests on facts
 that exist, every number in it is in the facts, and it names no player they don't. In the paid

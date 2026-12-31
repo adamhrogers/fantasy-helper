@@ -39,10 +39,11 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `engine/season_value.py`, `facts/season.py`, `pipeline/season_calls.py`, `reports/season.py`, `web/src/look/Season.tsx` | The adds worth making for the rest of the season, in every league: the estimate, who can be judged and who was left out, the logged calls, the cards and the app's section (ADR 0061). Not graded yet, and Claude doesn't see them. |
 | `identity/search.py`, `facts/player_numbers.py`, `web/src/look/Takes.tsx`, `web/src/lib/takes.ts` | My takes: finding a player by part of his name, his averages and what the app expects of him, and the page to write, read and replace takes, opened from the league menu (ADR 0013). Nothing reads takes yet. |
 | `adapters/ratball.py`, `pipeline/ratball.py` | RatBall's daily file, saved raw by the morning snapshot after it has handed on (ADR 0062). Nothing in the app reads it. |
+| `pipeline/what_if.py`, `api/limits.py`, `web/src/useWhatIf.ts`, `web/src/look/WhatIf.tsx` | Recalculating a matchup on request (`POST /v1/recalculate`): the week the daily run saved, with the taps since and without the games the user rules out, through the same `week_forecast`. Never logged (ADR 0064). |
 | `cli/entry.py` | Where `fh` starts. `fh serve` loads only the API, so Cloud Run starts it faster (ADR 0059). |
 | `web/src/lib/saved.ts`, `openTime.ts` | The last report kept on the phone, and how long each open took (ADR 0059). |
 | `pipeline/brain_report.py`, `reports/ai.py` (M4, B2) | The daily run's AI step, after the engine's commit, and the cards it writes (ADR 0052). `pipeline/writer_runs.py` is shared with `fh brain preview`. |
-| `facts/picks.py`, `brain/picks.py`, `pipeline/agent_picks.py`, `registry/pick_calls.py`, `reports/picks.py`, `web/src/look/AgentPick.tsx` | Claude's own add of the day: the question, the prompt and checks, the paid step after Claude's words, the logged call beside the numbers' pick, and the app's section (ADR 0064). Off unless `FH_DAILY_PICKS` is true. Not graded yet. |
+| `facts/picks.py`, `brain/picks.py`, `pipeline/agent_picks.py`, `registry/pick_calls.py`, `reports/picks.py`, `web/src/look/AgentPick.tsx` | Claude's own add of the day: the question, the prompt and checks, the paid step after Claude's words, the logged call beside the numbers' pick, and the app's section (ADR 0067). Off unless `FH_DAILY_PICKS` is true. Not graded yet. |
 | `cli/` | `fh version | keygen | doctor | snapshot | league add/list | fixtures record | ingest | run daily | run weekly`. |
 | Empty, waiting | `brain`, `delivery`, `api`, `mcp_server` (docstring only). |
 
@@ -111,7 +112,8 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 - **0012:** `brain_attempts.rules_version` and `.rejections`, both nullable (ADR 0055): which guardrails judged an attempt, and its problems by kind. Older attempts stay NULL.
 - **0013:** `takes` (ADR 0013): the user's opinions about players. A trigger refuses edits and deletes, except a player merge and the user's own deletion. Backed up; hidden from the read-only login. The API saves and lists them.
 - **0015:** `takes.season`, for a take that holds for the rest of the season instead of some days; `direction` and `conviction` may be empty, and the text may be 1,000 characters (ADR 0013's update of 2026-12-29). A backup from before it leaves the column out.
-- **0016:** `brain_attempts.purpose` may be `pick`, for Claude's own add (ADR 0064).
+- **0016:** `reports.saved_week`, the week a daily report was worked out from, for a recalculation (ADR 0064). Deferred, so opening the app never reads it. A backup from before it leaves the column out.
+- **0017:** `brain_attempts.purpose` may be `pick`, for Claude's own add (ADR 0067).
 - **0014:** `player_news`, one row for each RotoWire note about a player (ADR 0058). Rebuilt from the raw files, so not backed up.
 
 ## Raw store layout

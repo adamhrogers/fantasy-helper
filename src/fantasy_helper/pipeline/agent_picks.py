@@ -1,4 +1,4 @@
-"""Claude's own add of the day, one a league (ADR 0064). The last paid step of the daily run, off
+"""Claude's own add of the day, one a league (ADR 0067). The last paid step of the daily run, off
 unless asked for, after the engine's work and Claude's words are saved.
 
     for each league with a report this morning:

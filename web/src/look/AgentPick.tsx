@@ -40,7 +40,7 @@ function chosenFrom({ offered, considered, hurt, no_games: idle, unmatched }: Pi
   return `Claude chose from ${how}.${left.length > 0 ? ` Left out: ${left.join(', ')}.` : ''}`;
 }
 
-/** Claude's own add of the day, beside the one the numbers alone would make (ADR 0064). Claude picks
+/** Claude's own add of the day, beside the one the numbers alone would make (ADR 0067). Claude picks
  *  before it hears any of the user's takes. */
 export function AgentPick({ pick, adds, espnIds }: { pick: Pick; adds: LeagueScreen['adds']; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);

@@ -78,7 +78,7 @@ jobs:
       # Claude's switch for the morning report. On unless the prod environment says otherwise; to
       # turn it off, see docs/runbooks/ai-reports.md.
       DAILY_AI: ${{ vars.FH_DAILY_AI || 'true' }}
-      # Claude's own adds (ADR 0064) cost extra, so they are off until the prod environment says so.
+      # Claude's own adds (ADR 0067) cost extra, so they are off until the prod environment says so.
       DAILY_PICKS: ${{ vars.FH_DAILY_PICKS || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7

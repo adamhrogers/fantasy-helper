@@ -1,4 +1,4 @@
-"""The check on Claude's own add of the day (ADR 0064), and what it is told."""
+"""The check on Claude's own add of the day (ADR 0067), and what it is told."""
 
 import dataclasses
 from datetime import UTC, date, datetime

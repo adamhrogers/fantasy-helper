@@ -79,7 +79,7 @@ To turn it back on, set it to `true` and deploy again.
 
 ## Claude's own add of the day
 
-A separate switch, **off** until Adam approves the cost: about 3.4 cents a league each morning, so about $3 a month for three leagues (ADR 0064). It shares the $1 limit for each report date with Claude's words. To turn it on:
+A separate switch, **off** until Adam approves the cost: about 3.4 cents a league each morning, so about $3 a month for three leagues (ADR 0067). It shares the $1 limit for each report date with Claude's words. To turn it on:
 
 ```bash
 gh variable set FH_DAILY_PICKS --env prod --body true

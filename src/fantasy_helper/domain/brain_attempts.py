@@ -33,7 +33,7 @@ picks a word; code turns it into the number the grader checks."""
 class AttemptPurpose(StrEnum):
     REPORT = "report"  # a scheduled report run
     PREVIEW = "preview"  # `fh brain preview`, run by hand: never saves a report or a call
-    PICK = "pick"  # the scheduled run's own add of the day (ADR 0064)
+    PICK = "pick"  # the scheduled run's own add of the day (ADR 0067)
 
 
 class BrainAttemptRecord(DomainModel):

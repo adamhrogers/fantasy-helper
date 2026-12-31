@@ -8,10 +8,12 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fantasy_helper.domain._base import UtcDatetime
+from fantasy_helper.domain.facts import FactMatchup
 from fantasy_helper.domain.league import LeagueFormat
 from fantasy_helper.domain.push import is_push_service
 from fantasy_helper.domain.reports import GameDay, ReportDocument
 from fantasy_helper.domain.takes import Conviction, Direction, Horizon, TakeText
+from fantasy_helper.domain.totals import RunningTotals
 
 
 class Strict(BaseModel):
@@ -100,6 +102,45 @@ class LocksOut(Strict):
     """The user's recent locks, so a card can show that it was answered."""
 
     locks: list[LockOut]
+
+
+class MissedGame(Strict):
+    """A game the user says a player won't play."""
+
+    player_id: UUID
+    day: date
+
+
+class RecalculateIn(Strict):
+    """The locks aren't sent: the server reads the ones it has saved."""
+
+    report_id: UUID
+    missed: list[MissedGame] = Field(default_factory=list, max_length=100)
+
+
+class GameAhead(Strict):
+    day: date
+    points: float  # what he is expected to score if he plays
+    chance: float = Field(ge=0, le=1)  # of playing, as the app has it; a missed game keeps its own
+
+
+class PlayerAhead(Strict):
+    player_id: UUID
+    name: str
+    espn_id: str | None  # for his photo
+    games: list[GameAhead]
+
+
+class RecalculateOut(Strict):
+    """The same week worked out twice from the morning's projections: as it was saved, and with
+    the locks and missed games. Never logged or graded (ADR 0064)."""
+
+    before: FactMatchup
+    after: FactMatchup
+    totals: RunningTotals | None  # `after`'s graph, where the league has one
+    # Everyone with a game left whose week isn't settled by a lock.
+    mine: list[PlayerAhead]
+    theirs: list[PlayerAhead]
 
 
 class TakeIn(Strict):

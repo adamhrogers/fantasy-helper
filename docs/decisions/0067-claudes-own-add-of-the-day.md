@@ -1,4 +1,4 @@
-# ADR 0064: Claude's own add of the day, graded beside the numbers'
+# ADR 0067: Claude's own add of the day, graded beside the numbers'
 
 **Status:** Accepted, switched off · 2026-12-31 · builds on ADRs 0004, 0005, 0033, 0052, 0054, 0057 and 0058
 

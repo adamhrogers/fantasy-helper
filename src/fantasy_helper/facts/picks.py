@@ -1,4 +1,4 @@
-"""The question for Claude's own add of the day (ADR 0064): which free agents are on offer, and
+"""The question for Claude's own add of the day (ADR 0067): which free agents are on offer, and
 what is known about each this morning.
 
 It is the question the paid tests asked (74 adds, 2026-12-28), and it never reads the user's takes:

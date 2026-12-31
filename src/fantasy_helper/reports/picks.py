@@ -1,5 +1,5 @@
 """Claude's own add of the day for the main screen, read from its registry entry, so the screen
-says exactly what was logged (ADR 0064)."""
+says exactly what was logged (ADR 0067)."""
 
 from datetime import date
 from typing import Any

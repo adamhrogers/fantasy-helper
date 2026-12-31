@@ -1,16 +1,16 @@
-"""m4 the attempt log takes Claude's own add of the day (ADR 0064)
+"""m4 the attempt log takes Claude's own add of the day (ADR 0067)
 
-Revision ID: 0016
-Revises: 0015
-Create Date: 2026-12-31 16:10:00
+Revision ID: 0017
+Revises: 0016
+Create Date: 2026-12-31 18:10:00
 """
 
 from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0016"
-down_revision: str | None = "0015"
+revision: str = "0017"
+down_revision: str | None = "0016"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

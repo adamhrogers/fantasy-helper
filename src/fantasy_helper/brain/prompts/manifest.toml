@@ -49,4 +49,4 @@ why = "Follows writer-draft 3: the same text, then the problems."
 [[pick-add]]
 version = 1
 sha256 = "3fc5eab9625a4b30bf92041b9eec0f13cf020539de696be32675344188869043"
-why = "Claude's own add of the day (ADR 0064): the paid tests' question, plus how sure it is and a warning about the news."
+why = "Claude's own add of the day (ADR 0067): the paid tests' question, plus how sure it is and a warning about the news."

@@ -20,6 +20,11 @@ export type LocksOut = components['schemas']['LocksOut'];
 export type Take = components['schemas']['TakeOut'];
 export type TakeBody = components['schemas']['TakeIn'];
 export type TakesOut = components['schemas']['TakesOut'];
+/** A game the user says a player won't play, and the matchup worked out again without it (ADR 0064). */
+export type MissedGame = components['schemas']['MissedGame'];
+export type RecalculateBody = components['schemas']['RecalculateIn'];
+export type Recalculated = components['schemas']['RecalculateOut'];
+export type PlayerAhead = components['schemas']['PlayerAhead'];
 export type FoundPlayer = components['schemas']['PlayerOut'];
 export type PlayersOut = components['schemas']['PlayersOut'];
 /** His averages so far, and what the app expects from here on. */
@@ -32,7 +37,7 @@ export type LeagueScreen = components['schemas']['LeagueScreen'];
 export type ScreenMove = components['schemas']['ScreenMove'];
 export type SeasonMove = components['schemas']['SeasonMove'];
 export type SeasonView = components['schemas']['SeasonView'];
-/** Claude's own add of the day, beside the numbers' (ADR 0064). */
+/** Claude's own add of the day, beside the numbers' (ADR 0067). */
 export type AgentPick = components['schemas']['AgentPick'];
 export type PickedPlayer = components['schemas']['PickedPlayer'];
 export type PickWhy = components['schemas']['PickWhy'];

@@ -70,7 +70,7 @@ def spent_on(
 
 def scheduled_spend(session: Session, report_date: date, league_ids: Sequence[UUID]) -> Decimal:
     """What the morning run has spent for this date, words and picks together: they share one limit
-    (ADR 0064)."""
+    (ADR 0067)."""
     return sum(
         (
             spent_on(

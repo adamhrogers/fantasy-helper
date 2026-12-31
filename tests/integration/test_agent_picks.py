@@ -1,4 +1,4 @@
-"""Claude's own add of the day (ADR 0064), against Postgres. The gateway is real; its executor and
+"""Claude's own add of the day (ADR 0067), against Postgres. The gateway is real; its executor and
 tracer are fakes, so no model is called.
 
 The world is test_stream_calls': the morning of Thursday 2026-11-05. The free agents the platform
@@ -326,7 +326,7 @@ def test_the_offer_is_the_best_projected_then_the_hottest(
 
 
 def test_the_question_never_reads_a_take() -> None:
-    """Claude's pick is its own, made before it hears the user's (ADR 0064)."""
+    """Claude's pick is its own, made before it hears the user's (ADR 0067)."""
     for module in ("facts/picks.py", "brain/picks.py", "pipeline/agent_picks.py"):
         source = (pick_facts.__file__).replace("facts/picks.py", module)
         with open(source) as f:

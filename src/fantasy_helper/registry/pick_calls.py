@@ -1,4 +1,4 @@
-"""Logging Claude's own add of the day (ADR 0064): one registry row a league and morning, before
+"""Logging Claude's own add of the day (ADR 0067): one registry row a league and morning, before
 the next tip and never edited. Its baseline is the numbers' pick from the same players over the
 same days, so the two can be graded on one ruler, and the row keeps every player on offer.
 

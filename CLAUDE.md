@@ -34,7 +34,7 @@ cd web && npm run e2e                     # open the built app on made-up data a
 cd web && npm run gen:api                 # regenerate src/api/schema.d.ts after web/openapi.json changes (CI fails on drift)
 uv run fh run daily [--dry-run] [--open]  # ingest, lock-or-pass calls (logged), recap cards, daily report page
 uv run fh run daily --ai                  # the same, then Claude writes each report's words (ADR 0052). PAID, and doesn't ask: Adam runs it, never Claude Code (docs/runbooks/ai-reports.md)
-uv run fh run daily --picks               # Claude's own add of the day (ADR 0064). PAID, and doesn't ask: only Adam runs it. Off in the cloud (FH_DAILY_PICKS)
+uv run fh run daily --picks               # Claude's own add of the day (ADR 0067). PAID, and doesn't ask: only Adam runs it. Off in the cloud (FH_DAILY_PICKS)
 uv run fh run weekly [--open]             # ingest, weekly overview per league (FactSheets, calls)
 uv run fh push test                       # a test notification to the owner's devices (the cloud runs it: docs/runbooks/phone-app.md Part 3)
 uv run fh brain check [--effort low|medium]  # ONE real, paid Claude call on made-up data, traced (a failed first try may be retried once, so at most two) (you run it in your own Terminal; shows the worst-case cost and asks first; never from Claude Code)
