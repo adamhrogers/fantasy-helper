@@ -80,6 +80,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0067](0067-claudes-own-add-of-the-day.md) | Claude's own add of the day, one a league, made before it hears the user's takes and logged beside the numbers' pick. Switched off | Accepted · 2026-12-31 |
 | [0068](0068-the-chat-looks-up-reasons.md) | The chat looks up reasons, not only numbers: `get_player_outlook` (news, teammates who may not play, what he is worth from here on) and `get_rest_of_season` (my roster and the best free agents, ranked); neither shows the user's takes | Accepted · 2026-12-31 |
 | [0069](0069-a-lock-in-weeks-final-comes-from-the-standings.md) | A lock-in week's final comes from Sleeper's standings, and its score is never shown during the week | Accepted · 2026-12-31 |
+| [0070](0070-the-chance-to-win-is-widened-by-how-far-finals-land.md) | The chance to win and the range of finals are widened by how far finals really land, learned from each league's finished weeks | Accepted · 2026-12-31 |
 | [0072](0072-a-check-every-15-minutes-saves-lineups-at-tip-off.md) | A check every 15 minutes saves Sleeper's lineups at tip-off, and starts the evening snapshot | Accepted · 2026-12-31 |
 
 ## Template
