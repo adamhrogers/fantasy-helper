@@ -1,4 +1,4 @@
-"""How `fh brain chat` and the app's API both reach Carter (ADRs 0071 and 0072)."""
+"""How `fh brain chat` and the app's API both reach Carter (ADRs 0071 and 0073)."""
 
 import time
 from collections.abc import Iterator

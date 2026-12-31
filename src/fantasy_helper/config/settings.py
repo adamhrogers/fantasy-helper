@@ -108,7 +108,7 @@ class Settings(BaseSettings):
     brain_run_limit_usd: Decimal = Field(
         default=Decimal("1.00"), alias="FH_BRAIN_RUN_LIMIT_USD", gt=0, allow_inf_nan=False
     )
-    # The chat in the app (ADR 0072): the owner's alone, and off until this says so. It also needs
+    # The chat in the app (ADR 0073): the owner's alone, and off until this says so. It also needs
     # the Claude and LangSmith keys.
     chat_on: bool = Field(default=False, alias="FH_CHAT")
     # The most the chat may spend in one Eastern day and in one calendar month (ADR 0071), apart

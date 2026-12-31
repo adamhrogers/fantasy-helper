@@ -1,4 +1,4 @@
-"""The chat with Carter as the app reads it (ADR 0072): names and photos in place of the ids Carter
+"""The chat with Carter as the app reads it (ADR 0073): names and photos in place of the ids Carter
 answers with, so the app works nothing out."""
 
 from collections.abc import Sequence

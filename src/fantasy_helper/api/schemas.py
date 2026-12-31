@@ -39,7 +39,7 @@ class Me(Strict):
     name: str
     timezone: str
     leagues: list[LeagueOut]
-    chat: bool  # whether this user can talk with Carter (ADR 0072)
+    chat: bool  # whether this user can talk with Carter (ADR 0073)
 
 
 class ReportsOut(Strict):

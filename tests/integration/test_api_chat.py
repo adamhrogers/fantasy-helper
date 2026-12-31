@@ -1,4 +1,4 @@
-"""The chat's two routes (ADR 0072), against Postgres. The turns come from the real `ask` on
+"""The chat's two routes (ADR 0073), against Postgres. The turns come from the real `ask` on
 `test_chat`'s world, with a pretend Claude."""
 
 from datetime import datetime, timedelta

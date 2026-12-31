@@ -165,7 +165,7 @@ function Said({ words, when }: { words: string; when?: string }) {
   );
 }
 
-/** The talk with Carter about one league, over the page (ADR 0072). */
+/** The talk with Carter about one league, over the page (ADR 0073). */
 export function Chat({ state, league, takes, writing, now, timeZone, onTake, onClose }: { state: ChatState; league: string; takes: Take[] | null; /** An unfinished take is waiting in My takes. */ writing: boolean; now: Date; timeZone: string; onTake: (idea: ChatTake) => void; onClose: () => void }) {
   const sheet = useSheet(onClose);
   const latest = useRef<HTMLLIElement>(null);

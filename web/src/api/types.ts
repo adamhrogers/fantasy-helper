@@ -39,7 +39,7 @@ export type Swing = components['schemas']['Swing'];
 export type ScreenMove = components['schemas']['ScreenMove'];
 export type SeasonMove = components['schemas']['SeasonMove'];
 export type SeasonView = components['schemas']['SeasonView'];
-/** The latest talk with Carter about one league, and what the chat has cost (ADR 0072). */
+/** The latest talk with Carter about one league, and what the chat has cost (ADR 0073). */
 export type Chat = components['schemas']['ChatOut'];
 export type ChatTurn = components['schemas']['ChatTurnOut'];
 export type ChatFirst = components['schemas']['ChatFirstOut'];

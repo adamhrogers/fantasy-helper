@@ -1,4 +1,4 @@
-# ADR 0072: The chat is in the app, for the owner, behind a switch
+# ADR 0073: The chat is in the app, for the owner, behind a switch
 
 **Status:** Accepted · 2026-12-31 · builds on ADR 0071 (Carter), ADR 0059 (the app opens fast) and ADR 0013 (takes); step 3 of the chat (M4b). Switched off
 

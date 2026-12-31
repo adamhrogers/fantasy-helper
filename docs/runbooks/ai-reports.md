@@ -95,7 +95,7 @@ A missing pick leaves the report as it is and warns with `Claude's own add is mi
 
 ## Talk with Carter in the Terminal
 
-The chat is in the app but switched off (`FH_CHAT`, ADR 0072), and the cloud isn't set up for it yet. To try Carter on the laptop (ADR 0071), update the dev database and today's facts (free):
+The chat is in the app but switched off (`FH_CHAT`, ADR 0073), and the cloud isn't set up for it yet. To try Carter on the laptop (ADR 0071), update the dev database and today's facts (free):
 
 ```bash
 uv run fh migrate

@@ -17,7 +17,7 @@ log = get_logger(__name__)
 
 
 def chat_service(settings: Settings) -> ChatService | None:
-    """The chat for the app, when it's switched on (ADR 0072). A missing key leaves it off and says
+    """The chat for the app, when it's switched on (ADR 0073). A missing key leaves it off and says
     so, rather than take the whole app down."""
     if not settings.chat_on:
         return None

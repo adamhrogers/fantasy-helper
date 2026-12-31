@@ -403,7 +403,7 @@ def save_take(
 
 
 def _chat(request: Request, user: User) -> carter.ChatService:
-    """The chat, if it's on and this user may use it (ADR 0072). Otherwise it looks like a route
+    """The chat, if it's on and this user may use it (ADR 0073). Otherwise it looks like a route
     that isn't there."""
     service: carter.ChatService | None = request.app.state.chat
     if service is None or user.role is not Role.OWNER:
