@@ -447,5 +447,8 @@ def _warnings(parts: ScreenParts) -> tuple[str, ...]:
 
 def _mismatch(m: MatchupDay, platform: str) -> str:
     if m.mode is MatchupMode.LOCK_IN:
-        return f"Our count of week {m.week} doesn't match {platform}'s. A lock may not be tapped."
+        return (
+            f"Our count of week {m.week} doesn't match {platform}'s. A lock may not be tapped, or "
+            "an unlocked player sat out his team's last game."
+        )
     return f"Our totals don't match {platform}'s, so treat them with care."

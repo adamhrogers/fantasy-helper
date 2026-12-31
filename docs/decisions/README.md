@@ -79,6 +79,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0066](0066-who-may-not-play-and-how-it-could-end.md) | The app shows how a matchup could end, and who may not play | Accepted · 2026-12-31 |
 | [0067](0067-claudes-own-add-of-the-day.md) | Claude's own add of the day, one a league, made before it hears the user's takes and logged beside the numbers' pick. Switched off | Accepted · 2026-12-31 |
 | [0068](0068-the-chat-looks-up-reasons.md) | The chat looks up reasons, not only numbers: `get_player_outlook` (news, teammates who may not play, what he is worth from here on) and `get_rest_of_season` (my roster and the best free agents, ranked); neither shows the user's takes | Accepted · 2026-12-31 |
+| [0069](0069-a-lock-in-weeks-final-comes-from-the-standings.md) | A lock-in week's final comes from Sleeper's standings, and its score is never shown during the week | Accepted · 2026-12-31 |
 | [0071](0071-carter-makes-its-own-call-first.md) | In the chat, Carter makes its own call before it reads the user's message or takes, then argues both sides; its adds are logged, with their own spending limits. Not in the app yet | Accepted · 2026-12-31 |
 
 ## Template

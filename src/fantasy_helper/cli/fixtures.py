@@ -3,6 +3,7 @@
 `--draft` instead records one Claude reply to the made-up daily sheet (M4 A2): the reply body
 only, redacted to an allowlist and verified before anything is written. It reads no database.
 `--news` instead records one player's public news feed (M4), without its words. No database either.
+`--injuries` does the same for three teams of ESPN's injury list, without names.
 """
 
 import uuid
@@ -19,9 +20,11 @@ from fantasy_helper.config import get_settings
 from fantasy_helper.domain.ports import SystemClock
 from fantasy_helper.pipeline.fixtures import (
     FIXTURES_ROOT,
+    INJURIES_FIXTURE,
     NEWS_FIXTURE,
     Fixture,
     record_fixtures,
+    record_injuries,
     record_news,
     write_fixtures,
 )
@@ -59,13 +62,21 @@ def record(
             help=f"Instead, record one player's public news, without its words ({NEWS_FIXTURE}).",
         ),
     ] = False,
+    injuries: Annotated[
+        bool,
+        typer.Option(
+            "--injuries",
+            help=f"Instead, record part of the injury list, without names ({INJURIES_FIXTURE}).",
+        ),
+    ] = False,
 ) -> None:
     """Fetch every league dataset once, redact it, verify it's clean, then write it."""
-    if (draft or news) and (only or (draft and news)):
-        raise fail("--draft and --news each record one file; use one, without --only")
-    if news:
+    alone = sum((draft, news, injuries))
+    if alone > 1 or (alone and only):
+        raise fail("--draft, --news and --injuries each record one file; use one, without --only")
+    if news or injuries:
         with make_client() as client:
-            fixture = record_news(client)
+            fixture = record_news(client) if news else record_injuries(client)
         for path in write_fixtures(
             [fixture], root, SystemClock().now(), only=frozenset({fixture.path})
         ):

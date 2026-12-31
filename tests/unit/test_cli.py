@@ -25,6 +25,12 @@ from tests.fake_s3 import FakeS3, client_error, fake_store
 runner = CliRunner()
 
 
+@pytest.fixture(autouse=True)
+def no_injury_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`fh snapshot` asks ESPN for its injury list after every run: never for real here."""
+    monkeypatch.setattr(cli_main, "save_injuries", lambda *_a: ("0 players saved.", None))
+
+
 def test_version() -> None:
     result = runner.invoke(app, ["version"])
     assert result.exit_code == 0
@@ -517,3 +523,68 @@ def test_a_marker_that_cant_be_written_stops_the_chain(
     assert result.exit_code == REPORTED_EXIT
     assert chain.started == []
     assert "completion marker not written" in result.output
+
+
+# ---- ESPN's injury list, saved beside every snapshot
+
+
+@pytest.mark.parametrize(
+    ("args", "saved"),
+    [(["--set", "morning"], 1), (["--set", "evening"], 1), (["--only", "espn.game_logs"], 0)],
+)
+def test_the_injury_list_is_saved_with_both_sets_and_never_fails_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, args: list[str], saved: int
+) -> None:
+    _Chain(monkeypatch, tmp_path)
+    monkeypatch.setattr(cli_main, "run_snapshot", lambda *_a, **_k: _morning())
+    calls: list[int] = []
+
+    def save(*_a: object) -> tuple[str, str | None]:
+        calls.append(1)
+        return "Not saved.", "couldn't connect"
+
+    monkeypatch.setattr(cli_main, "save_injuries", save)
+    result = runner.invoke(app, ["snapshot", *args])
+    assert result.exit_code == 0, result.output
+    assert len(calls) == saved
+    assert ("✗ espn.injuries: couldn't connect" in result.output) == bool(saved)
+
+
+def test_the_injury_list_waits_for_the_daily_run_to_be_started(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    chain = _Chain(monkeypatch, tmp_path)
+    monkeypatch.setenv("FH_NEXT_JOB", NEXT)
+    monkeypatch.setattr(cli_main, "run_snapshot", lambda *_a, **_k: _morning())
+    started: list[int] = []
+
+    def save(*_a: object) -> tuple[str, str | None]:
+        started.append(len(chain.started))
+        return "116 players saved.", None
+
+    monkeypatch.setattr(cli_main, "save_injuries", save)
+    assert runner.invoke(app, ["snapshot", "--set", "morning"]).exit_code == 0
+    assert started == [1]
+
+
+@pytest.mark.parametrize("how", ["crash", "incomplete"])
+def test_a_snapshot_that_fails_doesnt_cost_the_injury_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    _Chain(monkeypatch, tmp_path)
+
+    def snapshot(*_a: object, **_k: object) -> SnapshotResult:
+        if how == "crash":
+            raise RuntimeError("a bug")
+        return _morning(failed=1)
+
+    calls: list[int] = []
+
+    def save(*_a: object) -> tuple[str, str | None]:
+        calls.append(1)
+        return "116 players saved.", None
+
+    monkeypatch.setattr(cli_main, "run_snapshot", snapshot)
+    monkeypatch.setattr(cli_main, "save_injuries", save)
+    result = runner.invoke(app, ["snapshot", "--set", "morning"])
+    assert (len(calls), result.exit_code) == (1, REPORTED_EXIT)

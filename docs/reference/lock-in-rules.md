@@ -17,7 +17,7 @@ How lineups and locks work in a Sleeper lock-in league. This is the one place th
 
 ## Assumed, not confirmed
 
-- **A player who is never locked counts his last game played.** The end-of-week card checks our count, which relies on this, against the platform's final (ADR 0037). What counts in a slot that several players used during the week, with none of them locked, isn't known either.
+- **A player who is never locked counts his last game played.** The end-of-week card checks our count, which relies on this, against the platform's final (ADR 0037). What counts in a slot that several players used during the week, with none of them locked, isn't known either. **Sleeper's [help page](https://support.sleeper.com/en/articles/6522833-lock-in-mode-details) says otherwise** (read 2026-12-31): it takes his team's final game of the week, so he gets 0 if he sat that one out. The code still counts his last game played.
 
 ## Where the rules apply
 

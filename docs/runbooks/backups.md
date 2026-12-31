@@ -54,6 +54,7 @@ So, unless it's paused (above), every morning at 09:17 Eastern a `backup` job co
 | `game_locks`, `takes`, `chat_turns`, `push_subscriptions` | What you tapped, your opinions about players, your chats with Carter, and your phone's push address |
 | `players`, `player_external_ids`, `nba_games` | Their ids are random, made when a player or game is first seen. Every call and lock refers to them by id, so a rebuilt table would orphan all of it |
 | `projection_snapshots` | One row per projection pull, also with a random id. Every call names the pulls it used, and is graded against them. The projections themselves aren't copied: `fh ingest` reloads them under these ids |
+| `standings` | Each Sleeper team's season points by week. Sleeper only sends today's totals |
 
 Everything else (`teams`, `roster_entries`, `matchups`, `transactions`, `projection_rows`, `injury_observations`, `player_news`, `player_game_stats`, `raw_loads`, `league_player_values`) rebuilds from the raw store. A test fails if a table is on neither list.
 
@@ -119,6 +120,7 @@ espn/players_projections/
 espn/game_logs/
 espn/pro_schedule/
 espn/athletes/
+espn/injuries/
 sleeper/state/
 sleeper/players/
 sleeper/projections_season/

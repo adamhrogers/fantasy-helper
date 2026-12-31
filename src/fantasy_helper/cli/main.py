@@ -39,6 +39,7 @@ from fantasy_helper.observability.events import events_from_settings
 from fantasy_helper.observability.healthchecks import heartbeat_from_settings
 from fantasy_helper.observability.logs import configure_logging, get_logger
 from fantasy_helper.pipeline.freshness import mark_snapshot_complete
+from fantasy_helper.pipeline.injuries import save_injuries
 from fantasy_helper.pipeline.morning import incompleteness
 from fantasy_helper.pipeline.ratball import save_daily_file
 from fantasy_helper.pipeline.snapshot import DATASETS, SnapshotResult, SnapshotSet, run_snapshot
@@ -187,12 +188,10 @@ def snapshot(
         try:
             _snapshot(settings, store, run_set, label, only=only, game_log_depth=game_log_depth)
         except Exception:  # every way it can end but being killed (a typer.Exit is one of these)
-            if with_ratball:
-                _save_ratball(settings, store)
+            _save_extras(settings, store, ratball=with_ratball, injuries=not only)
             raise
-        # The daily run has been started by now, so RatBall can't hold up a report (ADR 0062).
-        if with_ratball:
-            _save_ratball(settings, store)
+        # The daily run has been started by now, so these can't hold up a report (ADR 0062).
+        _save_extras(settings, store, ratball=with_ratball, injuries=not only)
 
 
 def _snapshot(
@@ -248,6 +247,24 @@ def _snapshot(
         _hand_over(settings, store, result, label)
     if result.run.status is not RunStatus.SUCCEEDED or (record is not None and not result.recorded):
         raise typer.Exit(code=REPORTED_EXIT)  # the run's own events already said why
+
+
+def _save_extras(settings: Settings, store: RawStore, *, ratball: bool, injuries: bool) -> None:
+    """What the app saves but doesn't use yet."""
+    if ratball:
+        _save_ratball(settings, store)
+    if injuries:
+        _save_injuries(settings, store)
+
+
+def _save_injuries(settings: Settings, store: RawStore) -> None:
+    """ESPN's injury list with return dates. A problem is a warning of its own, as with RatBall."""
+    with make_client() as client:
+        saved, problem = save_injuries(client, store)
+    typer.echo(f"{'✓' if problem is None else '✗'} espn.injuries: {problem or saved}")
+    if problem is not None:
+        events = events_from_settings(settings, RunKind.SNAPSHOT, label="ESPN injury list save")
+        events.warned([f"ESPN's injury list: {problem}"], saved)
 
 
 def _save_ratball(settings: Settings, store: RawStore) -> None:
