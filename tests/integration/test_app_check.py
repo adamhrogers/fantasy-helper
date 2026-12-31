@@ -126,6 +126,18 @@ def test_the_rest_of_season_players_photos_are_checked_too(session: Session, wor
     assert look(session, world.league.user_id, good).no_photo == ("Breakout Player",)
 
 
+def test_claudes_own_adds_photo_is_checked_too(session: Session, world: World) -> None:
+    pick = {"player_id": str(uuid4()), "name": "Hunch Player", "projected": 80.5, "games": 3}
+    agent = {
+        "recommendation_id": str(uuid4()), "pick": pick, "numbers": pick, "points": True,
+        "day": "2026-11-05", "last": "2026-11-11", "confidence": "medium",
+        "reasons": [{"text": "He plays."}], "against": {"text": "He may not."},
+        "offered": 1, "considered": 1,
+    }  # fmt: skip
+    change_screen(session, lambda s: {**s, "agent": agent})
+    assert look(session, world.league.user_id, good).no_photo == ("Hunch Player",)
+
+
 @pytest.mark.parametrize("status", [503, 403])
 def test_a_photo_server_that_wont_answer_says_nothing_about_the_photos(
     session: Session, world: World, status: int

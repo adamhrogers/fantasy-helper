@@ -79,11 +79,12 @@ test('every league and tab: no empty photo, and a range for everyone who played'
   await signIn(page);
   const leagues = await leagueNames(page);
   expect(leagues.length).toBeGreaterThanOrEqual(6);
-  const seen = { faces: 0, ranges: 0, season: 0 };
+  const seen = { faces: 0, ranges: 0, season: 0, agent: 0 };
   for (const league of leagues) {
     await openLeague(page, league);
     seen.faces += await checkFaces(page, league);
     seen.season += await page.getByRole('region', { name: 'Rest of season' }).count();
+    seen.agent += await page.getByRole('region', { name: 'Claude’s own add' }).count();
     const more = page.getByRole('button', { name: 'More', exact: true });
     if (!(await more.isVisible())) continue;
     await more.click();
@@ -100,6 +101,7 @@ test('every league and tab: no empty photo, and a range for everyone who played'
   expect(seen.faces).toBeGreaterThan(50);
   expect(seen.ranges).toBeGreaterThan(10);
   expect(seen.season).toBe(4); // the busy, quiet, lock-in and categories leagues, not the held one
+  expect(seen.agent).toBe(2); // the busy and categories leagues: the others have no pick today
   expect(problems).toEqual([]);
 });
 

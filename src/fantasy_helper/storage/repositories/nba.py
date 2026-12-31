@@ -373,12 +373,20 @@ def latest_injury_status(
 ) -> dict[UUID, str]:
     """Each player's most recent injury status, from whichever provider reported last. With
     `as_of`, the status as it stood then (what was known before a game, not after it)."""
+    found = latest_injuries(session, player_ids, as_of=as_of)
+    return {pid: status for pid, (status, _) in found.items()}
+
+
+def latest_injuries(
+    session: Session, player_ids: Iterable[UUID], *, as_of: datetime | None = None
+) -> dict[UUID, tuple[str, str | None]]:
+    """The same, with the provider's note (what is hurt), when it gave one."""
     ids = list(player_ids)
     if not ids:
         return {}
-    query = select(InjuryObservationRow.player_id, InjuryObservationRow.status).where(
-        InjuryObservationRow.player_id.in_(ids)
-    )
+    query = select(
+        InjuryObservationRow.player_id, InjuryObservationRow.status, InjuryObservationRow.note
+    ).where(InjuryObservationRow.player_id.in_(ids))
     if as_of is not None:
         query = query.where(InjuryObservationRow.observed_at <= as_of)
     rows = session.execute(
@@ -386,4 +394,4 @@ def latest_injury_status(
             distinct_on(InjuryObservationRow.player_id)
         )
     )
-    return {pid: status for pid, status in rows}
+    return {pid: (status, note) for pid, status, note in rows}
