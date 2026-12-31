@@ -297,13 +297,10 @@ def test_with_a_lineup_stored_owners_are_named_as_before() -> None:
     assert card.items == ("Mine 60.0 (yours)", "Nobodys 45.0 (free agent)")
 
 
-def lock_in(
-    me: float | None, them: float | None, reported: tuple[float, float] | None
-) -> MatchupDay:
-    mine = reported[0] if reported else None
-    theirs = reported[1] if reported else None
+def lock_in(me: float | None, them: float | None, final: tuple[float, float] | None) -> MatchupDay:
+    mine, theirs = final or (None, None)
     return MatchupDay(
-        MatchupMode.LOCK_IN, 1, False,
+        MatchupMode.LOCK_IN, 1, final is not None,
         Side(team=ME, name="My Team", day_points=me, reported_week=mine),
         Side(team=THEM, name="Rivals", day_points=them, reported_week=theirs),
         Agreement(0, 0),
@@ -318,14 +315,14 @@ def test_a_lock_in_figure_is_labelled_as_game_scores_not_a_total() -> None:
     assert "game scores before locks, not your score" in card.body
     assert "not a comparable total" in (card.reason or "")
     assert card.data["day_points_are"] == "game scores before locks, not a total"
-    assert card.title == "Week 1 vs Rivals: ESPN shows 123.5 to 98.0"
+    assert card.title == "Week 1 final: you 123.5, Rivals 98.0"
 
 
-def test_a_lock_in_card_with_unknown_game_scores_says_so_and_keeps_the_platforms_score() -> None:
+def test_a_lock_in_card_with_unknown_game_scores_says_so_and_keeps_the_final() -> None:
     card = by_id(recap_cards(sheet((), matchup=lock_in(None, 22.0, (123.5, 98.0)))))[
         "daily-matchup"
     ]
     assert "lineups weren't saved" in card.body
-    assert card.items == ("ESPN's own score for week 1 so far: you 123.5, Rivals 98.0",)
+    assert card.items == ("ESPN's final for week 1: you 123.5, Rivals 98.0",)
     plain = by_id(recap_cards(sheet((), matchup=lock_in(None, None, None))))["daily-matchup"]
     assert plain.title == "Week 1 vs Rivals: last night's games"

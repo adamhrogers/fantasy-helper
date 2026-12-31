@@ -26,6 +26,7 @@ from fantasy_helper.domain.records import (
     RosterEntryRecord,
     RulesRecord,
     SourcePlayer,
+    StandingsRecord,
     TeamRecord,
     TransactionItem,
     TransactionKind,
@@ -206,8 +207,43 @@ def map_rosters(
     return teams, entries
 
 
+def map_standings(league: Any, rosters: Any) -> list[StandingsRecord]:
+    """Each team's season points through the last scored week, or [] when it's unclear which weeks
+    they cover: the two answers are fetched one after the other, and Sleeper could score a week in
+    between. The league's results must therefore add up to the weeks scored so far. They are added
+    up over the league because, with an odd number of teams, one has a bye each week."""
+    settings = league.get("settings") or {}
+    week = int(settings.get("last_scored_leg") or 0)
+    if week < 1:
+        return []
+    weeks = week - int(settings.get("start_week") or 1) + 1
+    results = len(rosters) - len(rosters) % 2
+    if settings.get("league_average_match"):  # every team also plays the median each week
+        results += len(rosters)
+    records, played = [], 0
+    for roster in rosters:
+        s = roster.get("settings") or {}
+        played += sum(int(s.get(k) or 0) for k in ("wins", "losses", "ties"))
+        records.append(
+            StandingsRecord(
+                team_external_id=str(roster["roster_id"]),
+                week=week,
+                points_for=_season_points(s, "fpts"),
+                points_against=_season_points(s, "fpts_against"),
+            )
+        )
+    return records if played == weeks * results else []
+
+
+def _season_points(settings: Any, name: str) -> float:
+    """Sleeper sends the whole points and the hundredths as two integers."""
+    return float(settings.get(name) or 0) + float(settings.get(f"{name}_decimal") or 0) / 100
+
+
 def map_matchups(week: int, data: Any) -> list[MatchupRecord]:
-    """One week's matchups. Sleeper pairs teams by matchup_id; points are per player, per week."""
+    """One week's matchups. Sleeper pairs teams by matchup_id; points are per player, per week.
+    In a lock-in league neither they nor the team totals can be trusted: Sleeper picks one of each
+    player's games, and which one changes from request to request (ADR 0069)."""
     pairs: dict[Any, list[dict[str, Any]]] = {}
     for row in data or []:
         if row.get("matchup_id") is not None:

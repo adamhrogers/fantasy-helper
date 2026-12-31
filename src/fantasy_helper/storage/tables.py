@@ -276,6 +276,24 @@ class TeamRow(Base):
     )
 
 
+class StandingsRow(Base):
+    """A Sleeper team's season points once each week was scored. Kept because Sleeper only sends the
+    current totals, and a week's true final is the difference between two weeks' (ADR 0069)."""
+
+    __tablename__ = "standings"
+
+    league_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("leagues.id", ondelete="CASCADE"), primary_key=True
+    )
+    team_external_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    week: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    points_for: Mapped[float] = mapped_column(Float)
+    points_against: Mapped[float] = mapped_column(Float)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
 class RosterEntryRow(Base):
     """Who was on which team on a given day: one snapshot per league per day."""
 
