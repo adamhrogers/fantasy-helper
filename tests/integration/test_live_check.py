@@ -1,4 +1,4 @@
-"""One check for changes over every league (ADR 0073), on recorded answers: what is asked,
+"""One check for changes over every league (ADR 0074), on recorded answers: what is asked,
 what is saved, and which rosters and news each league is updated with."""
 
 import json

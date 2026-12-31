@@ -1,4 +1,4 @@
-"""Reading the NBA's injury report (ADR 0073). The players here are made up: the real reports stay
+"""Reading the NBA's injury report (ADR 0074). The players here are made up: the real reports stay
 out of this public repo. The layout is the real one, and the reader gave the same players as
 `pdftotext` on 220 reports from 2026-12-29 to 2026-12-31."""
 

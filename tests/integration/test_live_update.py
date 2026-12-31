@@ -1,4 +1,4 @@
-"""Working a league's numbers out again during the day (ADR 0073), against Postgres. The morning is
+"""Working a league's numbers out again during the day (ADR 0074), against Postgres. The morning is
 test_daily_recap's: 6:20 AM on Thursday 2026-11-05, with games that night and on Friday."""
 
 import dataclasses

@@ -1,4 +1,4 @@
-"""The season's box scores, from a copy in the raw store when it's still right (ADR 0073).
+"""The season's box scores, from a copy in the raw store when it's still right (ADR 0074).
 
 Recalculating a league needs all of them, about 8 MB from the database by New Year and twice that
 by April. Doing it from the database ten times a day would use up the free plan's monthly traffic.

@@ -659,7 +659,7 @@ export interface components {
         LiveKind: "out" | "day_to_day" | "active" | "ruled_out" | "added" | "dropped" | "started" | "benched" | "reserve";
         /**
          * LiveUpdate
-         * @description The numbers were worked out again after the morning, because of these changes (ADR 0073).
+         * @description The numbers were worked out again after the morning, because of these changes (ADR 0074).
          *     Last night and Claude's words are still the morning's.
          */
         LiveUpdate: {

@@ -1,5 +1,5 @@
 """The NBA's official injury report: a PDF, published every 15 minutes, free and without a login
-(ADR 0073). It lists every team's players for today's games, and tomorrow's from the evening on.
+(ADR 0074). It lists every team's players for today's games, and tomorrow's from the evening on.
 
 It is undocumented. The file name is the Eastern time it was made at.
 """

@@ -81,7 +81,7 @@ def _save_lineups(settings: Settings, store: RawStore) -> bool:
 
 
 def _update_numbers(settings: Settings, store: RawStore) -> bool:
-    """Work out again the leagues where something changed since the morning (ADR 0073)."""
+    """Work out again the leagues where something changed since the morning (ADR 0074)."""
     url, key = require_db_and_key(settings)
     now = SystemClock().now()
     with transaction(url) as session:

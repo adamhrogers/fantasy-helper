@@ -1,4 +1,4 @@
-"""One check for changes since the morning, over every league (ADR 0073): ask the NBA, ESPN and each
+"""One check for changes since the morning, over every league (ADR 0074): ask the NBA, ESPN and each
 league first, then work out the leagues where something changed (`live_update.py`).
 
 The questions are asked before the database is locked, so a slow answer never holds up a run.

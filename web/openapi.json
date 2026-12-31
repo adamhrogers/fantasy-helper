@@ -1124,7 +1124,7 @@
       },
       "LiveUpdate": {
         "additionalProperties": false,
-        "description": "The numbers were worked out again after the morning, because of these changes (ADR 0073).\nLast night and Claude's words are still the morning's.",
+        "description": "The numbers were worked out again after the morning, because of these changes (ADR 0074).\nLast night and Claude's words are still the morning's.",
         "properties": {
           "at": {
             "format": "date-time",

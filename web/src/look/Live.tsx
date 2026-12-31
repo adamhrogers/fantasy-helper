@@ -28,7 +28,7 @@ function said({ kind, mine }: LiveChange, opponent: string): string {
   }
 }
 
-/** The numbers below were worked out again since the morning, and why (ADR 0073). A tap shows every
+/** The numbers below were worked out again since the morning, and why (ADR 0074). A tap shows every
  *  change with its time. Nothing here on a day without one. */
 export function Live({ live, opponent, when, timeZone }: { live: LiveUpdate; opponent: string; when: string; timeZone: string }) {
   const [open, setOpen] = useState(false);

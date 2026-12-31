@@ -322,7 +322,7 @@ def grades(
     ] = False,
     live: Annotated[
         bool,
-        typer.Option("--live", help="Score the calls made during the day instead (ADR 0073)."),
+        typer.Option("--live", help="Score the calls made during the day instead (ADR 0074)."),
     ] = False,
 ) -> None:
     """Score the engine's saved calls against their simple baselines (read-only, nothing saved)."""

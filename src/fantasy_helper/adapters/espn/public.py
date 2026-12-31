@@ -69,7 +69,7 @@ STATUS_PLAYERS = 500  # by ownership; the leagues roster about 150 between them
 
 
 def player_statuses(client: httpx.Client, season: int) -> RawResponse:
-    """`players_projections` cut down to what the check every 15 minutes needs (ADR 0073): who is
+    """`players_projections` cut down to what the check every 15 minutes needs (ADR 0074): who is
     hurt, among the players anyone would own. `mapper.map_injuries` reads both the same way."""
     player_filter = {
         "players": {

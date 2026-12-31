@@ -159,7 +159,7 @@ class WeeklySheet:
 
 def rosters_mark(rosters: Sequence[tuple[str, UUID, str]]) -> str:
     """The same for the same rosters, whatever their order: to see later whether they're still the
-    ones some numbers were worked out from (ADR 0073)."""
+    ones some numbers were worked out from (ADR 0074)."""
     text = "\n".join(sorted(f"{team} {pid} {slot}" for team, pid, slot in rosters))
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 

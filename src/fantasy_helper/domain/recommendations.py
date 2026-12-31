@@ -58,7 +58,7 @@ def ai_key(setup: str, report_date: date, engine_key: str) -> str:
     return f"{AI_KEY_PREFIX}:{setup}:{report_date.isoformat()}:{engine_key}"
 
 
-# A call made during the day, after news changed the numbers (ADR 0073). It takes the same shape of
+# A call made during the day, after news changed the numbers (ADR 0074). It takes the same shape of
 # key as an AI setup's, so grading keeps it apart from the morning's calls in the same way.
 LIVE_SETUP = "live"
 

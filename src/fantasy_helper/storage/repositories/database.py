@@ -26,7 +26,7 @@ def lock_pipeline(session: Session, *, timeout: str = "10min") -> None:
 
 
 def try_lock_pipeline(session: Session) -> bool:
-    """Hold the run lock if nobody has it, without waiting (ADR 0073). False: another
+    """Hold the run lock if nobody has it, without waiting (ADR 0074). False: another
     run is going."""
     return bool(
         session.execute(

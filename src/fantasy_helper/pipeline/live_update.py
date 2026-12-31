@@ -1,4 +1,4 @@
-"""Work a league's numbers out again when something changed since the morning (ADR 0073).
+"""Work a league's numbers out again when something changed since the morning (ADR 0074).
 
 A change is news about a player on either team of the matchup, or about one the morning suggested
 adding; a move into or out of a starting slot; or a player added or dropped. Everyone else's status

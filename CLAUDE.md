@@ -17,7 +17,7 @@ uv run alembic revision --autogenerate --rev-id 0002 -m "..."   # new migration
 uv run fh doctor                          # check config, encryption, DB, tracing, alerts, R2
 uv run fh snapshot                        # save today's raw public data (Cloud Run jobs, twice a day)
 uv run fh raw upload [--dry-run]          # copy local raw snapshots to R2 (never overwrites)
-uv run fh watch                           # save Sleeper's lineups and update the leagues where something changed (the cloud runs it every 15 minutes, ADRs 0072, 0073); needs a database
+uv run fh watch                           # save Sleeper's lineups and update the leagues where something changed (the cloud runs it every 15 minutes, ADRs 0072, 0074); needs a database
 uv run fh ingest                          # load leagues + snapshots into the database (idempotent)
 uv run fh migrate                         # bring DATABASE_URL's schema to head (the deploy runs this in the cloud)
 uv run fh report open [weekly]            # show the latest report saved in the database

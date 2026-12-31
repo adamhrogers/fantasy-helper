@@ -1,4 +1,4 @@
-"""Who is hurt right now, read every 15 minutes (ADR 0073): the NBA's injury report first, and
+"""Who is hurt right now, read every 15 minutes (ADR 0074): the NBA's injury report first, and
 ESPN's statuses behind it for everyone the report doesn't list.
 
 Both are saved raw when they say something new, so what the app knew at any moment can be checked

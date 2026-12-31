@@ -27,7 +27,7 @@ SITTING = frozenset({InjuryStatus.OUT.value, InjuryStatus.SUSPENDED.value})
 
 @dataclass(frozen=True)
 class GameNews:
-    """What the NBA's injury report says about games that haven't been played yet (ADR 0073): each
+    """What the NBA's injury report says about games that haven't been played yet (ADR 0074): each
     listed player's status, game day by game day. It's about those games only, so it is never
     stored as his injury status. While it stands it goes before every provider's status."""
 

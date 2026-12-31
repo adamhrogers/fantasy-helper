@@ -63,7 +63,7 @@ def save_week(session: Session, report_id: UUID, week: dict[str, Any] | None) ->
 
 
 def update_screen(session: Session, report_id: UUID, screen: LeagueScreen) -> None:
-    """Replace only a report's screen (ADR 0073): its cards, words and time stay the morning's."""
+    """Replace only a report's screen (ADR 0074): its cards, words and time stay the morning's."""
     session.execute(
         update(ReportRow)
         .where(ReportRow.id == report_id)

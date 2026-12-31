@@ -1,4 +1,4 @@
-# ADR 0073: Numbers are worked out again when a player's status or a lineup changes
+# ADR 0074: Numbers are worked out again when a player's status or a lineup changes
 
 **Status:** Accepted · 2026-12-31 · builds on ADRs 0005, 0063, 0065 and 0072
 

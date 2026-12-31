@@ -44,7 +44,7 @@ function problemOf(error: ApiError): string {
  *  the sheet, so closing the sheet keeps the choices. Nothing is saved: another league, a new
  *  report or an update during the day starts again. Null when this report can't be recalculated. */
 export function useWhatIf(api: Api, report: ReportDocument | null, screen: LeagueScreen | null, locks: LocksOut | null): WhatIf | null {
-  // New numbers during the day (ADR 0073) keep the report's own id and time.
+  // New numbers during the day (ADR 0074) keep the report's own id and time.
   const id = report ? `${report.id} ${report.generated_at} ${screen?.live?.at ?? ''}` : '';
   const [state, setState] = useState<Asked>(nothing(id));
   if (!report?.id || !screen?.can_recalculate) return null;

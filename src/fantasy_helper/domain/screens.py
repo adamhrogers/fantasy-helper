@@ -387,7 +387,7 @@ class LiveChange(ScreenPlayer):
 
 
 class LiveUpdate(DomainModel):
-    """The numbers were worked out again after the morning, because of these changes (ADR 0073).
+    """The numbers were worked out again after the morning, because of these changes (ADR 0074).
     Last night and Claude's words are still the morning's."""
 
     at: UtcDatetime

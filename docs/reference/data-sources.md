@@ -18,7 +18,7 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
   - team IDs 1–30 → standard codes; the schedule's abbreviations differ (GS, NO, NY, SA, UTAH, WSH)
 - Transaction IDs are UUIDs (the redactor pseudonymizes them consistently). Add limits are a per-day rate when `matchupLimitPerScoringPeriod` is set, counting only days with an NBA game, rounded. ESPN sends no per-week number, so this comes from every team's `matchupAcquisitionTotals` for weeks 1 to 9 (2026-12-25): the most any team made was 3 in the weeks with a day off (3, 6 and 8) and 4 in full weeks.
 - **Injury list (public, no login, undocumented; first read 2026-12-31):** `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries`. One answer, about 1.3 MB, by team: 116 players on 2026-12-31, 86 out and 30 day to day, all with `details.returnDate`, the date ESPN expects him back. Also the body part and RotoWire's comment. The athlete has no `id` field: it's in his `links`. Saved twice a day under `espn/injuries` since then, and read by nothing yet.
-- **Statuses during the day (ADR 0073):** the `players_projections` address cut to the 500 most owned players and no stats: about 0.9 MB, 115 KB compressed. It marks more players than the injury list above.
+- **Statuses during the day (ADR 0074):** the `players_projections` address cut to the 500 most owned players and no stats: about 0.9 MB, 115 KB compressed. It marks more players than the injury list above.
 - **Player news (public, no login; tested 2026-12-25, ADR 0058):** `https://site.api.espn.com/apis/fantasy/v2/games/fba/news/players?playerId=<id>&limit=50`. One player a request (without `playerId` it answers 500), newest first, 50 items at most, about 195 KB. `type` is `Rotowire` (the notes: `headline`, and `story` for the body), `Media` (video clips) or `Story` (columns). A note's id belongs to one player. **`lastNewsDate` in `kona_player_info` is the newest RotoWire note's `published`,** to the second.
 
 **Sleeper** (official `/v1` plus undocumented `api.sleeper.com/projections`):
@@ -30,7 +30,7 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
   - `projections/nba/2026/{week}` holds **one row per game** with a date; an **empty `stats` row means not expected to play** (kept as 0 games)
 - League: `/league/{id}`, `/users` (display and team names: redact), `/rosters` (`starters` align with non-BN `roster_positions`; `reserve` = IR; `taxi` excluded; only ever the lineup as it is now, and a copy can be ten minutes old unless the address is new: `fetch_rosters(asked_at=…)`, ADR 0072), `/matchups/{week}` (only weekly points per player; **no lock-in data**, so locks come from the app's "I locked" tap, for the user's players and the opponent's: ADR 0034, 0037), `/transactions/{week}`.
 
-**NBA injury report** (public, no login; first read 2026-12-31, ADR 0073):
+**NBA injury report** (public, no login; first read 2026-12-31, ADR 0074):
 - `https://ak-static.cms.nba.com/referee/injury/Injury-Report_2026-12-31_04_15PM.pdf`: the day and the time in Eastern, every 15 minutes, a little late now and then. One that isn't there answers 403 or 404.
 - Each row belongs to the team, matchup and day named above it, sometimes on the page before. A reason can run on to the next line. A team that hasn't reported says "NOT YET SUBMITTED". Teams stay on it after their game has started.
 - `pypdf`'s layout mode mixes up names. `adapters/nba/injury_report.py` reads each word by its place on the page, and gave the same rows as `pdftotext` on 220 reports (18,163 rows).
