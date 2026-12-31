@@ -103,6 +103,7 @@ BACKED_UP: frozenset[str] = frozenset(
         "takes",
         "standings",
         "team_forecasts",
+        "chat_turns",
     }
 )
 
@@ -114,6 +115,7 @@ ADDED_AT: dict[str, str] = {
     "takes": "0013",
     "standings": "0018",
     "team_forecasts": "0019",
+    "chat_turns": "0020",
 }
 
 # The same for a column a later migration added to a backed-up table that already existed. (An

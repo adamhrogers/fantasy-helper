@@ -52,7 +52,7 @@ So, unless it's paused (above), every morning at 09:17 Eastern a `backup` job co
 | `recommendations`, `fact_sheets`, `reports`, `runs` | The registry and what was shown: the evidence |
 | `brain_attempts` | What each try at writing a report with Claude cost, and the drafts that were accepted. It can't be remade without paying again |
 | `team_forecasts` | Every team's projected total each morning. Old mornings can't be worked out again, and the chance to win learns from them |
-| `game_locks`, `takes`, `push_subscriptions` | What you tapped, your opinions about players, and your phone's push address |
+| `game_locks`, `takes`, `chat_turns`, `push_subscriptions` | What you tapped, your opinions about players, your chats with Carter, and your phone's push address |
 | `players`, `player_external_ids`, `nba_games` | Their ids are random, made when a player or game is first seen. Every call and lock refers to them by id, so a rebuilt table would orphan all of it |
 | `projection_snapshots` | One row per projection pull, also with a random id. Every call names the pulls it used, and is graded against them. The projections themselves aren't copied: `fh ingest` reloads them under these ids |
 | `standings` | Each Sleeper team's season points by week. Sleeper only sends today's totals |

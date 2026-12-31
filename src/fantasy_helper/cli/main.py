@@ -14,6 +14,7 @@ from fantasy_helper.adapters.espn.public import GAME_LOG_DEPTH
 from fantasy_helper.cli import (
     backup,
     brain,
+    brain_chat,
     brain_costs,
     brain_tools,
     fixtures,
@@ -73,6 +74,7 @@ app.add_typer(push.app, name="push")
 app.add_typer(report.app, name="report")
 report.app.command("rewrites")(report_rewrites.rewrites)
 app.add_typer(brain.app, name="brain")
+brain.app.command("chat")(brain_chat.chat)
 brain.app.command("costs")(brain_costs.costs)
 brain.app.command("tools")(brain_tools.tools)
 app.command("ingest")(ingest_command)

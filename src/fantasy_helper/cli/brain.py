@@ -78,12 +78,14 @@ def make_gateway(
     on_reply: Callable[[bytes], None] | None = None,
     already_spent: Decimal = Decimal(0),
     deadline: float | None = None,
+    limit: Decimal | None = None,
 ) -> Gateway:
     """The real gateway for these settings. `claude_url` is only for tests, which point it at a
     fake server on this computer; the command never sets it. `on_reply` sees each 200 reply's
     body (for `fh fixtures record --draft`). The model is the role's (`config.role_model`).
     `already_spent` is what earlier runs of the same report date cost: the limit covers them too.
-    `deadline` is a `time.monotonic()` reading no attempt may run past (the scheduled run's)."""
+    `deadline` is a `time.monotonic()` reading no attempt may run past (the scheduled run's,
+    a chat turn's). `limit` replaces the run limit: the chat has its own (ADR 0071)."""
     from fantasy_helper.brain.live import LiveExecutor  # slow to import, so only when needed
 
     executor = None
@@ -97,7 +99,9 @@ def make_gateway(
     return Gateway(
         executor=executor,
         tracer=tracer,
-        budget=Budget(settings.brain_run_limit_usd, already_spent=already_spent),
+        budget=Budget(
+            settings.brain_run_limit_usd if limit is None else limit, already_spent=already_spent
+        ),
         model=role_model(settings, role).model,
         effort=effort,
         deadline=deadline,

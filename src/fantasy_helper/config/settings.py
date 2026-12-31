@@ -108,11 +108,19 @@ class Settings(BaseSettings):
     brain_run_limit_usd: Decimal = Field(
         default=Decimal("1.00"), alias="FH_BRAIN_RUN_LIMIT_USD", gt=0, allow_inf_nan=False
     )
+    # The most the chat may spend in one Eastern day and in one calendar month (ADR 0071), apart
+    # from the morning run's limit.
+    chat_day_limit_usd: Decimal = Field(
+        default=Decimal("0.75"), alias="FH_CHAT_DAY_LIMIT_USD", gt=0, allow_inf_nan=False
+    )
+    chat_month_limit_usd: Decimal = Field(
+        default=Decimal("15.00"), alias="FH_CHAT_MONTH_LIMIT_USD", gt=0, allow_inf_nan=False
+    )
 
 
 # The roles a brain setup may name (ADR 0045). Setups never name a model: this maps each role to
 # the settings it runs on.
-BRAIN_ROLES = ("writer", "picker", "check")
+BRAIN_ROLES = ("writer", "picker", "carter", "check")
 
 
 @dataclass(frozen=True)

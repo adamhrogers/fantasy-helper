@@ -93,6 +93,26 @@ To turn it off, set it to `false` and deploy again. To try it once on the laptop
 
 A missing pick leaves the report as it is and warns with `Claude's own add is missing in 1 league:` and the reason. Most reasons are in the table below. Its own is `the answer failed the checks`, with what failed: `unknown_player`, `no_reason`, `no_fact`, `unknown_fact`, `number` (it isn't in the question) or `name` (someone who isn't in it). Nothing to do, unless it repeats.
 
+## Talk with Carter in the Terminal
+
+The chat isn't in the app yet (ADR 0071). To try it on the laptop, update the dev database and today's facts (free):
+
+```bash
+uv run fh migrate
+```
+
+```bash
+uv run fh run daily
+```
+
+Then talk (**paid**: about 5 to 7 cents for a new question and 2 to 4 for a follow-up; it asks once first, and never spends more than 75 cents a day or $15 a month):
+
+```bash
+uv run fh brain chat --league LEAGUE_ID
+```
+
+Everything typed there, your takes on the players and the league's facts go to Anthropic and LangSmith. An empty line ends it. `uv run fh brain costs` shows what it cost.
+
 ## When the words are missing
 
 The report is still the engine's, complete and graded. The run ends with a warning that says why:

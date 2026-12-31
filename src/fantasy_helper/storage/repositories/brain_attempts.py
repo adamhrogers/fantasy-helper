@@ -28,7 +28,8 @@ def save(session: Session, attempt: BrainAttemptRecord) -> None:
         BrainAttemptRow(
             id=attempt.id, created_at=attempt.created_at, app_run_id=attempt.app_run_id,
             league_id=attempt.league_id, purpose=attempt.purpose.value,
-            report_kind=attempt.report_kind.value, report_date=attempt.report_date,
+            report_kind=None if attempt.report_kind is None else attempt.report_kind.value,
+            report_date=attempt.report_date,
             fact_sheet_id=attempt.fact_sheet_id, sheet_hash=attempt.sheet_hash,
             attempt_number=attempt.attempt_number, setup=attempt.setup, model=attempt.model,
             effort=attempt.effort, prompt_version=attempt.prompt_version,
@@ -84,6 +85,24 @@ def scheduled_spend(session: Session, report_date: date, league_ids: Sequence[UU
         ),
         Decimal(0),
     )
+
+
+def chat_spend(session: Session, day: date, league_ids: Sequence[UUID]) -> tuple[Decimal, Decimal]:
+    """What the chat has cost on this day, and in its calendar month so far (ADR 0071)."""
+    if not league_ids:
+        return Decimal(0), Decimal(0)
+    cost, on = BrainAttemptRow.cost_usd, BrainAttemptRow.report_date
+    today, month = session.execute(
+        select(
+            func.coalesce(func.sum(cost).filter(on == day), 0), func.coalesce(func.sum(cost), 0)
+        ).where(
+            BrainAttemptRow.purpose == AttemptPurpose.CHAT.value,
+            BrainAttemptRow.league_id.in_(list(league_ids)),
+            on >= day.replace(day=1),
+            on <= day,
+        )
+    ).one()
+    return Decimal(today), Decimal(month)
 
 
 @dataclass(frozen=True)
