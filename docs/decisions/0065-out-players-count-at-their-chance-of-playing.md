@@ -12,9 +12,9 @@
 | 4 or more, or no box score this season | 20% |
 
 - **A game that isn't projected for him still counts for nothing.** Sleeper projects game by game, and leaves out the games it expects him to miss.
-- **Where:** the weekly sheet (`facts/weekly.py`), so adds, drops, both teams' projected totals, the chance to win and player values, in every league. Also the games left in a lock or pass call (`facts/lock_in.py`).
-- **In a lock-in league, a player with no game left that he may play is done for the week:** his last game counts, as it does for anyone else who is done. Before, the app gave him 0 once his next game had tipped.
-- **Not in** rest of season adds, last night's "expected", or the 24% for day to day players, which stays as it is.
+- **Where:** the weekly sheet (`facts/weekly.py`), so adds, drops, both teams' projected totals, the chance to win and player values, in every league.
+- **In a lock-in league's projected totals, if he sits the rest of the week, the last game he played counts,** which is what we assume of the platform (`docs/reference/lock-in-rules.md`). Before, he got 0 once his next game had tipped.
+- **Not in** lock or pass calls, rest of season adds, last night's "expected", or the 24% for day to day players, which stays as it is.
 
 ## Why
 Adam asked for it on 2026-12-31: a player who is out shouldn't count as if he plays, and how long he is out should matter.
@@ -43,6 +43,8 @@ The misses are root mean squares over 86 forecasts a league, of only 14 differen
 - **One number, 40%, for everyone.** It passed too, but a player's first morning out and his tenth aren't alike.
 - **Leaving out every game of a player who is out.** It throws away the 39% he plays, which is what a star coming back is worth.
 - **ESPN's expected return dates.** The feed is public, but nothing saved them until now, so they can't be tested yet.
+
+- **Lock or pass calls.** Tried in the replay, and no choice or result changed. They also count a last game he sits out as 0, unlike the weekly totals, and which is right isn't confirmed. A lower chance would lean on that 0 and say "lock" too often. Settle the rule first.
 
 ## Consequences
 - The model says he plays or he doesn't, and scores as usual when he does. His first games back may be shorter.
