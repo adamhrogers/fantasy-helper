@@ -19,11 +19,11 @@ Adam asked for it on 2026-12-31: what a player who is out adds if he plays, what
 | Finals inside | 1.28 spreads | The width used |
 |---|---|---|
 | Daily league | 67% | 83% at 1.7 |
-| Lock-in league | 57% | 79% at 2.4 |
+| Lock-in league | 57% | 84% at 2.4 |
 
-Choosing the width on six weeks and checking it on the seventh, each week in turn, held 77% (daily) and 78% (lock-in). Fourteen finals are few, so the widths should be measured again later in the season.
+Choosing the width on six weeks and checking it on the seventh, each week in turn, held 77% (daily) and 79% (lock-in). The lock-in finals come from the league's standings, because the weekly matchup points Sleeper sends show one of each player's games, and not always the one that counted. Fourteen finals are few, so the widths should be measured again later in the season.
 
-Why it is too narrow: rosters change during the week, a player who misses one game is likelier to miss the next, and in a lock-in league nobody locks as well as the projection assumes. There the opponent finished about one spread under his projection.
+Why it is too narrow, not tested here: rosters change during the week, and a player who misses one game is likelier to miss the next. In a lock-in league the seven weeks also split by team: the user's finished about half a spread over his projection, and his opponents half a spread under.
 
 ## Rejected
 - **Every combination of who plays.** Five unsure players make 32 weeks to read. One player at a time answers the question Adam asked. Several at once is what the recalculation is for (ADR 0064).
