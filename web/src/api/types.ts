@@ -34,6 +34,9 @@ export type PerGame = components['schemas']['PerGameOut'];
 export type RunningTotals = components['schemas']['RunningTotals'];
 /** What a league's main screen draws (ADR 0054): the same facts as the cards, as numbers. */
 export type LeagueScreen = components['schemas']['LeagueScreen'];
+/** The numbers were worked out again after the morning, because of these changes (ADR 0073). */
+export type LiveUpdate = components['schemas']['LiveUpdate'];
+export type LiveChange = components['schemas']['LiveChange'];
 /** A player who may miss games, and what his playing changes (ADR 0065). */
 export type Swing = components['schemas']['Swing'];
 export type ScreenMove = components['schemas']['ScreenMove'];

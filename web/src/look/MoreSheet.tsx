@@ -311,6 +311,7 @@ function ClaudeTab({ screen }: TabProps) {
         <Icon name="claude" size={20} weight={2} />
       </span>
       <div>
+        {(screen.live?.changes.length ?? 0) > 0 && <p className="lk-muted">Written this morning, before today’s updates.</p>}
         {screen.summary && <p className="lk-claude-summary">{screen.summary}</p>}
         {screen.recap && <p className="lk-claude-recap">{screen.recap}</p>}
       </div>

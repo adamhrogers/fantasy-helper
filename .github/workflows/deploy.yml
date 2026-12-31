@@ -165,11 +165,12 @@ jobs:
           deploy weekly "$REPORTS_SA" "$REPORT_SECRETS" run,weekly,--require-snapshot-today 30m 1Gi -
           # The backup reads the migrated schema, on its own clock (Cloud Scheduler, 09:17).
           deploy backup "$BACKUP_SA" "$BACKUP_SECRETS" backup,run 15m 1Gi -
-          # The 15-minute check. It reads which leagues to look at, and no league login. The deployer
+          # The 15-minute check. It works out a league's numbers when something changed, so it gets
+          # what the report jobs get, but not the Claude key: it never calls a model. The deployer
           # can't create a job, so until the owner has (gcp-setup.sh infra) it's left out, loudly:
           # the evening snapshot keeps its own schedule until then.
           if gcloud run jobs describe watch --project "$PROJECT" --region "$REGION" >/dev/null 2>&1; then
-            deploy watch "$REPORTS_SA" "$SNAPSHOT_SECRETS,DATABASE_URL=fh-database-url:latest" watch 5m 512Mi snapshot-evening
+            deploy watch "$REPORTS_SA" "$REPORT_SECRETS" watch 10m 1Gi snapshot-evening
           else
             echo "::warning::The watch job doesn't exist yet: run scripts/gcp-setup.sh infra, then this workflow again"
           fi

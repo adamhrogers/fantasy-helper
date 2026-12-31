@@ -395,6 +395,16 @@
   padding: 0 16px 12px 42px;
 }
 
+/* An update during the day: news, not a warning, so it isn't amber. */
+.lk-live {
+  color: var(--muted);
+}
+
+.lk-live b,
+.lk-live li {
+  color: var(--text);
+}
+
 .lk-menu-behind {
   position: fixed;
   inset: 0;

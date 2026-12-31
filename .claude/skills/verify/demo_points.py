@@ -23,6 +23,9 @@ from fantasy_helper.domain.screens import (
     GamesLeft,
     LastNight,
     LeagueScreen,
+    LiveChange,
+    LiveKind,
+    LiveUpdate,
     Mark,
     MoveSource,
     PickedPlayer,
@@ -218,6 +221,12 @@ def full_screen(today: date) -> LeagueScreen:
         matchup=FactMatchup(opponent=RIVALS, my_points=ends[0], my_sd=62.0, their_points=ends[1],
                             their_sd=60.0, my_banked=sum(bank[0]), their_banked=sum(bank[1]),
                             win_probability=0.64),
+        # Two changes since the morning, one of them on nobody's team in this matchup (ADR 0073).
+        live=LiveUpdate(at=utc_now(), changes=(
+            LiveChange(**dict(player("Darius Garlander")), kind=LiveKind.OUT, mine=False,
+                       at=utc_now()),
+            LiveChange(**dict(player("Vic Wembley")), kind=LiveKind.ADDED, at=utc_now()),
+        )),
         totals=line,
         games_left=games(d[0], [(8, 0, 8), (10, 2, 9), (7, 0, 9), (9, 0, 7)]),
         adds=FactAdds(allowed=4, left=3),

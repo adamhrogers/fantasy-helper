@@ -21,7 +21,7 @@ test('a player taken out of his games lowers my chance, and putting him back res
   await sheet.getByRole('button', { name: 'Recalculate' }).click();
   await expect(sheet.getByRole('button', { name: 'Recalculate' })).toBeDisabled();
   await sheet.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByText(/^It was \d+% in the report\. Without Bookman /)).toBeVisible();
+  await expect(page.getByText(/^It was \d+% at the last update\. Without Bookman /)).toBeVisible();
   expect(parseInt((await chance(page)) ?? '', 10)).toBeLessThan(parseInt(before ?? '', 10));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 

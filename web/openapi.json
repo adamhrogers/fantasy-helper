@@ -869,6 +869,16 @@
             "title": "Listed",
             "type": "object"
           },
+          "live": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LiveUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "locks": {
             "anyOf": [
               {
@@ -1041,6 +1051,102 @@
           "week_end"
         ],
         "title": "LeagueScreen",
+        "type": "object"
+      },
+      "LiveChange": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/LiveKind"
+          },
+          "mine": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mine"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player_id",
+          "name",
+          "kind",
+          "at"
+        ],
+        "title": "LiveChange",
+        "type": "object"
+      },
+      "LiveKind": {
+        "description": "What changed about a player.",
+        "enum": [
+          "out",
+          "day_to_day",
+          "active",
+          "ruled_out",
+          "added",
+          "dropped",
+          "started",
+          "benched",
+          "reserve"
+        ],
+        "title": "LiveKind",
+        "type": "string"
+      },
+      "LiveUpdate": {
+        "additionalProperties": false,
+        "description": "The numbers were worked out again after the morning, because of these changes (ADR 0073).\nLast night and Claude's words are still the morning's.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "changes": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/LiveChange"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "ruled_out": {
+            "additionalProperties": {
+              "items": {
+                "format": "date",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Ruled Out",
+            "type": "object"
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "title": "LiveUpdate",
         "type": "object"
       },
       "LockAdvice": {
