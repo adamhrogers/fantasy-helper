@@ -25,7 +25,19 @@ On 50 mornings, 2026-11-08 to 2026-12-27, Sleeper left 2,584 of 3,549 games of l
 - **The three steps were found after that result.** November gave 59%, 46% and 21%, and December 53%, 30% and 21%. November's steps cut December's error about another 10%, with an interval that starts near zero. Past seasons point the same way: 43%, 20% and 9 to 10%, in both halves. So the order is solid, and the exact numbers less so.
 - **Left out of that test:** 1,209 games of players under 15 minutes a game, 1,761 games of players with no box score this season, and 35 with no result to compare. The 20% for a player with no box score this season is a guess that he is like the other long absences.
 
-REPLAY
+**Then the daily run was replayed,** engine only, on this season's 44 saved mornings, with and without it. The projected totals got closer to the finals. The suggestions barely moved, and it doesn't show that they got better or worse:
+
+| | Without | With |
+|---|---|---|
+| Typical miss on a team's final, daily league | 88.8 | 84.3 |
+| Typical miss on a team's final, lock-in league | 48.0 | 45.9 |
+| Adds suggested | 50 | 49 |
+| Lead over the simple add rule, where they differ | +22.8 [1.9, 50.1], 20 adds | +21.4 [-6.5, 51.0], 19 adds |
+| Add confidence (Brier, lower is better) | 0.200 | 0.204 |
+| Lead of lock or pass over its simple rule, where they differ | +6.6, 15 calls | the same |
+| Chance to win (Brier, 7 matchups) | 0.121 | 0.117 |
+
+The misses are root mean squares over 86 forecasts a league, of only 14 different finals.
 
 ## Rejected
 - **One number, 40%, for everyone.** It passed too, but a player's first morning out and his tenth aren't alike.
