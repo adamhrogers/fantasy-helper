@@ -2,7 +2,7 @@
 what is known about each this morning.
 
 It is the question the paid tests asked (74 adds, 2026-12-28), except that a day to day player's
-projected games count at his chance of playing, as everywhere else in the app (ADR 0063). It never
+projected games count at the chance of playing, as in the week's plan (ADR 0063). It never
 reads the user's takes: the pick has to be Claude's own before it hears them.
 
 Everything is in the league's own value (`engine.recap.GameValue`), counted so a game he misses is
