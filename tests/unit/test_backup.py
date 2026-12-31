@@ -51,8 +51,13 @@ def test_a_table_added_by_a_later_migration_is_left_out_of_older_backups_only() 
         assert name in backed_up_at(revision)
         assert name not in {t.name for t in backed_up_tables(before)}
     assert backed_up_at(None) == BACKED_UP
-    assert backed_up_at("0009") == BACKED_UP - {"brain_attempts", "takes", "standings"}
-    assert backed_up_at("0012") == BACKED_UP - {"takes", "standings"}
+    assert backed_up_at("0009") == BACKED_UP - {
+        "brain_attempts",
+        "takes",
+        "standings",
+        "team_forecasts",
+    }
+    assert backed_up_at("0012") == BACKED_UP - {"takes", "standings", "team_forecasts"}
 
 
 def test_a_column_added_by_a_later_migration_is_left_out_of_older_backups_only() -> None:
