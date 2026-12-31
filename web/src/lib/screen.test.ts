@@ -186,13 +186,13 @@ describe('last night', () => {
 
   it('says how a night compares with his usual one', () => {
     expect(againstUsual(night(1, 'A', { value: 48, expected: 36.8, low: 28.3, high: 45.3, mark: 'above' }))).toBe(
-      'Above his usual range. Expected 36.8, and most of his games land from 28.3 to 45.3.',
+      'Above his usual range. Expected 36.8, and about half his games land from 28.3 to 45.3.',
     );
     expect(againstUsual(night(1, 'A', { low: null, high: null, mark: null }))).toBe('Expected 28.0.');
     expect(againstUsual(night(1, 'A', { expected: null, low: null, high: null, mark: null }))).toBe('There was no projection for this game.');
     // Played without being expected to: held against his usual game, and says so.
     expect(againstUsual(night(1, 'A', { value: 12, expected: null, usual: 30, low: 22, high: 38, mark: 'below' }))).toBe(
-      'Below his usual range. No game was projected for him, but his usual one is 30.0, and most land from 22.0 to 38.0.',
+      'Below his usual range. No game was projected for him, but his usual one is 30.0, and about half land from 22.0 to 38.0.',
     );
     expect(againstUsual(night(1, 'A', { value: null, mark: null }))).toBe('Expected to play, but sat out.');
     expect(againstUsual(night(1, 'A', { value: null, expected: null, mark: null }))).toBe('Didn’t play.');

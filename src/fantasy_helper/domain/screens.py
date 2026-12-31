@@ -148,9 +148,9 @@ class PlayerNight(ScreenPlayer):
     # What was expected going in. None when there was nothing to go on, or he wasn't expected to
     # play.
     expected: float | None = None
-    # His usual range, and its middle: what was expected, one spread either side. For a player who
-    # played without being expected to, his typical game. So everyone who played has one, except in
-    # a first game nobody projected.
+    # His usual range, and its middle: what was expected, and about half his games around it
+    # (`engine.recap.USUAL_SPREADS`). For a player who played without being expected to, his typical
+    # game. So everyone who played has one, except in a first game nobody projected.
     usual: float | None = None  # missing from screens saved before 2026-12-28: use `expected`
     low: float | None = None
     high: float | None = None
