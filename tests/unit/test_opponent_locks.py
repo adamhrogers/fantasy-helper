@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from types import SimpleNamespace
 from typing import Any
-from uuid import uuid4
+from uuid import NAMESPACE_DNS, uuid4, uuid5
 
 import pytest
 
@@ -37,7 +37,8 @@ def player(
     played: tuple[float, ...] = (),
     locked: float | None = None,
 ) -> WeekPlayer:
-    pid = uuid4()
+    # The engine seeds its simulation from the id, so a random one fails a close check by luck.
+    pid = uuid5(NAMESPACE_DNS, name)
     pos = (Position.PG,)
     games = tuple((d, GameDistribution(30.0, 9.0)) for d in upcoming)
     # As `load_weekly` gives it: his latest game stays lockable until his team's next game tips,
