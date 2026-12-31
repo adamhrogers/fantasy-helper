@@ -112,7 +112,7 @@ class Settings(BaseSettings):
 
 # The roles a brain setup may name (ADR 0045). Setups never name a model: this maps each role to
 # the settings it runs on.
-BRAIN_ROLES = ("writer", "check")
+BRAIN_ROLES = ("writer", "picker", "check")
 
 
 @dataclass(frozen=True)

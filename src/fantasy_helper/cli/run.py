@@ -13,6 +13,7 @@ import typer
 
 from fantasy_helper.adapters._http import make_client
 from fantasy_helper.brain.draft import ROLE as WRITER
+from fantasy_helper.brain.picks import ROLE as PICKER
 from fantasy_helper.cli._common import (
     REPORTED_EXIT,
     crash_guard,
@@ -50,6 +51,7 @@ from fantasy_helper.domain.runs import RunKind, RunRecord
 from fantasy_helper.evaluation import rewrites
 from fantasy_helper.observability.events import RunEvents, events_from_settings
 from fantasy_helper.observability.healthchecks import heartbeat_from_settings
+from fantasy_helper.pipeline.agent_picks import PickStep, add_agent_picks
 from fantasy_helper.pipeline.brain_report import AiStep, add_ai_words
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily, daily_summary, run_daily
 from fantasy_helper.pipeline.freshness import require_snapshot_today
@@ -86,6 +88,15 @@ def daily(
             envvar="FH_DAILY_AI",
             help="Let Claude write each report's words. PAID (see `fh brain costs`), so it's off "
             "unless asked for; the cloud's daily job turns it on. A dry run never calls Claude.",
+        ),
+    ] = False,
+    picks: Annotated[
+        bool,
+        typer.Option(
+            "--picks/--no-picks",
+            envvar="FH_DAILY_PICKS",
+            help="Let Claude pick its own add of the day in each league. PAID, and off everywhere "
+            "unless asked for. A dry run never calls Claude.",
         ),
     ] = False,
 ) -> None:
@@ -135,13 +146,19 @@ def daily(
         # The engine's reports and calls are committed (or rolled back, on a dry run). From here
         # on, whatever goes wrong with Claude, that report stands (ADR 0052).
         ai_step = None
-        if ai and dry_run:
+        pick_step = None
+        if (ai or picks) and dry_run:
             typer.echo("dry run: Claude isn't called")
         elif ai:
             elapsed = (clock.now() - started).total_seconds()
             ai_step = _ai_step(settings, url, result, run_id=run_id, elapsed=elapsed)
             events.step("Claude's words added", ai_step.detail())
             typer.echo(ai_step.detail())
+        if picks and not dry_run:
+            elapsed = (clock.now() - started).total_seconds()
+            pick_step = _pick_step(settings, url, result, run_id=run_id, elapsed=elapsed)
+            events.step("Claude's own adds", pick_step.detail())
+            typer.echo(pick_step.detail())
 
         names = {str(lg.league.id): lg.league.name for lg in result.leagues}
         path = write_report_page(result.reports, names, settings.data_dir, "daily", "Daily report")
@@ -159,6 +176,9 @@ def daily(
             detail = f"{detail} {week}".rstrip()
             # First, so a morning with many warnings can't cut it off the notification.
             problems = alerts + problems + ai_step.problems()
+        if pick_step is not None:
+            detail = f"{detail} {pick_step.detail()}"
+            problems = problems + pick_step.problems()
         failed = [lg for lg in result.leagues if lg.failure] + [
             lg for lg in result.ingest.leagues if lg.failure
         ]
@@ -198,13 +218,14 @@ def daily(
 # JOB_SECONDS is the daily job's --task-timeout in .github/workflows/deploy.yml (a test checks it).
 JOB_SECONDS = 30 * 60
 AI_STEP_SECONDS = 10 * 60
+PICK_STEP_SECONDS = 5 * 60  # Claude's own adds come after its words (ADR 0064)
 AFTER_AI_SECONDS = 3 * 60  # left for the page, the push, the run's log and starting `weekly`
 
 
-def ai_seconds(elapsed: float) -> float:
-    """How long the AI step may take, `elapsed` seconds into the run. Below the time one attempt
-    can take, the gateway makes no call at all."""
-    return max(0.0, min(AI_STEP_SECONDS, JOB_SECONDS - AFTER_AI_SECONDS - elapsed))
+def ai_seconds(elapsed: float, most: float = AI_STEP_SECONDS) -> float:
+    """How long a step that calls Claude may take, `elapsed` seconds into the run. Below the time
+    one attempt can take, the gateway makes no call at all."""
+    return max(0.0, min(most, JOB_SECONDS - AFTER_AI_SECONDS - elapsed))
 
 
 def _ai_step(
@@ -221,6 +242,24 @@ def _ai_step(
         transaction=lambda: transaction(url),
         make_gateway=lambda spent: make_gateway(
             settings, writer.effort, already_spent=spent, deadline=deadline
+        ),
+    )
+
+
+def _pick_step(
+    settings: Settings, url: str, result: DailyResult, *, run_id: UUID, elapsed: float
+) -> PickStep:
+    """Let Claude make its own add of the day in each league. Never raises."""
+    deadline = time.monotonic() + ai_seconds(elapsed, PICK_STEP_SECONDS)
+    picker = role_model(settings, PICKER)
+    return add_agent_picks(
+        result,
+        run_id=run_id,
+        model=picker.model,
+        effort=picker.effort,
+        transaction=lambda: transaction(url),
+        make_gateway=lambda spent: make_gateway(
+            settings, picker.effort, role=PICKER, already_spent=spent, deadline=deadline
         ),
     )
 

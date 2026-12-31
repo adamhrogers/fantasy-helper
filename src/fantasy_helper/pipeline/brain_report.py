@@ -38,7 +38,7 @@ from fantasy_helper.brain.graph import (
 from fantasy_helper.brain.guardrails import CheckedDraft, ItemKind
 from fantasy_helper.domain.brain_attempts import AttemptPurpose
 from fantasy_helper.domain.drafts import ReportDraft
-from fantasy_helper.domain.facts import DailyFactSheet, SheetKind
+from fantasy_helper.domain.facts import DailyFactSheet
 from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.recommendations import Recommendation
 from fantasy_helper.domain.reports import ReportDocument
@@ -180,12 +180,8 @@ def _load(
             due.append(_Due(lg, report, sheet, loaded, earlier))
         spent = sum(
             (
-                brain_attempts.spent_on(
-                    session,
-                    purpose=AttemptPurpose.REPORT,
-                    report_kind=SheetKind.DAILY,
-                    report_date=day,
-                    league_ids=[lg.league.id for lg in result.leagues],
+                brain_attempts.scheduled_spend(
+                    session, day, [lg.league.id for lg in result.leagues]
                 )
                 for day in {one.sheet.for_date for one in due}
             ),

@@ -45,3 +45,8 @@ why = "Follows writer-draft 2: the same reordered text, then the problems, so th
 version = 3
 sha256 = "3517fab3cb27004001f7f6eb69481409a40439396e51fb6d09232762718cfc24"
 why = "Follows writer-draft 3: the same text, then the problems."
+
+[[pick-add]]
+version = 1
+sha256 = "3fc5eab9625a4b30bf92041b9eec0f13cf020539de696be32675344188869043"
+why = "Claude's own add of the day (ADR 0064): the paid tests' question, plus how sure it is and a warning about the news."

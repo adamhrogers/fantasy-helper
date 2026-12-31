@@ -2,10 +2,10 @@ import { useState } from 'react';
 import type { LeagueScreen, ScreenMove } from '../api/types';
 import type { EspnIds } from '../lib/players';
 import { dayList, percent, sentence, shortName, signed } from '../lib/screen';
+import { Confidence } from './Confidence';
 import { Face } from './Face';
 import { Icon } from './icons';
 
-const LEVELS: Record<string, number> = { low: 1, medium: 2, high: 3 };
 const MOST_DOTS = 10; // more adds than this a week are written as a number
 
 function AddsLeft({ adds }: { adds: LeagueScreen['adds'] }) {
@@ -16,17 +16,6 @@ function AddsLeft({ adds }: { adds: LeagueScreen['adds'] }) {
     <span className="lk-adds" role="img" aria-label={text}>
       {Array.from({ length: adds.allowed }, (_, i) => (
         <span key={i} className={i < adds.left ? 'lk-add-left' : ''} />
-      ))}
-    </span>
-  );
-}
-
-function Confidence({ word }: { word: string }) {
-  const level = LEVELS[word] ?? 0;
-  return (
-    <span className="lk-bars" aria-hidden="true">
-      {[1, 2, 3].map((bar) => (
-        <span key={bar} className={bar <= level ? 'lk-bar-on' : ''} />
       ))}
     </span>
   );

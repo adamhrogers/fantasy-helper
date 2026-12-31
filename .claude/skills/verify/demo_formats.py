@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
-from demo_points import games, night, pid, rostered, season_view
+from demo_points import agent_pick, games, night, pid, rostered, season_view
 
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
@@ -190,7 +190,7 @@ def category_screen(today: date) -> LeagueScreen:
                 bar("FT%", 0.7718, 0.8209, -1, ratio=True), bar("TO", 47, 55, 0.5, lower=True),
             ),
         ),
-        season=season_view(points=False),
+        season=season_view(points=False), agent=agent_pick(today, points=False),
         summary=CATEGORY_SUMMARY,
     )  # fmt: skip
 

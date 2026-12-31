@@ -68,6 +68,24 @@ def spent_on(
     return Decimal(total or 0)
 
 
+def scheduled_spend(session: Session, report_date: date, league_ids: Sequence[UUID]) -> Decimal:
+    """What the morning run has spent for this date, words and picks together: they share one limit
+    (ADR 0064)."""
+    return sum(
+        (
+            spent_on(
+                session,
+                purpose=purpose,
+                report_kind=SheetKind.DAILY,
+                report_date=report_date,
+                league_ids=league_ids,
+            )
+            for purpose in (AttemptPurpose.REPORT, AttemptPurpose.PICK)
+        ),
+        Decimal(0),
+    )
+
+
 @dataclass(frozen=True)
 class ReusableDraft:
     attempt_id: UUID

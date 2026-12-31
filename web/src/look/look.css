@@ -821,6 +821,29 @@
   color: var(--amber);
 }
 
+.lk-why {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lk .lk-facts {
+  display: grid;
+  gap: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--mute);
+  color: var(--mute);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.lk-facts-toggle {
+  min-height: 44px;
+  color: var(--mute);
+  text-align: left;
+  text-decoration: underline;
+}
+
 .lk-bars {
   display: flex;
   flex: none;

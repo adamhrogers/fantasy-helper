@@ -673,14 +673,14 @@ class BrainAttemptRow(Base):
         CheckConstraint("draft IS NULL OR outcome = 'ok'", name="draft_only_when_ok"),
         # never JSON null, so a backup restores a missing draft exactly (SQL NULL either way)
         CheckConstraint("draft IS NULL OR jsonb_typeof(draft) = 'object'", name="draft_is_object"),
-        CheckConstraint("purpose IN ('report', 'preview')", name="purpose_known"),
+        CheckConstraint("purpose IN ('report', 'preview', 'pick')", name="purpose_known"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     app_run_id: Mapped[uuid.UUID] = mapped_column(Uuid, index=True)
     league_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("leagues.id"))
-    purpose: Mapped[str] = mapped_column(Text)  # "report" or "preview"
+    purpose: Mapped[str] = mapped_column(Text)  # `AttemptPurpose`
     report_kind: Mapped[str] = mapped_column(Text)
     report_date: Mapped[date] = mapped_column(Date)
     fact_sheet_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("fact_sheets.id"))

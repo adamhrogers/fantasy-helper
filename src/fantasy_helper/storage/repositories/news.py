@@ -61,5 +61,26 @@ def latest_published(session: Session, provider: str) -> dict[UUID, datetime]:
     return {player_id: at for player_id, at in rows}
 
 
+def newest(
+    session: Session, player_ids: Sequence[UUID], *, as_of: datetime, season: int, limit: int
+) -> dict[UUID, list[PlayerNewsRow]]:
+    """Each player's newest notes published by then, newest first."""
+    out: dict[UUID, list[PlayerNewsRow]] = {}
+    rows = session.scalars(
+        select(PlayerNewsRow)
+        .where(
+            PlayerNewsRow.player_id.in_(player_ids),
+            PlayerNewsRow.season == season,
+            PlayerNewsRow.published_at <= as_of,
+        )
+        .order_by(PlayerNewsRow.published_at.desc(), PlayerNewsRow.external_id)
+    )
+    for row in rows:
+        kept = out.setdefault(row.player_id, [])
+        if len(kept) < limit:
+            kept.append(row)
+    return out
+
+
 def _clean(text: str) -> str:
     return text.replace("\x00", "").strip()  # Postgres text can't hold a NUL
