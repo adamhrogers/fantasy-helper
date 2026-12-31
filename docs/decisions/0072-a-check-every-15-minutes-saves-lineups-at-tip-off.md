@@ -1,6 +1,6 @@
 # ADR 0072: A check every 15 minutes saves Sleeper's lineups at tip-off
 
-**Status:** Accepted · 2026-12-31 · builds on ADRs 0014, 0025 and 0028, changes ADR 0033
+**Status:** Accepted · 2026-12-31 · builds on ADRs 0014, 0025 and 0028, changes ADR 0033 · ADR 0073 added the live numbers, which write to the database and need the ESPN login
 
 ## Decision
 - **What:** a new job, `watch` (`fh watch`), runs every 15 minutes from 10:01 to 22:46 Eastern. While a game is still to start, or started less than half an hour ago, it saves each Sleeper league's rosters to the raw store. It writes nothing to the database, calls no model and costs nothing (below).

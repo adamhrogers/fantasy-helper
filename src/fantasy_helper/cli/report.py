@@ -16,7 +16,7 @@ from fantasy_helper.adapters._http import make_client
 from fantasy_helper.cli._common import fail, transaction, write_report_page
 from fantasy_helper.config import get_settings
 from fantasy_helper.domain.ports import SystemClock
-from fantasy_helper.domain.recommendations import MIN_GRADED_CALLS
+from fantasy_helper.domain.recommendations import LIVE_SETUP, MIN_GRADED_CALLS
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.evaluation import grader, metrics
 from fantasy_helper.pipeline.app_check import check_app
@@ -320,6 +320,10 @@ def grades(
     calls: Annotated[
         bool, typer.Option("--calls", help="Also list every headline call, to check by hand.")
     ] = False,
+    live: Annotated[
+        bool,
+        typer.Option("--live", help="Score the calls made during the day instead (ADR 0073)."),
+    ] = False,
 ) -> None:
     """Score the engine's saved calls against their simple baselines (read-only, nothing saved)."""
     settings = get_settings()
@@ -332,8 +336,12 @@ def grades(
         owner = users.get_owner(session)
         if owner is None:
             raise fail("no user yet: run `fh league add` first")
-        report = grader.grade_calls(session, owner.id, now)
-    typer.echo(f"Engine call grades as of {now:%Y-%m-%d %H:%M} UTC. Read-only: nothing is saved.")
+        setup = LIVE_SETUP if live else metrics.ENGINE_AGENT_SETUP
+        report = grader.grade_calls(session, owner.id, now, agent_setup=setup)
+    made = " made during the day" if live else ""
+    typer.echo(
+        f"Engine call grades{made} as of {now:%Y-%m-%d %H:%M} UTC. Read-only: nothing is saved."
+    )
     typer.echo(incomplete_rule())
     for summary in report.summaries:
         typer.echo("")

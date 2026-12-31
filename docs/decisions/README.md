@@ -82,6 +82,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0069](0069-a-lock-in-weeks-final-comes-from-the-standings.md) | A lock-in week's final comes from Sleeper's standings, and its score is never shown during the week | Accepted · 2026-12-31 |
 | [0070](0070-the-chance-to-win-is-widened-by-how-far-finals-land.md) | The chance to win and the range of finals are widened by how far finals really land, learned from each league's finished weeks | Accepted · 2026-12-31 |
 | [0072](0072-a-check-every-15-minutes-saves-lineups-at-tip-off.md) | A check every 15 minutes saves Sleeper's lineups at tip-off, and starts the evening snapshot | Accepted · 2026-12-31 |
+| [0073](0073-numbers-are-worked-out-again-when-news-breaks.md) | A league's numbers are worked out again when a player's status or a lineup changes; new suggestions are logged and graded apart from the morning's | Accepted · 2026-12-31 |
 
 ## Template
 
