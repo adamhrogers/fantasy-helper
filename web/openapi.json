@@ -1,6 +1,94 @@
 {
   "components": {
     "schemas": {
+      "AgentPick": {
+        "additionalProperties": false,
+        "description": "Claude's own add of the day beside the numbers' (ADR 0067), as logged in the registry. It\nwas made before Claude heard any of the user's takes.",
+        "properties": {
+          "against": {
+            "$ref": "#/components/schemas/PickWhy"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "considered": {
+            "minimum": 1.0,
+            "title": "Considered",
+            "type": "integer"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "hurt": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Hurt",
+            "type": "integer"
+          },
+          "last": {
+            "format": "date",
+            "title": "Last",
+            "type": "string"
+          },
+          "no_games": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "No Games",
+            "type": "integer"
+          },
+          "numbers": {
+            "$ref": "#/components/schemas/PickedPlayer"
+          },
+          "offered": {
+            "minimum": 1.0,
+            "title": "Offered",
+            "type": "integer"
+          },
+          "pick": {
+            "$ref": "#/components/schemas/PickedPlayer"
+          },
+          "points": {
+            "title": "Points",
+            "type": "boolean"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/PickWhy"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "recommendation_id": {
+            "format": "uuid",
+            "title": "Recommendation Id",
+            "type": "string"
+          },
+          "unmatched": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Unmatched",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recommendation_id",
+          "pick",
+          "numbers",
+          "points",
+          "day",
+          "last",
+          "confidence",
+          "reasons",
+          "against",
+          "offered",
+          "considered"
+        ],
+        "title": "AgentPick",
+        "type": "object"
+      },
       "Card": {
         "additionalProperties": false,
         "properties": {
@@ -736,6 +824,16 @@
               }
             ]
           },
+          "agent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentPick"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "can_recalculate": {
             "default": false,
             "title": "Can Recalculate",
@@ -1322,6 +1420,61 @@
           "threes"
         ],
         "title": "PerGameOut",
+        "type": "object"
+      },
+      "PickWhy": {
+        "additionalProperties": false,
+        "description": "One of Claude's reasons, and the facts it points at, as Claude was given them.",
+        "properties": {
+          "facts": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "PickWhy",
+        "type": "object"
+      },
+      "PickedPlayer": {
+        "additionalProperties": false,
+        "properties": {
+          "games": {
+            "minimum": 0.0,
+            "title": "Games",
+            "type": "integer"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "projected": {
+            "title": "Projected",
+            "type": "number"
+          }
+        },
+        "required": [
+          "player_id",
+          "name",
+          "projected",
+          "games"
+        ],
+        "title": "PickedPlayer",
         "type": "object"
       },
       "PlayerAhead": {

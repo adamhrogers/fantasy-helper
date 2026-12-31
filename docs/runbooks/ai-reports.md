@@ -77,6 +77,22 @@ gh workflow run deploy.yml
 
 To turn it back on, set it to `true` and deploy again.
 
+## Claude's own add of the day
+
+A separate switch, **off** until Adam approves the cost: about 3.4 cents a league each morning, so about $3 a month for three leagues (ADR 0067). It shares the $1 limit for each report date with Claude's words. To turn it on:
+
+```bash
+gh variable set FH_DAILY_PICKS --env prod --body true
+```
+
+```bash
+gh workflow run deploy.yml
+```
+
+To turn it off, set it to `false` and deploy again. To try it once on the laptop (PAID, and it doesn't ask): `uv run fh run daily --picks`.
+
+A missing pick leaves the report as it is and warns with `Claude's own add is missing in 1 league:` and the reason. Most reasons are in the table below. Its own is `the answer failed the checks`, with what failed: `unknown_player`, `no_reason`, `no_fact`, `unknown_fact`, `number` (it isn't in the question) or `name` (someone who isn't in it). Nothing to do, unless it repeats.
+
 ## When the words are missing
 
 The report is still the engine's, complete and graded. The run ends with a warning that says why:

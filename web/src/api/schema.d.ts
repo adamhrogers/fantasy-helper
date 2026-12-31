@@ -229,6 +229,56 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AgentPick
+         * @description Claude's own add of the day beside the numbers' (ADR 0067), as logged in the registry. It
+         *     was made before Claude heard any of the user's takes.
+         */
+        AgentPick: {
+            against: components["schemas"]["PickWhy"];
+            /** Confidence */
+            confidence: string;
+            /** Considered */
+            considered: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Hurt
+             * @default 0
+             */
+            hurt: number;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+            /**
+             * No Games
+             * @default 0
+             */
+            no_games: number;
+            numbers: components["schemas"]["PickedPlayer"];
+            /** Offered */
+            offered: number;
+            pick: components["schemas"]["PickedPlayer"];
+            /** Points */
+            points: boolean;
+            /** Reasons */
+            reasons: components["schemas"]["PickWhy"][];
+            /**
+             * Recommendation Id
+             * Format: uuid
+             */
+            recommendation_id: string;
+            /**
+             * Unmatched
+             * @default 0
+             */
+            unmatched: number;
+        };
         /** Card */
         Card: {
             /** Body */
@@ -519,6 +569,7 @@ export interface components {
          */
         LeagueScreen: {
             adds?: components["schemas"]["FactAdds"] | null;
+            agent?: components["schemas"]["AgentPick"] | null;
             /**
              * Can Recalculate
              * @default false
@@ -767,6 +818,33 @@ export interface components {
             steals: number;
             /** Threes */
             threes: number;
+        };
+        /**
+         * PickWhy
+         * @description One of Claude's reasons, and the facts it points at, as Claude was given them.
+         */
+        PickWhy: {
+            /**
+             * Facts
+             * @default []
+             */
+            facts: string[];
+            /** Text */
+            text: string;
+        };
+        /** PickedPlayer */
+        PickedPlayer: {
+            /** Games */
+            games: number;
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Projected */
+            projected: number;
         };
         /** PlayerAhead */
         PlayerAhead: {

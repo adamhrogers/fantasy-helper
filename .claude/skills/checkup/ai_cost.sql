@@ -1,11 +1,11 @@
-/* What Claude has cost on the scheduled reports this month (Eastern). The Claude Console also
+/* What Claude has cost on the scheduled reports this month (Eastern), its own adds included. The Claude Console also
    counts previews and checks made on a laptop. */
 with clock as (select (now() at time zone 'America/New_York')::date as today),
 spent as (
   select coalesce(sum(cost_usd), 0) as total,
          count(distinct (app_run_id, league_id)) as reports
   from brain_attempts, clock
-  where purpose = 'report'
+  where purpose in ('report', 'pick')
     and (created_at at time zone 'America/New_York') >= date_trunc('month', today)
 )
 select

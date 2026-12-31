@@ -12,11 +12,12 @@ from sqlalchemy.orm import Session
 
 from fantasy_helper.brain.briefing import Briefing, brief
 from fantasy_helper.brain.draft import first_request, rewrite_request
-from fantasy_helper.brain.gateway import Outcome
+from fantasy_helper.brain.gateway import Attempt, BrainRequest, Outcome
 from fantasy_helper.brain.graph import WriterAttempt
 from fantasy_helper.brain.guardrails import RULES_VERSION
 from fantasy_helper.domain.brain_attempts import AttemptMatch, AttemptPurpose, BrainAttemptRecord
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.drafts import ReportDraft
 from fantasy_helper.domain.facts import DailyFactSheet, FactSheet, SheetKind
 from fantasy_helper.storage.repositories import brain_attempts
 from fantasy_helper.storage.repositories.brain_attempts import ReusableDraft
@@ -109,11 +110,10 @@ def attempt_record(
     seen: WriterAttempt,
     now: datetime,
 ) -> BrainAttemptRecord:
-    attempt, usage = seen.attempt, seen.attempt.usage
-    # A trace that wasn't sent throws the answer away, so the log says so too.
-    outcome = Outcome.TRACE_FAILED if attempt.trace_problem else attempt.outcome
-    return BrainAttemptRecord(
-        created_at=now,
+    return gateway_record(
+        seen.attempt,
+        seen.request,
+        number=seen.number,
         app_run_id=app_run_id,
         league_id=loaded.league_id,
         purpose=purpose,
@@ -121,11 +121,52 @@ def attempt_record(
         report_date=loaded.report_date,
         fact_sheet_id=loaded.sheet_id,
         sheet_hash=loaded.sheet_hash,
-        attempt_number=seen.number,
-        setup=seen.request.setup,
         model=model,
         effort=effort,
-        prompt_version=seen.request.prompt_version,
+        draft=seen.draft,
+        rules_version=RULES_VERSION,
+        rejections=seen.rejections,
+        now=now,
+    )
+
+
+def gateway_record(
+    attempt: Attempt,
+    request: BrainRequest,
+    *,
+    number: int,
+    app_run_id: UUID,
+    league_id: UUID,
+    purpose: AttemptPurpose,
+    report_kind: SheetKind,
+    report_date: date,
+    fact_sheet_id: UUID,
+    sheet_hash: str,
+    model: str,
+    effort: str,
+    rules_version: str,
+    rejections: dict[str, int] | None,
+    now: datetime,
+    draft: ReportDraft | None = None,
+) -> BrainAttemptRecord:
+    """One gateway attempt as the attempt log keeps it, whatever was asked."""
+    usage = attempt.usage
+    # A trace that wasn't sent throws the answer away, so the log says so too.
+    outcome = Outcome.TRACE_FAILED if attempt.trace_problem else attempt.outcome
+    return BrainAttemptRecord(
+        created_at=now,
+        app_run_id=app_run_id,
+        league_id=league_id,
+        purpose=purpose,
+        report_kind=report_kind,
+        report_date=report_date,
+        fact_sheet_id=fact_sheet_id,
+        sheet_hash=sheet_hash,
+        attempt_number=number,
+        setup=request.setup,
+        model=model,
+        effort=effort,
+        prompt_version=request.prompt_version,
         trace_id=attempt.run_id,
         request_id=attempt.request_id,
         outcome=outcome.value,
@@ -136,7 +177,7 @@ def attempt_record(
         cache_write_1h_tokens=usage.cache_write_1h_tokens if usage is not None else None,
         cost_usd=attempt.cost,
         cost_is_estimate=attempt.cost_is_estimate,
-        draft=seen.draft,
-        rules_version=RULES_VERSION,
-        rejections=seen.rejections if outcome is Outcome.OK else None,
+        draft=draft,
+        rules_version=rules_version,
+        rejections=rejections if outcome is Outcome.OK else None,
     )
