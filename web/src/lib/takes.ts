@@ -34,6 +34,11 @@ export interface Draft {
 
 export const NEW_DRAFT: Draft = { player: null, direction: null, lasts: null, sure: null, words: '', replaces: null };
 
+/** Whether there is anything in it that would be lost. */
+export function started(draft: Draft | null): boolean {
+  return draft !== null && Boolean(draft.player || draft.direction || draft.lasts || draft.sure || draft.replaces || draft.words.trim());
+}
+
 /** Changing one's mind starts from the take as it was. */
 export function draftFrom(take: Take): Draft {
   return {

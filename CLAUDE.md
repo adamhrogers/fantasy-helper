@@ -108,7 +108,7 @@ Every turn re-sends everything already in the conversation, so what a session lo
 7. **One ADR per architecture choice** in `docs/decisions/`: what, why, what was rejected.
 8. **Daily snapshots are never skipped or rewritten.** A missed day can't be recovered (ADR 0014).
 9. **One box score per player and game, for every league** (ADR 0022). Leagues differ only in their rules, read from each league's own settings. Never assume scoring from a platform, and never score from platform-reported points (those are only checks).
-10. **Never run `fh brain check`, or any other paid call** (`fh brain chat`, `fh brain draft`, `fh brain preview`, `fh run daily --ai` or `--picks`, `fh fixtures record --draft`). Only Adam runs those.
+10. **Never run `fh brain check`, or any other paid call** (`fh brain chat`, `fh brain draft`, `fh brain preview`, `fh run daily --ai` or `--picks`, `fh fixtures record --draft`, or a message in the app from an `fh serve` with `FH_CHAT` on). Only Adam runs those.
 11. **Never read `.env` files or print a secret.**
 12. **Never run `scripts/fh-prod.sh` or read prod secrets.** Give Adam the command to run. The one exception is `scripts/fh-sql.sh`, the read-only login, and only when Adam says yes ([SECURITY.md](SECURITY.md)).
 13. **Never merge a PR.** Adam merges.

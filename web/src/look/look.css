@@ -539,6 +539,9 @@
   position: fixed;
   inset: auto 0 0;
   z-index: 3;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
   padding: 10px 16px calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--bg);
@@ -552,7 +555,6 @@
   width: 100%;
   max-width: 38rem;
   height: 50px;
-  margin: 0 auto;
   border-radius: 25px;
   background: var(--raise);
   font-size: 17px;
@@ -2100,7 +2102,8 @@
 }
 
 .lk-label input,
-.lk-label textarea {
+.lk-label textarea,
+.lk-composer textarea {
   width: 100%;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -2111,12 +2114,14 @@
   font-weight: 400;
 }
 
-.lk-label textarea {
+.lk-label textarea,
+.lk-composer textarea {
   padding: 10px 12px;
   resize: vertical;
 }
 
-.lk-label ::placeholder {
+.lk-label ::placeholder,
+.lk-composer ::placeholder {
   color: var(--mute);
   opacity: 1;
 }
@@ -2261,4 +2266,108 @@
   justify-content: space-between;
   min-height: 44px;
   font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- the chat with Carter */
+
+.lk-chat-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.lk-chat-title .lk-muted {
+  font-weight: 400;
+}
+
+.lk .lk-turns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lk-turns > li,
+.lk-reply {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+/* The user's own words: their color, on their side. */
+.lk-said {
+  display: grid;
+  justify-items: end;
+  gap: 4px;
+  padding-left: 40px;
+}
+
+.lk-said p {
+  padding: 10px 14px;
+  border: 1px solid var(--me);
+  border-radius: 16px 16px 4px;
+}
+
+.lk-call {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lk-call b {
+  flex: 1;
+  min-width: 0;
+}
+
+.lk-first-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  text-align: left;
+}
+
+.lk-first-call {
+  display: grid;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lk-first .lk-note {
+  margin-top: 8px;
+}
+
+.lk-idea .lk-choice {
+  justify-self: start;
+  padding-inline: 14px;
+}
+
+.lk-composer {
+  display: grid;
+  flex: none;
+  gap: 8px;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.lk-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.lk-composer textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 30dvh;
 }

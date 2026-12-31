@@ -1,8 +1,11 @@
 import type { AuthClient } from './auth/types';
 import type { Api, ApiError } from './api/client';
 import type {
-AgentPick,   Card,
+  AgentPick,
+  Card,
   CategoryBar,
+  Chat,
+  ChatTurn,
   League,
   LeagueScreen,
   LockStarter,
@@ -24,7 +27,7 @@ import { vi } from 'vitest';
 export const LEAGUE_A: League = { id: '11111111-1111-4111-8111-111111111111', name: 'Test League A', platform: 'espn', format: 'points' };
 export const LEAGUE_B: League = { id: '22222222-2222-4222-8222-222222222222', name: 'Test League B', platform: 'sleeper', format: 'lock_in' };
 
-export const ME: Me = { name: 'Test User', timezone: 'America/New_York', leagues: [LEAGUE_A, LEAGUE_B] };
+export const ME: Me = { name: 'Test User', timezone: 'America/New_York', leagues: [LEAGUE_A, LEAGUE_B], chat: false };
 
 /** 10:00 on 2026-11-16 in New York. */
 export const NOW = new Date('2026-11-16T15:00:00Z');
@@ -95,6 +98,8 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
     saveTake: vi.fn(async () => ok(take(1))),
     findPlayers: vi.fn(async () => ok({ players: [] })),
     playerNumbers: vi.fn(async () => ok(NUMBERS)),
+    chat: vi.fn(async () => ok(chat([]))),
+    say: vi.fn(async () => fail('server')),
     pushPublicKey: vi.fn(async () => ok({ public_key: PUSH_KEY })),
     saveSubscription: vi.fn(async (body: { endpoint: string }) => ok({ endpoint: body.endpoint })),
     removeSubscription: vi.fn(async () => ok(null)),
@@ -110,6 +115,8 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
     saveTake: ReturnType<typeof vi.fn>;
     findPlayers: ReturnType<typeof vi.fn>;
     playerNumbers: ReturnType<typeof vi.fn>;
+    chat: ReturnType<typeof vi.fn>;
+    say: ReturnType<typeof vi.fn>;
     pushPublicKey: ReturnType<typeof vi.fn>;
     saveSubscription: ReturnType<typeof vi.fn>;
     removeSubscription: ReturnType<typeof vi.fn>;
@@ -172,6 +179,27 @@ export function take(n: number, overrides: Partial<Take> = {}): Take {
   return {
     id: id(9000 + n), player_id: id(n), player_name: `Player ${n}`, espn_id: null, direction: 'beat', horizon_days: null, conviction: 4,
     text: 'His minutes went up', created_at: '2026-11-04T15:00:00Z', window_end: '2027-04-11T19:30:00Z', supersedes_id: null, superseded_by_id: null, ...overrides,
+  };
+}
+
+export const chat = (turns: ChatTurn[], overrides: Partial<Chat> = {}): Chat => ({ turns, today_usd: 0.12, day_limit_usd: 0.75, month_usd: 1.5, month_limit_usd: 15, ...overrides });
+
+/** A message to Carter, answered with an add it had made before reading it. */
+export function chatTurn(n: number, overrides: Partial<ChatTurn> = {}): ChatTurn {
+  const person = (m: number, name: string) => ({ id: id(m), name, espn_id: null });
+  const said = (text: string) => ({ text, facts: [`The fact behind: ${text}`] });
+  const call = { does: 'add' as const, words: 'Add Hunch Player, drop Bench Player', player: person(501, 'Hunch Player'), drop: person(502, 'Bench Player') };
+  return {
+    id: id(9000 + n),
+    created_at: '2026-11-16T14:30:00Z',
+    message: `Message ${n}`,
+    status: 'answered',
+    first: { call, confidence: 'medium', view: said('He starts now.'), reasons: [said('More minutes.')], against: said('One good week.') },
+    reply: { call, confidence: 'high', answer: said(`Answer ${n}.`), case_for: said('You are right on his role.'), case_against: said('He may cool off.'), changed_because: null, agrees: 'partly', take: null },
+    note: null,
+    facts: [],
+    missing: [],
+    ...overrides,
   };
 }
 

@@ -89,6 +89,16 @@
         "title": "AgentPick",
         "type": "object"
       },
+      "Agreement": {
+        "enum": [
+          "yes",
+          "partly",
+          "no",
+          "no_opinion_given"
+        ],
+        "title": "Agreement",
+        "type": "string"
+      },
       "Card": {
         "additionalProperties": false,
         "properties": {
@@ -273,6 +283,374 @@
         ],
         "title": "CategoryBoard",
         "type": "object"
+      },
+      "ChatCallOut": {
+        "additionalProperties": false,
+        "description": "A choice Carter made: what to do, and with whom.",
+        "properties": {
+          "does": {
+            "enum": [
+              "add",
+              "drop",
+              "start",
+              "trade",
+              "stay"
+            ],
+            "title": "Does",
+            "type": "string"
+          },
+          "drop": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "player": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatPersonOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "words": {
+            "title": "Words",
+            "type": "string"
+          }
+        },
+        "required": [
+          "does",
+          "words",
+          "player",
+          "drop"
+        ],
+        "title": "ChatCallOut",
+        "type": "object"
+      },
+      "ChatFirstOut": {
+        "additionalProperties": false,
+        "description": "Carter's own call, made and saved before it read the message or the user's takes.",
+        "properties": {
+          "against": {
+            "$ref": "#/components/schemas/SaidPart"
+          },
+          "call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatCallOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/Confidence"
+          },
+          "reasons": {
+            "items": {
+              "$ref": "#/components/schemas/SaidPart"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "view": {
+            "$ref": "#/components/schemas/SaidPart"
+          }
+        },
+        "required": [
+          "call",
+          "confidence",
+          "view",
+          "reasons",
+          "against"
+        ],
+        "title": "ChatFirstOut",
+        "type": "object"
+      },
+      "ChatIn": {
+        "additionalProperties": false,
+        "properties": {
+          "league_id": {
+            "format": "uuid",
+            "title": "League Id",
+            "type": "string"
+          },
+          "message": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "league_id",
+          "message"
+        ],
+        "title": "ChatIn",
+        "type": "object"
+      },
+      "ChatOut": {
+        "additionalProperties": false,
+        "description": "The latest subjects in one league, oldest first, and what the chat has cost in every\nleague, in US dollars.",
+        "properties": {
+          "day_limit_usd": {
+            "title": "Day Limit Usd",
+            "type": "number"
+          },
+          "month_limit_usd": {
+            "title": "Month Limit Usd",
+            "type": "number"
+          },
+          "month_usd": {
+            "title": "Month Usd",
+            "type": "number"
+          },
+          "today_usd": {
+            "title": "Today Usd",
+            "type": "number"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTurnOut"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "turns",
+          "today_usd",
+          "day_limit_usd",
+          "month_usd",
+          "month_limit_usd"
+        ],
+        "title": "ChatOut",
+        "type": "object"
+      },
+      "ChatPersonOut": {
+        "additionalProperties": false,
+        "properties": {
+          "espn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espn Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "espn_id"
+        ],
+        "title": "ChatPersonOut",
+        "type": "object"
+      },
+      "ChatReplyOut": {
+        "additionalProperties": false,
+        "properties": {
+          "agrees": {
+            "$ref": "#/components/schemas/Agreement"
+          },
+          "answer": {
+            "$ref": "#/components/schemas/SaidPart"
+          },
+          "call": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatCallOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "case_against": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaidPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "case_for": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaidPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changed_because": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SaidPart"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "confidence": {
+            "$ref": "#/components/schemas/Confidence"
+          },
+          "take": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatTakeOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "case_for",
+          "case_against",
+          "answer",
+          "call",
+          "confidence",
+          "changed_because",
+          "agrees",
+          "take"
+        ],
+        "title": "ChatReplyOut",
+        "type": "object"
+      },
+      "ChatTakeOut": {
+        "additionalProperties": false,
+        "description": "Something the user said that sounds like a take. Not saved: that is the user's to do.",
+        "properties": {
+          "player": {
+            "$ref": "#/components/schemas/ChatPersonOut"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "player",
+          "text"
+        ],
+        "title": "ChatTakeOut",
+        "type": "object"
+      },
+      "ChatTurnOut": {
+        "additionalProperties": false,
+        "description": "One message to Carter and what has come of it so far.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatFirstOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatReplyOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/TurnStatus"
+          }
+        },
+        "required": [
+          "id",
+          "created_at",
+          "message",
+          "status",
+          "first",
+          "reply",
+          "note",
+          "facts",
+          "missing"
+        ],
+        "title": "ChatTurnOut",
+        "type": "object"
+      },
+      "Confidence": {
+        "description": "How sure the writer is of its explanation. Words, never a number.",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "title": "Confidence",
+        "type": "string"
       },
       "DayGames": {
         "additionalProperties": false,
@@ -1324,6 +1702,10 @@
       "Me": {
         "additionalProperties": false,
         "properties": {
+          "chat": {
+            "title": "Chat",
+            "type": "boolean"
+          },
           "leagues": {
             "items": {
               "$ref": "#/components/schemas/LeagueOut"
@@ -1343,7 +1725,8 @@
         "required": [
           "name",
           "timezone",
-          "leagues"
+          "leagues",
+          "chat"
         ],
         "title": "Me",
         "type": "object"
@@ -2191,6 +2574,29 @@
         "title": "RunningTotals",
         "type": "object"
       },
+      "SaidPart": {
+        "additionalProperties": false,
+        "description": "One checked sentence or two, with the facts it rests on, word for word.",
+        "properties": {
+          "facts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Facts",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "facts"
+        ],
+        "title": "SaidPart",
+        "type": "object"
+      },
       "ScreenMode": {
         "description": "Which of the three layouts the league gets.",
         "enum": [
@@ -2882,6 +3288,18 @@
         "title": "TotalsPoint",
         "type": "object"
       },
+      "TurnStatus": {
+        "enum": [
+          "open",
+          "answered",
+          "asked_back",
+          "facts_only",
+          "over_limit",
+          "failed"
+        ],
+        "title": "TurnStatus",
+        "type": "string"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -2954,6 +3372,114 @@
         "summary": "Livez",
         "tags": [
           "ops"
+        ]
+      }
+    },
+    "/v1/chat": {
+      "get": {
+        "description": "The latest talk about one league, and the month's cost. An answer still on its way shows\nwhat is saved of it so far, so the app asks again until it's done.",
+        "operationId": "read_chat_v1_chat_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "league_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "League Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Chat",
+        "tags": [
+          "chat"
+        ]
+      }
+    },
+    "/v1/chat/{turn_id}": {
+      "put": {
+        "description": "Send Carter a message and wait for the answer, which can take minutes. The app makes the\nid, so a retry gets the same answer and pays once. PAID, up to the chat's own limits.",
+        "operationId": "say_v1_chat__turn_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "turn_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Turn Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatTurnOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Say",
+        "tags": [
+          "chat"
         ]
       }
     },

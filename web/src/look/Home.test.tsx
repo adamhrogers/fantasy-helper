@@ -216,16 +216,16 @@ describe('a league whose calls are on hold', () => {
   });
 });
 
-describe('Claude’s own add', () => {
-  const region = () => within(screen.getByRole('region', { name: 'Claude’s own add' }));
+describe('Carter’s own add', () => {
+  const region = () => within(screen.getByRole('region', { name: 'Carter’s own add' }));
 
   it('shows its pick beside the numbers’, then why, the case against and who it chose from', async () => {
     const { user } = await open({ agent: agentPick() });
     expect(region().getByText('The numbers alone say Volume Player: 92.0 projected points in 4 games.')).toBeInTheDocument();
-    await user.click(region().getByRole('button', { name: 'Claude would add Hunch Player, 80.5 projected points in 3 games, medium confidence' }));
+    await user.click(region().getByRole('button', { name: 'Carter would add Hunch Player, 80.5 projected points in 3 games, medium confidence' }));
     expect(region().getByText('The starter ahead of him is out.')).toBeInTheDocument();
     expect(region().getByText('He plays one game fewer.')).toBeInTheDocument();
-    expect(region().getByText(/Claude chose from 12 of the 140 free agents who have played this season: .*Left out: 31 listed out, 2 with no game in those days\. It picked before hearing your takes/)).toBeInTheDocument();
+    expect(region().getByText(/Carter chose from 12 of the 140 free agents who have played this season: .*Left out: 31 listed out, 2 with no game in those days\. It picked before hearing your takes/)).toBeInTheDocument();
     expect(region().queryByText(/averages 31 minutes/)).toBeNull();
     await user.click(region().getByRole('button', { name: 'Show the facts behind this' }));
     expect(region().getByText('Teammate Starting Player: out (Knee), averages 31 minutes.')).toBeInTheDocument();
@@ -236,21 +236,21 @@ describe('Claude’s own add', () => {
     const { user } = await open({ agent: agentPick({ numbers: both, points: false, offered: 1, considered: 1, hurt: 0, no_games: 0 }), adds: { allowed: 4, left: 0 } });
     expect(region().getByText('The numbers alone say the same player.')).toBeInTheDocument();
     expect(region().getByText('You have no adds left this week.')).toBeInTheDocument();
-    await user.click(region().getByRole('button', { name: /^Claude would add Hunch Player, 80.5 projected category score/ }));
-    expect(region().getByText(/Claude chose from 1 free agent who has played this season\. It picked.*hasn’t been tested for categories/)).toBeInTheDocument();
+    await user.click(region().getByRole('button', { name: /^Carter would add Hunch Player, 80.5 projected category score/ }));
+    expect(region().getByText(/Carter chose from 1 free agent who has played this season\. It picked.*hasn’t been tested for categories/)).toBeInTheDocument();
   });
 
   it('says so when a player in it is listed', async () => {
     const agent = agentPick();
     await open({ agent, listed: { [agent.pick.player_id]: 'day_to_day', [agent.numbers.player_id]: 'day_to_day' } });
     expect(region().getByText('Day to day')).toBeInTheDocument();
-    expect(region().getByRole('button', { name: /^Claude would add Hunch Player \(day to day\),/ })).toBeInTheDocument();
+    expect(region().getByRole('button', { name: /^Carter would add Hunch Player \(day to day\),/ })).toBeInTheDocument();
     expect(region().getByText(/^The numbers alone say Volume Player \(day to day\):/)).toBeInTheDocument();
   });
 
   it('is left out of a morning without one', async () => {
     await open({});
-    expect(screen.queryByRole('region', { name: 'Claude’s own add' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Carter’s own add' })).toBeNull();
   });
 });
 
@@ -308,7 +308,7 @@ describe('moves', () => {
     const { user } = await open();
     const moves = screen.getByRole('region', { name: 'Moves' });
     expect(within(moves).getByRole('img', { name: '3 of 4 adds left' })).toBeInTheDocument();
-    const pick = within(moves).getByRole('button', { name: 'Add Added Player1, drop Dropped Player1, +12.4 points. Claude’s pick' });
+    const pick = within(moves).getByRole('button', { name: 'Add Added Player1, drop Dropped Player1, +12.4 points. Carter’s pick' });
     expect(screen.queryByText('He plays twice more.')).toBeNull();
     await user.click(pick);
     expect(screen.getByText('He plays twice more.')).toBeInTheDocument();
@@ -326,7 +326,7 @@ describe('moves', () => {
     expect(screen.queryByText(/confidence/)).toBeNull();
   });
 
-  it('says a later pick of Claude’s counts on the ones above it, as its card does', async () => {
+  it('says a later pick of Carter’s counts on the ones above it, as its card does', async () => {
     const { user } = await open({ moves: [move(1), move(2)] });
     await user.click(screen.getByRole('button', { name: /Added Player1/ }));
     expect(screen.queryByText(/being made first/)).toBeNull();
@@ -420,16 +420,16 @@ describe('More', () => {
     expect(within(sheet).getByRole('status')).toHaveTextContent('Added Mon by Third Team.');
   });
 
-  it('shows Claude’s words, and has no Claude tab on a day without them', async () => {
+  it('shows Carter’s words, and has no Carter tab on a day without them', async () => {
     const { user } = await open();
-    const sheet = await openMore(user, 'Claude');
+    const sheet = await openMore(user, 'Carter');
     expect(sheet).toHaveTextContent('You lead and it is close.');
     expect(sheet).toHaveTextContent('A good night.');
   });
 
-  it('hides Claude’s tab on a day without Claude', async () => {
+  it('hides Carter’s tab on a day without its words', async () => {
     const { user } = await open({ summary: null, recap: null });
-    expect(within(await openMore(user)).queryByRole('button', { name: 'Claude' })).toBeNull();
+    expect(within(await openMore(user)).queryByRole('button', { name: 'Carter' })).toBeNull();
   });
 
   it('shows any card it has no drawing for, and no such tab when there is none', async () => {
