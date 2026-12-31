@@ -1,8 +1,9 @@
 """The question for Claude's own add of the day (ADR 0067): which free agents are on offer, and
 what is known about each this morning.
 
-It is the question the paid tests asked (74 adds, 2026-12-28), and it never reads the user's takes:
-the pick has to be Claude's own before it hears his.
+It is the question the paid tests asked (74 adds, 2026-12-28), except that a day to day player's
+projected games count at his chance of playing, as everywhere else in the app (ADR 0063). It never
+reads the user's takes: the pick has to be Claude's own before it hears them.
 
 Everything is in the league's own value (`engine.recap.GameValue`), counted so a game he misses is
 0: fantasy points, or a categories league's index above an empty box score.
@@ -22,7 +23,7 @@ from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.domain.stats import StatLine
 from fantasy_helper.engine.recap import GameValue
 from fantasy_helper.engine.scoring import projected_points
-from fantasy_helper.facts.availability import SITTING
+from fantasy_helper.facts.availability import SITTING, chances_to_play
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
 from fantasy_helper.storage.repositories import league_data, nba, news, players
@@ -111,11 +112,18 @@ def load_pick(
     if not pool:
         return None
 
+    chances = chances_to_play(
+        session, league.season, {pid: InjuryStatus(status(pid)) for pid in pool},
+        before=today, box_scores=box_scores,
+    )  # fmt: skip
     book = ProjectionBook(session, snapshots, pool, set())
     games: dict[UUID, list[tuple[date, str, float | None]]] = {}  # None: nobody projects it
     for pid in pool:
         lines = [(day, foe, book.for_game(pid, day)) for day, foe in sorted(ahead[team(pid)])]
-        games[pid] = [(d, foe, None if line is None else projected(line)) for d, foe, line in lines]
+        games[pid] = [
+            (day, foe, None if line is None else projected(line) * chances[pid])
+            for day, foe, line in lines
+        ]
     total = {pid: sum(p or 0.0 for *_, p in games[pid]) for pid in pool}
 
     def form(pid: UUID) -> list[float]:
@@ -153,6 +161,14 @@ def load_pick(
 
     unit = "fantasy points" if value.is_points else "category score"
 
+    def marked_down(pid: UUID) -> str:
+        if chances[pid] == 1 or not total[pid]:
+            return ""
+        return (
+            f" These numbers already count each game at {chances[pid]:.0%} of its projection, "
+            f"because he is listed {status(pid).replace('_', ' ')} and may sit."
+        )
+
     def about(pid: UUID) -> list[str]:
         mine = [r for r in past[pid] if r.played]
         scores = [worth(stat_line(r)) for r in mine]
@@ -171,7 +187,7 @@ def load_pick(
         return [
             f"Team {team(pid)}. Status: {_health(health.get(pid, (ACTIVE, None)))}.",
             f"Projected {unit} from {_date(today)} to {_date(last)}: {total[pid]:.1f}, games: "
-            f"{len(games[pid])}. {days}.",
+            f"{len(games[pid])}. {days}.{marked_down(pid)}",
             f"This season: {_count(len(mine), 'game')}, {sum(scores) / len(scores):.1f} {unit} and "
             f"{sum(minutes) / len(minutes):.1f} minutes a game.",
             f"Last {_count(len(past[pid][-SHOWN_GAMES:]), 'team game')}, newest first ({unit}): "
