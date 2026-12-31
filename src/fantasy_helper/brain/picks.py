@@ -7,19 +7,16 @@ rewrite: the numbers' pick is always there. What no check can see is a claim in 
 app shows each reason with the facts it points at.
 """
 
-import re
-from collections import Counter
 from collections.abc import Iterable
 from datetime import date
 
 from fantasy_helper.brain.gateway import BrainRequest
-from fantasy_helper.brain.guardrails import fold
+from fantasy_helper.brain.grounding import Grounding
 from fantasy_helper.brain.prompts import RenderedPrompt, render
 from fantasy_helper.domain.picks import (
     CheckedPick,
     CheckedReason,
     PickAnswer,
-    PickReason,
     PickSheet,
     PickVerdict,
 )
@@ -49,7 +46,6 @@ MISSING_NEWS = (
     "News: some players' newest notes weren't fetched this morning, so something recent may be "
     "missing."
 )
-_NUMBER = re.compile(r"(?<![A-Za-z\d.])\d+(?:\.\d+)?")
 
 
 def _day(day: date) -> str:
@@ -79,41 +75,18 @@ def pick_request(sheet: PickSheet, run_id: str, league: str) -> BrainRequest:
     )  # fmt: skip
 
 
-def _numbers(text: str) -> set[float]:
-    return {float(n) for n in _NUMBER.findall(text)}
-
-
 def check(answer: PickAnswer, sheet: PickSheet, *, known_players: Iterable[str]) -> PickVerdict:
     """`known_players`: every player's name the database has, to catch one the facts don't name."""
     facts = PATTERNS | {f.id: f.text for f in sheet.facts()}
-    given = pick_prompt(sheet).text
-    numbers, names = _numbers(given), fold(given).casefold()
-    strangers = [n for k in known_players if (n := fold(k).casefold().strip()) and n not in names]
-    problems: Counter[str] = Counter()
+    ground = Grounding(pick_prompt(sheet).text, facts, known_players=known_players)
     option = next((o for o in sheet.options if o.id == answer.pick), None)
     if option is None:
-        problems["unknown_player"] += 1
+        ground.wrong("unknown_player", "That id isn't on offer.")
     if not answer.reasons:
-        problems["no_reason"] += 1
-    loose = 0
-
-    def read(reason: PickReason) -> CheckedReason:
-        nonlocal loose
-        cited = [facts[i] for i in dict.fromkeys(reason.facts) if i in facts]
-        problems["unknown_fact"] += sum(i not in facts for i in reason.facts)
-        problems["no_fact"] += not reason.facts
-        said = _numbers(reason.text)
-        problems["number"] += len(said - numbers)
-        loose += len((said & numbers) - _numbers(" ".join(cited)))
-        text = fold(reason.text).casefold()
-        problems["name"] += any(
-            n in text and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", text) for n in strangers
-        )
-        return CheckedReason(" ".join(reason.text.split()), tuple(cited))
-
-    reasons = tuple(read(r) for r in answer.reasons[:MOST_REASONS])
-    against = read(answer.against)
-    found = {kind: n for kind, n in sorted(problems.items()) if n}
+        ground.wrong("no_reason", "There is no reason.")
+    reasons = tuple(CheckedReason(*ground.read(r)) for r in answer.reasons[:MOST_REASONS])
+    against = CheckedReason(*ground.read(answer.against))
+    found = ground.found()
     if option is None or found:
         return PickVerdict(None, found)
-    return PickVerdict(CheckedPick(option, reasons, against, answer.confidence, loose), {})
+    return PickVerdict(CheckedPick(option, reasons, against, answer.confidence, ground.loose), {})

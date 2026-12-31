@@ -13,7 +13,7 @@ It is for Adam first, then a few friends, then paying users for the 2027-28 seas
 The reports are the first deliverable, not the finish line. The goal is **a chat buddy** to talk to at any time about players, moves and opinions. It remembers what it's told, and the grading keeps it honest ([roadmap, "The buddy"](docs/roadmap.md#the-buddy-a-chat-you-can-talk-to-all-the-time-stated-2026-11-15-placement-proposed)).
 
 - The buddy doesn't just agree. It says so when the facts point the other way.
-- An opinion becomes a gradable take only after the user confirms it. The chat never writes to the call log.
+- An opinion becomes a gradable take only after the user confirms it. The user's opinions never go in the call log. Carter's own adds do, made before it reads those opinions (ADR 0071).
 - Reports will be shaped by each user later. Until then, keep building them from cards the app can draw without knowing each kind.
 
 ## Principles

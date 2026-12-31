@@ -302,6 +302,7 @@ def test_the_cost_query_adds_up_this_month(engine: Engine) -> None:
     (row,) = query(engine, "ai_cost")
 
     assert (row["usd_this_month"], row["reports"]) == (Decimal("0.06"), 1)
+    assert row["chat_usd_this_month"] == Decimal("0.00")
     assert row["usd_per_report"] == Decimal("0.060")
     assert row["usd_month_at_this_pace"] >= Decimal("0.06")
 
