@@ -116,6 +116,7 @@ COLUMNS_ADDED_AT: dict[tuple[str, str], str] = {
     ("brain_attempts", "rules_version"): "0012",
     ("brain_attempts", "rejections"): "0012",
     ("takes", "season"): "0015",
+    ("reports", "saved_week"): "0016",
 }
 
 # Every other table, and how it comes back (all of it from the raw store, by `fh ingest`, or the

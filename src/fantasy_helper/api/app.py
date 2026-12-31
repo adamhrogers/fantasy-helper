@@ -1,9 +1,10 @@
 """The app: routes, sign-in and one pooled database engine per process (ADR 0020, 0029)."""
 
 import json
+from collections import defaultdict
 from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -17,15 +18,18 @@ from sqlalchemy.orm import Session
 from fantasy_helper import __version__
 from fantasy_helper.api import schemas
 from fantasy_helper.api.auth import AuthError, TokenVerifier, supabase_verifier
+from fantasy_helper.api.limits import PerUserLimit
 from fantasy_helper.config import Settings
 from fantasy_helper.config.settings import origins
 from fantasy_helper.domain._base import utc_now
+from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.league import LineupMode, ScoringType
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.stats import Stat
 from fantasy_helper.domain.takes import SavedTake, Take
 from fantasy_helper.domain.users import User
 from fantasy_helper.facts import player_numbers
+from fantasy_helper.facts.weekly import TeamWeek
 from fantasy_helper.identity import search
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.db import make_engine
@@ -34,6 +38,7 @@ from fantasy_helper.storage.repositories import (
     league_data,
     leagues,
     nba,
+    players,
     push_subscriptions,
     reports,
     takes,
@@ -189,6 +194,78 @@ def record_lock(body: schemas.LockIn, user: CurrentUser, session: DbSession) -> 
 def remove_lock(body: schemas.LockIn, user: CurrentUser, session: DbSession) -> None:
     """Undo a tap. Nothing to undo is not an error, and another user's lock is never touched."""
     game_locks.unlock(session, user.id, body.league_id, body.player_id, body.game_id)
+
+
+# Far more than a person changing their mind needs, and little work for the server.
+RECALCULATIONS = (20, 60.0)  # calls, seconds
+
+
+@router.post("/v1/recalculate", response_model=schemas.RecalculateOut, tags=["app"])
+def recalculate(
+    body: schemas.RecalculateIn, request: Request, user: CurrentUser, session: DbSession
+) -> schemas.RecalculateOut:
+    """The matchup of one of the user's daily reports, worked out again with the locks tapped since
+    and without the games they say a player will miss (ADR 0064). Saves nothing."""
+    # Imported here: it brings the whole daily run with it, which opening the app must not wait
+    # for (ADR 0059).
+    from fantasy_helper.pipeline import what_if
+
+    if not request.app.state.recalculations.allow(user.id):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too many recalculations")
+    saved = reports.saved_week(session, user.id, body.report_id)
+    if saved is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such report")
+    week = what_if.load_week(saved.week)
+    if week is None or saved.screen is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "this report can't be recalculated")
+    taps: dict[UUID, list[UUID]] = defaultdict(list)
+    since = datetime.combine(week.week_start, time(0), NBA_TIMEZONE)
+    for lock in game_locks.for_league_since(session, saved.league_id, since):
+        taps[lock.player_id].append(lock.game_id)
+    try:
+        result = what_if.recalculate(
+            week, saved.screen.locks, taps, {(m.player_id, m.day) for m in body.missed}
+        )
+    except what_if.UnknownGameError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    before, after, opponent = result.before.matchup, result.after.matchup, week.opponent
+    if before is None or after is None or opponent is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "this report can't be recalculated")
+    # The players as saved, so a missed game still says what it would have been worth.
+    settled = {
+        p.player_id
+        for team in (result.week.mine, result.week.opponent)
+        if team is not None
+        for p in team.players
+        if p.locked_points is not None
+    }
+    ids = [p.player_id for team in (week.mine, opponent) for p in team.players]
+    espn_ids = players.external_ids(session, ids, "espn")
+
+    def ahead(team: TeamWeek) -> list[schemas.PlayerAhead]:
+        return [
+            schemas.PlayerAhead(
+                player_id=p.player_id,
+                name=p.name,
+                espn_id=espn_ids.get(p.player_id),
+                games=[
+                    schemas.GameAhead(
+                        day=day, points=round(game.mean, 1), chance=game.play_probability
+                    )
+                    for day, game in p.week.games
+                ],
+            )
+            for p in sorted(team.active, key=lambda p: (-p.per_game, p.name))
+            if p.week.games and p.player_id not in settled
+        ]
+
+    return schemas.RecalculateOut(
+        before=before,
+        after=after,
+        totals=result.after.totals,
+        mine=ahead(week.mine),
+        theirs=ahead(opponent),
+    )
 
 
 def _take_out(saved: SavedTake) -> schemas.TakeOut:
@@ -367,11 +444,12 @@ def create_app(
     app.state.verifier = verifier or (
         supabase_verifier(settings.supabase_url) if settings.supabase_url else None
     )
+    app.state.recalculations = PerUserLimit(*RECALCULATIONS)
     app.state.vapid_public_key = settings.vapid_public_key
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins(settings),
-        allow_methods=["GET", "PUT", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
         allow_credentials=False,  # tokens travel in a header, never a cookie
         max_age=600,
