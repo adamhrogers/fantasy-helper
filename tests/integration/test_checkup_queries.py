@@ -294,14 +294,16 @@ def test_the_cost_query_adds_up_this_month(engine: Engine) -> None:
         engine,
         attempt(sheet, app_run_id=run, created_at=now, cost_usd=Decimal("0.02")),
         attempt(sheet, app_run_id=run, created_at=now, attempt_number=2, cost_usd=Decimal("0.01")),
+        attempt(sheet, app_run_id=run, created_at=now, purpose="pick", cost_usd=Decimal("0.03")),
+        attempt(sheet, created_at=now, purpose="preview", cost_usd=Decimal("7")),
         attempt(sheet, created_at=now - timedelta(days=40), cost_usd=Decimal("5")),
     )
 
     (row,) = query(engine, "ai_cost")
 
-    assert (row["usd_this_month"], row["reports"]) == (Decimal("0.03"), 1)
-    assert row["usd_per_report"] == Decimal("0.030")
-    assert row["usd_month_at_this_pace"] >= Decimal("0.03")
+    assert (row["usd_this_month"], row["reports"]) == (Decimal("0.06"), 1)
+    assert row["usd_per_report"] == Decimal("0.060")
+    assert row["usd_month_at_this_pace"] >= Decimal("0.06")
 
 
 def test_the_runs_query_lists_what_did_not_simply_succeed(engine: Engine) -> None:

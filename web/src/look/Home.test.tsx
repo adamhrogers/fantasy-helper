@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LeagueScreen, ReportDocument, ReportsOut } from '../api/types';
 import { App } from '../App';
-import { card, fail, fakeApi, fakeAuth, LEAGUE_A, LEAGUE_B, ME, move, night, ok, pointsScreen, report, reports, seasonView } from '../test-fixtures';
+import { agentPick, card, fail, fakeApi, fakeAuth, LEAGUE_A, LEAGUE_B, ME, move, night, ok, pointsScreen, report, reports, seasonView } from '../test-fixtures';
 
 /** 9:00 AM on Thursday 2026-11-05 in New York: the morning `pointsScreen` was built for. */
 const THURSDAY = new Date('2026-11-05T14:00:00Z');
@@ -213,6 +213,36 @@ describe('a league whose calls are on hold', () => {
     await open({ totals: null, matchup: null, moves: [], warnings: ['Today’s calls are on hold: a reason.'] });
     expect(screen.getByText('No forecast to show today.')).toBeInTheDocument();
     expect(screen.queryByText('No matchup to show this week.')).toBeNull();
+  });
+});
+
+describe('Claude’s own add', () => {
+  const region = () => within(screen.getByRole('region', { name: 'Claude’s own add' }));
+
+  it('shows its pick beside the numbers’, then why, the case against and who it chose from', async () => {
+    const { user } = await open({ agent: agentPick() });
+    expect(region().getByText('The numbers alone say Volume Player: 92.0 projected points in 4 games.')).toBeInTheDocument();
+    await user.click(region().getByRole('button', { name: 'Claude would add Hunch Player, 80.5 projected points in 3 games, medium confidence' }));
+    expect(region().getByText('The starter ahead of him is out.')).toBeInTheDocument();
+    expect(region().getByText('He plays one game fewer.')).toBeInTheDocument();
+    expect(region().getByText(/Claude chose from 12 of the 140 free agents who have played this season: .*Left out: 31 listed out, 2 with no game in those days\. It picked before hearing your takes/)).toBeInTheDocument();
+    expect(region().queryByText(/averages 31 minutes/)).toBeNull();
+    await user.click(region().getByRole('button', { name: 'Show the facts behind this' }));
+    expect(region().getByText('Teammate Starting Player: out (Knee), averages 31 minutes.')).toBeInTheDocument();
+  });
+
+  it('says when the numbers agree, when no add is left, and that categories are untested', async () => {
+    const both = agentPick().pick;
+    const { user } = await open({ agent: agentPick({ numbers: both, points: false, offered: 1, considered: 1, hurt: 0, no_games: 0 }), adds: { allowed: 4, left: 0 } });
+    expect(region().getByText('The numbers alone say the same player.')).toBeInTheDocument();
+    expect(region().getByText('You have no adds left this week.')).toBeInTheDocument();
+    await user.click(region().getByRole('button', { name: /^Claude would add Hunch Player, 80.5 projected category score/ }));
+    expect(region().getByText(/Claude chose from 1 free agent who has played this season\. It picked.*hasn’t been tested for categories/)).toBeInTheDocument();
+  });
+
+  it('is left out of a morning without one', async () => {
+    await open({});
+    expect(screen.queryByRole('region', { name: 'Claude’s own add' })).toBeNull();
   });
 });
 

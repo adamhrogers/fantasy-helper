@@ -127,6 +127,39 @@ class SeasonView(DomainModel):
     unmatched: int = Field(default=0, ge=0)  # played, but not matched to this league's platform
 
 
+class PickedPlayer(ScreenPlayer):
+    projected: float  # over the pick's days, in the league's own value
+    games: int = Field(ge=0)
+
+
+class PickWhy(DomainModel):
+    """One of Claude's reasons, and the facts it points at, as Claude was given them."""
+
+    text: str
+    facts: tuple[str, ...] = ()
+
+
+class AgentPick(DomainModel):
+    """Claude's own add of the day beside the numbers' (ADR 0067), as logged in the registry. It
+    was made before Claude heard any of the user's takes."""
+
+    recommendation_id: UUID
+    pick: PickedPlayer
+    numbers: PickedPlayer  # the most projected of the same players; the same one when they agree
+    points: bool  # `projected` is fantasy points; otherwise a categories league's score
+    day: date
+    last: date  # the last day that counts
+    confidence: str  # "low", "medium" or "high"
+    reasons: tuple[PickWhy, ...]
+    against: PickWhy
+    offered: int = Field(ge=1)  # how many Claude chose from
+    considered: int = Field(ge=1)  # free agents those were taken from
+    # Free agents who have played this season and couldn't be offered, and why.
+    hurt: int = Field(default=0, ge=0)
+    no_games: int = Field(default=0, ge=0)
+    unmatched: int = Field(default=0, ge=0)
+
+
 # ----------------------------------------------------------------------- last night
 
 
@@ -326,6 +359,7 @@ class LeagueScreen(DomainModel):
     adds: FactAdds | None = None
     moves: tuple[ScreenMove, ...] = ()  # Claude's first, then any it left out of the engine's plan
     season: SeasonView | None = None  # None: too early in the season, held, or it broke
+    agent: AgentPick | None = None  # Claude's own add of the day; None: switched off, or none made
     night: LastNight | None = None
     roster: tuple[RosterPlayer, ...] = ()
     # Everyone who was listed out, suspended or day to day that morning, on a team or not.

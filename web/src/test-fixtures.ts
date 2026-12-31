@@ -1,7 +1,7 @@
 import type { AuthClient } from './auth/types';
 import type { Api, ApiError } from './api/client';
 import type {
-  Card,
+AgentPick,   Card,
   CategoryBar,
   League,
   LeagueScreen,
@@ -210,6 +210,26 @@ export function seasonMove(n: number, overrides: Partial<SeasonMove> = {}): Seas
     add_last: [21, 63, 66],
     helps: [],
     costs: [],
+    ...overrides,
+  };
+}
+
+export function agentPick(overrides: Partial<AgentPick> = {}): AgentPick {
+  return {
+    recommendation_id: id(970),
+    pick: { player_id: id(540), name: 'Hunch Player', projected: 80.5, games: 3 },
+    numbers: { player_id: id(541), name: 'Volume Player', projected: 92, games: 4 },
+    points: true,
+    day: '2026-11-05',
+    last: '2026-11-11',
+    confidence: 'medium',
+    reasons: [{ text: 'The starter ahead of him is out.', facts: ['Teammate Starting Player: out (Knee), averages 31 minutes.'] }],
+    against: { text: 'He plays one game fewer.', facts: ['Projected fantasy points: 80.5, games: 3.'] },
+    offered: 12,
+    considered: 140,
+    hurt: 31,
+    no_games: 2,
+    unmatched: 0,
     ...overrides,
   };
 }
