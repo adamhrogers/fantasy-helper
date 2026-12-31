@@ -96,3 +96,4 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 ## Rejected
 ## Consequences   (optional)
 ```
+| [0075](0075-you-carter-and-the-numbers-on-one-scoreboard.md) | The user's adds, Carter's and the numbers' are scored on one question, at 7 days and since; takes are scored against the app's number that day |
