@@ -41,3 +41,19 @@ def test_every_other_command_still_comes_from_the_full_program() -> None:
     )
     for command in ("snapshot", "ingest", "run", "serve", "openapi"):
         assert command in out
+
+
+def test_the_chat_loads_its_modules_only_when_someone_writes() -> None:
+    out = run(
+        "import sys\n"
+        "from fantasy_helper.cli.serve import chat_service\n"
+        "from fantasy_helper.config import Settings\n"
+        "keys = dict(FH_ANTHROPIC_API_KEY='k', LANGSMITH_API_KEY='k', LANGSMITH_TRACING='true')\n"
+        "on = lambda **given: chat_service(Settings(_env_file=None, **given)) is not None\n"
+        "assert on(FH_CHAT='true', **keys)\n"
+        "assert not on(**keys)\n"  # off unless it says so
+        "for key in keys:\n"
+        "    assert not on(FH_CHAT='true', **{k: v for k, v in keys.items() if k != key})\n"
+        "print('LOADED', *sys.modules)\n"
+    )
+    assert not set(out.split("LOADED", 1)[1].split()) & set(NOT_FOR_THE_API)

@@ -225,7 +225,7 @@ describe('a lock-in league', () => {
     expect(sheet.queryByText(/Plays Fri/)).toBeNull();
     await user.click(sheet.getByRole('button', { name: 'Games' }));
     expect(sheet.getByRole('img', { name: 'You have 8, Rivals 7' })).toBeInTheDocument();
-    await user.click(sheet.getByRole('button', { name: 'Claude' }));
+    await user.click(sheet.getByRole('button', { name: 'Carter' }));
     expect(sheet.getByText('You lead and it is close.')).toBeInTheDocument();
   });
 });

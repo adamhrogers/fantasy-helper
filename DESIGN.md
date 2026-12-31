@@ -7,13 +7,14 @@ This describes the look approved on 2026-12-24: one screen per league, in `web/s
 ## Less text, more picture
 
 - **Show it before you write it.** Use a photo wherever a player appears, an icon for an action, and a graph or bar for a comparison.
-- **The main screen answers "what do I do?".** Reasons open with a tap on the thing they explain. Everything else goes under More, including Claude's summary.
+- **The main screen answers "what do I do?".** Reasons open with a tap on the thing they explain. Everything else goes under More, including Carter's summary.
 - **Bullets, not blocks of text.** A list of players or facts gets one bullet each, with at most one line above it.
 - **Matches are silent, mismatches are loud.** Never say that our totals agree with ESPN or Sleeper. When they don't, show both numbers.
 - **Warnings are one line** under the league's name, only when something needs care. A tap shows the rest.
 
 ## One screen per league
 
+- The bar at the bottom has More, and beside it Carter when the chat is on.
 - The league's real name is at the top, with its type under it ("ESPN Points", "Sleeper Lock-In"). The same name opens the league menu.
 - What matters most in that kind of league goes first:
 
@@ -29,7 +30,7 @@ This describes the look approved on 2026-12-24: one screen per league, in `web/s
 
 | Sign | Meaning |
 |---|---|
-| Blue | The user's team |
+| Blue | The user's team, and what the user said to Carter |
 | Red, beside blue | The opponent |
 | Green | Good: an add, ahead, winning a category |
 | Red, beside green | Bad: a drop, behind, losing a category |
@@ -46,7 +47,8 @@ This describes the look approved on 2026-12-24: one screen per league, in `web/s
 
 - Plain and short. Say what to do, then why.
 - While a week is still going, a category is "winning", "losing" or "tied". "Won" and "lost" are only for a finished week.
-- "Claude's pick" and "From the engine" are always told apart.
+- The agent is **Carter**, never Claude, wherever it speaks or picks. "Carter's pick" and "From the engine" are always told apart.
+- What Carter says can always be opened to the facts behind it.
 - Confidence is a word (low, medium, high), never a made-up percentage.
 - When something is missing, say what and why. Don't leave a gap, a zero or a check mark.
 - Dates and times are in the user's own time zone.

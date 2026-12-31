@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Api } from '../api/client';
-import type { GameDay, LocksOut, Me, ReportDocument, ReportsOut } from '../api/types';
+import type { ChatTake, GameDay, LocksOut, Me, ReportDocument, ReportsOut } from '../api/types';
 import type { LockActions } from '../components/LockControl';
 import { InstallHelp } from '../components/InstallHelp';
 import { LoadProblem } from '../components/Notices';
@@ -13,12 +13,15 @@ import { locksToDecide, lockWeek } from '../lib/locks';
 import { useOpenTime, useOpenTimeText } from '../lib/openTime';
 import type { EspnIds } from '../lib/players';
 import { movesToDo, record, screenOf, tenths } from '../lib/screen';
+import { NEW_DRAFT, started } from '../lib/takes';
+import { useChat } from '../useChat';
 import type { Resource } from '../useDashboard';
 import { useTakes } from '../useTakes';
 import { useWhatIf } from '../useWhatIf';
 import { usePush, type PushSetup } from '../usePush';
 import { AgentPick } from './AgentPick';
 import { Categories } from './Categories';
+import { Chat } from './Chat';
 import { HowItCouldEnd } from './HowItCouldEnd';
 import { LEAGUE_KEY, remember, remembered, type Theme } from './device';
 import { GamesLeft } from './GamesLeft';
@@ -243,6 +246,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const [more, setMore] = useState(false);
   const [takesOpen, setTakesOpen] = useState(false);
   const [sitting, setSitting] = useState(false); // the sheet that asks who won't play
+  const [chatOpen, setChatOpen] = useState(false);
   const takes = useTakes(api); // here, not in the sheet: see useTakes
   const openTime = useOpenTimeText();
   const notifications = usePush(api, push, current); // here, not in the menu: see usePush
@@ -251,8 +255,10 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   const closeMenu = useCallback(() => setMenu(false), []);
   const closeMore = useCallback(() => setMore(false), []);
   const closeTakes = useCallback(() => setTakesOpen(false), []);
+  const closeChat = useCallback(() => setChatOpen(false), []);
   const closeSitting = useCallback(() => setSitting(false), []);
   const pickButton = useRef<HTMLButtonElement>(null);
+  const chatButton = useRef<HTMLButtonElement>(null);
 
   // Back to the button that opened the sheet, once the page behind it can take focus again.
   const wasOpen = useRef(false);
@@ -260,6 +266,12 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
     if (wasOpen.current && !more) moreButton.current?.focus();
     wasOpen.current = more;
   }, [more]);
+
+  const chatWasOpen = useRef(false);
+  useEffect(() => {
+    if (chatWasOpen.current && !chatOpen && !takesOpen) chatButton.current?.focus();
+    chatWasOpen.current = chatOpen;
+  }, [chatOpen, takesOpen]);
 
   const takesWereOpen = useRef(false);
   useEffect(() => {
@@ -277,6 +289,19 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   // A refresh can bring a report with nothing for the sheet to show. Close it then, or the page
   // behind it would stay out of reach.
   if (more && !screen) setMore(false);
+  // A league that's only in a report can't be asked about.
+  const talksAbout = (me.chat && me.leagues.find((league) => league.id === entry?.id)) || null;
+  const chat = useChat(api, talksAbout?.id ?? null, chatOpen);
+  if (chatOpen && !talksAbout) setChatOpen(false);
+  const loadTakes = takes.load;
+  useEffect(() => {
+    if (chatOpen) void loadTakes(); // so the chat can say which of them is saved already
+  }, [chatOpen, loadTakes]);
+  const takeFrom = ({ player, text }: ChatTake) => {
+    takes.setDraft({ ...NEW_DRAFT, player: { ...player, team: null, positions: [] }, words: text });
+    setChatOpen(false);
+    setTakesOpen(true);
+  };
   const whatIf = useWhatIf(api, report, screen, lockActions.locks);
   if (sitting && !whatIf) setSitting(false);
   const week = entry && screen ? lockWeek(entry.id, screen, lockActions.locks, now) : null;
@@ -298,7 +323,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
   return (
     <ListedContext value={screen?.listed}>
       <div className="lk">
-        <div inert={more || takesOpen || sitting}>
+        <div inert={more || takesOpen || chatOpen || sitting}>
           <UpdateBar />
           <header className="lk-top">
             <button type="button" className="lk-plain lk-pick" ref={pickButton} aria-expanded={menu} onClick={() => setMenu(!menu)}>
@@ -381,15 +406,25 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
               </div>
             )}
           </main>
-          {screen && (
+          {(screen || talksAbout) && (
             <div className="lk-bottom">
-              <button type="button" className="lk-plain lk-more" ref={moreButton} aria-haspopup="dialog" onClick={() => setMore(true)}>
-                <Icon name="more" size={22} weight={3.4} /> More
-              </button>
+              {talksAbout && (
+                <button type="button" className="lk-plain lk-more" ref={chatButton} aria-haspopup="dialog" onClick={() => setChatOpen(true)}>
+                  <Icon name="claude" size={20} weight={2.4} /> Carter
+                </button>
+              )}
+              {screen && (
+                <button type="button" className="lk-plain lk-more" ref={moreButton} aria-haspopup="dialog" onClick={() => setMore(true)}>
+                  <Icon name="more" size={22} weight={3.4} /> More
+                </button>
+              )}
             </div>
           )}
         </div>
         {takesOpen && <Takes api={api} state={takes} league={me.leagues.find((league) => league.id === entry?.id) ?? null} now={now} timeZone={me.timezone} onClose={closeTakes} />}
+        {chatOpen && talksAbout && (
+          <Chat state={chat} league={talksAbout.name} takes={takes.takes} writing={started(takes.draft)} now={now} timeZone={me.timezone} onTake={takeFrom} onClose={closeChat} />
+        )}
         {sitting && whatIf && <WhatIfSheet whatIf={whatIf} opponent={opponent} onClose={closeSitting} />}
         {more && screen && report && <MoreSheet screen={screen} report={report} stale={state.state === 'stale'} locks={week} espnIds={espnIds} onClose={closeMore} />}
       </div>

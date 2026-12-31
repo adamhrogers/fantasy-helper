@@ -39,7 +39,17 @@ export type Swing = components['schemas']['Swing'];
 export type ScreenMove = components['schemas']['ScreenMove'];
 export type SeasonMove = components['schemas']['SeasonMove'];
 export type SeasonView = components['schemas']['SeasonView'];
-/** Claude's own add of the day, beside the numbers' (ADR 0067). */
+/** The latest talk with Carter about one league, and what the chat has cost (ADR 0073). */
+export type Chat = components['schemas']['ChatOut'];
+export type ChatTurn = components['schemas']['ChatTurnOut'];
+export type ChatFirst = components['schemas']['ChatFirstOut'];
+export type ChatReply = components['schemas']['ChatReplyOut'];
+export type ChatCall = components['schemas']['ChatCallOut'];
+export type ChatTake = components['schemas']['ChatTakeOut'];
+export type ChatBody = components['schemas']['ChatIn'];
+/** A sentence or two from Carter, and the facts it rests on. */
+export type SaidPart = components['schemas']['SaidPart'];
+/** Carter's own add of the day, beside the numbers' (ADR 0067). */
 export type AgentPick = components['schemas']['AgentPick'];
 export type PickedPlayer = components['schemas']['PickedPlayer'];
 export type PickWhy = components['schemas']['PickWhy'];
