@@ -206,3 +206,40 @@ def item_count(data: Any) -> int:
     if isinstance(data, dict) and isinstance(data.get("settings", {}).get("proTeams"), list):
         return len(data["settings"]["proTeams"])
     return 1
+
+
+# Undocumented, no login (first read 2026-12-31): every listed player with his body part, a comment
+# and the date ESPN expects him back.
+INJURIES = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/injuries"
+
+
+def injuries(client: httpx.Client) -> RawResponse:
+    return get_raw(client, source=SOURCE, dataset="injuries", url=INJURIES)
+
+
+def listed_injuries(data: Any) -> list[Any]:
+    """Every team's listed players in one list. Empty when the answer has another shape."""
+    teams = data.get("injuries") if isinstance(data, dict) else None
+    if not isinstance(teams, list):
+        return []
+    found = (team.get("injuries") for team in teams if isinstance(team, dict))
+    return [entry for listed in found if isinstance(listed, list) for entry in listed]
+
+
+def validate_injuries(data: Any) -> str | None:
+    """A quiet day in the off-season can list nobody, so an empty list is fine. A list in which
+    most players have no return date is not: the date is what this is saved for."""
+    if not isinstance(data, dict) or not isinstance(data.get("injuries"), list):
+        return "no injuries list"
+    listed = listed_injuries(data)
+    if data["injuries"] and not listed:
+        return "teams without any listed player"
+    dated = sum(1 for e in listed if isinstance(e, dict) and _return_date(e))
+    if dated * 2 < len(listed):
+        return f"only {dated} of {len(listed)} listed players have a return date"
+    return None
+
+
+def _return_date(entry: dict[str, Any]) -> Any:
+    details = entry.get("details")
+    return details.get("returnDate") if isinstance(details, dict) else None

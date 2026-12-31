@@ -180,5 +180,6 @@ def test_the_raw_bucket_lock_list_is_every_public_dataset_and_never_a_leagues_ow
     block = runbook.split("## Raw bucket: lock the public prefixes", 1)[1].split("```")[1]
     listed = {line for line in block.splitlines() if line.strip()}
     written = {f"{d.source}/{d.name}/" for d in (*DATASETS, STATE)} | {"/".join(MARKER) + "/"}
+    written.add("espn/injuries/")  # saved beside the set (pipeline/injuries.py)
     assert listed == written
     assert not any("leagues" in prefix for prefix in listed)
