@@ -5,8 +5,9 @@ Cloud Run jobs that agree with the setup script and the settings (ADR 0025)."""
 import re
 from pathlib import Path
 
+from fantasy_helper.brain.gateway import REQUEST_TIMEOUT_SECONDS, TRACE_ALLOWANCE_SECONDS
 from fantasy_helper.cli._common import REPORTED_EXIT
-from fantasy_helper.cli.run import JOB_SECONDS
+from fantasy_helper.cli.run import JOB_SECONDS, PICK_STEP_SECONDS
 from fantasy_helper.config import Settings
 
 ROOT = Path(__file__).parents[2]
@@ -355,6 +356,11 @@ def test_only_the_daily_job_gets_the_claude_and_langsmith_keys_and_the_switch() 
 
 def test_the_ai_step_knows_the_daily_jobs_real_time_limit() -> None:
     assert _deploy_calls()["daily"][3] == f"{JOB_SECONDS // 60}m"
+
+
+def test_two_slow_picks_leave_the_third_league_its_turn() -> None:
+    one_call = REQUEST_TIMEOUT_SECONDS + TRACE_ALLOWANCE_SECONDS
+    assert 3 * one_call <= PICK_STEP_SECONDS
 
 
 def test_the_api_moves_after_the_migration_and_nothing_makes_it_public_but_the_owner() -> None:

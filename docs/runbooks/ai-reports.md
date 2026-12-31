@@ -65,7 +65,7 @@ An EU LangSmith account also needs `LANGSMITH_ENDPOINT` on the daily job, which 
 
 ## Turn it off
 
-The engine's report carries on as before. Takes effect with the deploy:
+This stops Claude's words. The engine's report carries on as before. To stop every paid call, also turn off [Claude's own add](#claudes-own-add-of-the-day), which has its own switch. Takes effect with the deploy:
 
 ```bash
 gh variable set FH_DAILY_AI --env prod --body false
@@ -125,6 +125,6 @@ The report is still the engine's, complete and graded. The run ends with a warni
 | `timeout`, `server_error`, `rate_limited`, `connection_error` | Anthropic was slow or down | Nothing, unless it repeats |
 | `still failed the guardrails after the rewrite` | Both drafts broke a rule, such as typing a number | Tell Claude if it repeats: the prompt may need work |
 | `over_budget` | The $1 limit for that report date is used up | `fh brain costs` shows on what |
-| `out_of_time` | The engine's retries left too little of the job's 30 minutes | Nothing, unless it repeats |
+| `out_of_time` | The engine's retries left too little of the job's 30 minutes, or Claude's earlier answers were slow | Nothing, unless it repeats |
 | `trace_failed` or `halted` | A trace or a log row wasn't saved, so no more calls were made | Check LangSmith's status |
 | `tip-off passed before the picks could be logged` | The run was late, and a pick can't be logged after tip-off | Nothing |

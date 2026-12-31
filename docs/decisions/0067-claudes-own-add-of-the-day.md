@@ -14,7 +14,7 @@
 - **Both picks are one registry call** (`CallType.ADD_DROP`, key `ai:pick:<date>:add`), logged before the next tip. The baseline is the numbers' pick: the most projected of the same players. The row keeps everyone who was offered with projection, games and status, so other simple rules can be scored later.
 - **A rerun never pays twice.** It finds the logged pick and shows it again.
 - **Its own section in the app,** "Claude's own add": the pick, what the numbers alone say, and on tap the reasons, the case against and the facts behind them. It isn't on the HTML page.
-- **It runs last,** after the engine's report and Claude's words are saved. It shares the morning's $1 limit with the words, has 5 minutes, and can't fail a report.
+- **It runs last,** after the engine's report and Claude's words are saved. It shares the morning's $1 limit with the words, has up to 10 minutes, and can't fail a report.
 
 ## Why
 Adam wants reasoning beyond the numbers, both opinions shown, and a record of who was right (2026-12-27). The paid tests asked this question on 74 past mornings of this season:
@@ -54,4 +54,5 @@ It costs about 3.4 cents a pick, so about 10 cents a morning for three leagues, 
 
 ## Update, 2026-12-31: on in the cloud
 - **Adam approved the cost,** about $3 a month, so the deploy now defaults `FH_DAILY_PICKS` to true. The command line still defaults to off.
+- **The step has 10 minutes, not 5.** A call starts only when 200 seconds are left, so with 5 minutes every league had to start within the first 100 seconds, and one slow answer could cost the last league its pick. It still ends 3 minutes before the job's limit.
 - **Why before the scoreboard:** a morning without a logged pick can't be filled in later.

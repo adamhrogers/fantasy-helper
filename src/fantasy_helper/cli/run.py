@@ -218,7 +218,9 @@ def daily(
 # JOB_SECONDS is the daily job's --task-timeout in .github/workflows/deploy.yml (a test checks it).
 JOB_SECONDS = 30 * 60
 AI_STEP_SECONDS = 10 * 60
-PICK_STEP_SECONDS = 5 * 60  # Claude's own adds come after its words (ADR 0067)
+# Claude's own adds come after its words (ADR 0067). A call starts only if a whole one (180 seconds,
+# plus 20 for its trace) still fits, so this leaves the third league its turn after two slow ones.
+PICK_STEP_SECONDS = 10 * 60
 AFTER_AI_SECONDS = 3 * 60  # left for the page, the push, the run's log and starting `weekly`
 
 
