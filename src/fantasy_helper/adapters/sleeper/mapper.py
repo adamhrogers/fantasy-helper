@@ -210,19 +210,20 @@ def map_rosters(
 def map_standings(league: Any, rosters: Any) -> list[StandingsRecord]:
     """Each team's season points through the last scored week, or [] when it's unclear which weeks
     they cover: the two answers are fetched one after the other, and Sleeper could score a week in
-    between. Every team's games played must therefore be the weeks scored so far."""
+    between. The league's results must therefore add up to the weeks scored so far. They are added
+    up over the league because, with an odd number of teams, one has a bye each week."""
     settings = league.get("settings") or {}
     week = int(settings.get("last_scored_leg") or 0)
     if week < 1:
         return []
     weeks = week - int(settings.get("start_week") or 1) + 1
-    # A league that also plays the median counts two results a week.
-    games = weeks * (2 if settings.get("league_average_match") else 1)
-    records = []
+    results = len(rosters) - len(rosters) % 2
+    if settings.get("league_average_match"):  # every team also plays the median each week
+        results += len(rosters)
+    records, played = [], 0
     for roster in rosters:
         s = roster.get("settings") or {}
-        if sum(int(s.get(k) or 0) for k in ("wins", "losses", "ties")) != games:
-            return []
+        played += sum(int(s.get(k) or 0) for k in ("wins", "losses", "ties"))
         records.append(
             StandingsRecord(
                 team_external_id=str(roster["roster_id"]),
@@ -231,7 +232,7 @@ def map_standings(league: Any, rosters: Any) -> list[StandingsRecord]:
                 points_against=_season_points(s, "fpts_against"),
             )
         )
-    return records
+    return records if played == weeks * results else []
 
 
 def _season_points(settings: Any, name: str) -> float:

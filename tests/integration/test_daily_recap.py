@@ -678,9 +678,11 @@ def test_weekly_finals_are_the_standings_differences(session: Session) -> None:
     save_standings(session, world, 2, (700.0, 800.0))
     save_standings(session, world, 2, (750.5, 800.0))  # a later save replaces the week's
     save_standings(session, world, 4, (1500.0, 1600.0))  # week 3 was never saved
-    save_standings(session, world, 5, (1500.0, 1600.0))  # nothing gained: not a final
+    save_standings(session, world, 5, (1500.0, 1600.0))  # nobody gained: not a final
+    save_standings(session, world, 6, (1900.0, 1600.0))  # an empty lineup's 0 is a real final
     assert league_data.weekly_finals(session, world.league.id) == {
         (1, "1"): 400.5, (1, "2"): 390.0, (2, "1"): 350.0, (2, "2"): 410.0,
+        (6, "1"): 400.0, (6, "2"): 0.0,
     }  # fmt: skip
 
 

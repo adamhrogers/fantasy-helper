@@ -350,8 +350,9 @@ def _mismatch_card(sheet: DailySheet) -> Card | None:
         body = (
             f"Our count of week {m.week} doesn't agree with {platform}'s final for {differ} of "
             f"the {m.checked.total} teams. Ours counts each starter's game tapped as locked, else "
-            "his last game, so the likely cause is a lock that wasn't tapped (or was tapped on the "
-            "wrong game); otherwise a saved lineup or box score is off."
+            f"the last one he played. Likely causes: a lock that wasn't tapped (or was tapped on "
+            f"the wrong game), or an unlocked player who sat out his team's last game, which "
+            f"{platform}'s rules count as 0. Otherwise a saved lineup or box score is off."
         )
     else:
         title = f"Our numbers differ from {platform}'s for {when}"
