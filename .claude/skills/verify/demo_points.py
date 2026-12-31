@@ -16,6 +16,7 @@ from fantasy_helper.domain.facts import FactAdds, FactMatchup
 from fantasy_helper.domain.holds import Hold, held_line
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind
 from fantasy_helper.domain.screens import (
+    AgentPick,
     DayGames,
     DayStatus,
     GamesLeft,
@@ -23,6 +24,8 @@ from fantasy_helper.domain.screens import (
     LeagueScreen,
     Mark,
     MoveSource,
+    PickedPlayer,
+    PickWhy,
     PlayerNight,
     RosterDay,
     RosterPlayer,
@@ -115,6 +118,34 @@ def rostered(name: str, slot: str, days: dict[date, DayStatus], over: float) -> 
     )  # fmt: skip
 
 
+def agent_pick(today: date, *, points: bool) -> AgentPick:
+    """Claude's own add: not the numbers' player in points, the same one in categories."""
+    hunch = PickedPlayer(player_id=pid("Colton Murray-Bowles"), name="Colton Murray-Bowles",
+                         projected=88.4 if points else 6.1, games=3)  # fmt: skip
+    numbers = PickedPlayer(player_id=pid("Peyton Pritchett"), name="Peyton Pritchett",
+                           projected=97.2, games=4)  # fmt: skip
+    return AgentPick(
+        recommendation_id=pid(f"agent {points}"), pick=hunch,
+        numbers=numbers if points else hunch, points=points, day=today,
+        last=today + timedelta(days=6), confidence="medium",
+        reasons=(
+            PickWhy(text="Barnaby is out, and Murray-Bowles took most of those minutes.", facts=(
+                "Teammate Scott Barnaby: out (Finger), averages 35 minutes, team games missed in "
+                "a row: 3.",
+                "Last 4 team games, newest first (fantasy points): 66.0 in 37 min, 63.0 in 36 min, "
+                "21.0 in 24 min, did not play.")),
+            PickWhy(text="The coach says the job stays Murray-Bowles's until Barnaby is back.",
+                    facts=("News, Dec 21: Murray-Bowles will keep starting. The coach said so "
+                           "after Sunday's win, and gave no date for Barnaby's return.",)),
+        ),
+        against=PickWhy(text="Two big games is a short run, and there is one game fewer than "
+                        "Pritchett has.", facts=(
+                            f"Projected {'fantasy points' if points else 'category score'}: "
+                            f"{hunch.projected}, games: 3.",)),
+        offered=12, considered=141, hurt=31, no_games=2, unmatched=1,
+    )  # fmt: skip
+
+
 def season_view(*, points: bool) -> SeasonView:
     """Two adds for the rest of the season: with points, or (a categories league) with names."""
     adds = (
@@ -203,7 +234,7 @@ def full_screen(today: date) -> LeagueScreen:
                        add=player("Peyton Pritchett"), drop=player("Jabari Smithson Jr."),
                        gain=4.1, games_added=1, add_days=(d[1], d[3]), ahead=0.58),
         ),
-        season=season_view(points=True),
+        season=season_view(points=True), agent=agent_pick(today, points=True),
         night=LastNight(
             day=last, games=9, opponent=RIVALS, lineups_known=True, my_points=257.0,
             their_points=159.0, mine=mine, theirs=theirs, top=top,
@@ -292,7 +323,7 @@ def held_report(user_id: UUID, today: date, league_id: UUID) -> ReportDocument:
     held = (Hold.PLAYERS_UNMATCHED, Hold.PROJECTIONS_MISSING)
     screen = full_screen(today).model_copy(update={
         "moves": (), "matchup": None, "totals": None, "odds_call_id": None, "summary": None,
-        "recap": None, "season": None, "warnings": (held_line(held),),
+        "recap": None, "season": None, "agent": None, "warnings": (held_line(held),),
     })  # fmt: skip
     recap = Card(id="recap", kind=CardKind.RECAP, title="Last night", body="A made-up recap.")
     return ReportDocument(user_id=user_id, league_id=league_id, kind=ReportKind.DAILY,

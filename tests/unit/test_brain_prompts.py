@@ -48,7 +48,7 @@ def folder(tmp_path: Path) -> Path:
 
 def test_the_packaged_catalog_loads_and_every_file_matches_its_latest_version() -> None:
     found = catalog()
-    assert set(found.setups) == {"baseline", "brain-check"}
+    assert set(found.setups) == {"baseline", "brain-check", "pick"}
     for name, prompt in found.prompts.items():
         assert sha256((PACKAGE / f"{name}.txt").read_bytes()) == prompt.sha256, name
         assert [v.version for v in prompt.versions] == list(range(1, prompt.version + 1))

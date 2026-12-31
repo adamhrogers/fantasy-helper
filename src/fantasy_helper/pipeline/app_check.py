@@ -138,6 +138,7 @@ def _players(screen: LeagueScreen) -> dict[UUID, str]:
             for move in (screen.season.moves if screen.season else ())
             for player in (move.add, move.drop)
         ),
+        *((screen.agent.pick,) if screen.agent else ()),
     ]
     return {player.player_id: player.name for player in shown}
 

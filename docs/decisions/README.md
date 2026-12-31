@@ -74,6 +74,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0061](0061-rest-of-season-adds-in-every-league.md) | Rest of season adds, in every league | Accepted · 2026-12-28 |
 | [0062](0062-ratballs-daily-file-is-saved-outside-the-snapshot-set.md) | RatBall's daily file (its projections and DARKO's, every player) is saved raw once a morning, outside the snapshot set, so it can never stop a report | Accepted · 2026-12-28 |
 | [0064](0064-a-matchup-can-be-recalculated-on-request.md) | A matchup can be recalculated on request, after locks or without games a player will miss | Accepted · 2026-12-31 |
+| [0067](0067-claudes-own-add-of-the-day.md) | Claude's own add of the day, one a league, made before it hears the user's takes and logged beside the numbers' pick. Switched off | Accepted · 2026-12-31 |
 
 ## Template
 

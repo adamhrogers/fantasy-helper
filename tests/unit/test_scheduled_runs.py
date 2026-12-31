@@ -24,6 +24,7 @@ from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, Report
 from fantasy_helper.domain.runs import FailureKind, RunRecord, RunStatus
 from fantasy_helper.domain.users import Role, User
 from fantasy_helper.observability.events import RunEvents
+from fantasy_helper.pipeline.agent_picks import PickStep
 from fantasy_helper.pipeline.app_check import AppCheck
 from fantasy_helper.pipeline.brain_report import AiStep
 from fantasy_helper.pipeline.daily import DailyResult, LeagueDaily
@@ -650,6 +651,40 @@ def test_claude_is_asked_only_when_switched_on_and_never_on_a_dry_run(
     if "--dry-run" not in args:
         assert result.exit_code == 0, result.output
     assert len(seen) == int(asked)
+
+
+@pytest.mark.parametrize(
+    ("args", "env", "asked"),
+    [
+        ([], None, False),
+        (["--ai"], None, False),  # Claude's words don't bring its own adds with them
+        (["--picks"], None, True),
+        ([], "true", True),
+        ([], "false", False),
+        (["--picks", "--dry-run"], None, False),
+    ],
+)
+def test_claudes_own_adds_are_off_unless_asked_for_by_name(
+    h: Harness, monkeypatch: pytest.MonkeyPatch, args: list[str], env: str | None, asked: bool
+) -> None:
+    if env is not None:
+        monkeypatch.setenv("FH_DAILY_PICKS", env)
+    monkeypatch.setattr(cli_run, "run_daily", clean_daily(h))
+    ai_steps(monkeypatch)
+    seen: list[dict[str, Any]] = []
+
+    def fake(_result: object, **kwargs: Any) -> PickStep:
+        seen.append(kwargs)
+        return PickStep(due=3, made=2, missing=Counter({"why": 1}))
+
+    monkeypatch.setattr(cli_run, "add_agent_picks", fake)
+    result = runner.invoke(app, ["run", "daily", *args])
+    assert len(seen) == int(asked)
+    assert ("Claude's own add in 2 of 3 leagues" in result.output) == asked
+    if asked:
+        assert result.exit_code == 0, result.output
+        assert h.logged[0].status is RunStatus.DEGRADED  # a missing pick warns, never fails
+        assert h.logged[0].id == seen[0]["run_id"]
 
 
 def test_missing_words_warn_but_the_run_still_succeeds_under_the_same_id(
