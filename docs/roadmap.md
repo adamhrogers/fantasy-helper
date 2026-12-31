@@ -14,7 +14,7 @@ One row per milestone. Change a row when its state changes; the step-by-step sta
 | M3 Phone app and delivery | Done 2026-11-29. The daily backup was paused from that day until 2026-12-25 | [m3-plan.md](m3-plan.md), [runbooks/backups.md](runbooks/backups.md#pausing-and-resuming) |
 | M4 Daily report and registry | **In progress.** Lane A is merged. In lane B, the engine's moves and Claude's words in the morning report are merged and deployed (2026-12-24). Adam saw Claude's words in the first cloud report on 2026-12-25. The checks before the calls are built (ADR 0057). Player news is saved each morning (ADR 0058). Showing it in the report and the five-morning count are on hold while the base for the chat is built: rest of season adds in every league first (ADR 0061), then season-long takes and Claude's own picks | [m4-plan.md](m4-plan.md) |
 | App redesign (beside M4) | One screen per league. All five steps are merged (PR #97 was the last, 2026-12-25) | ADRs 0054 and 0056 |
-| M4b Chat, the buddy | Next after M4. Its take storage is built (ADR 0013), with no screen yet | "The buddy" below |
+| M4b Chat, the buddy | Next after M4. Its take storage is built, with a page to write and read takes (ADR 0013) | "The buddy" below |
 | M5 to M8, P9 to P12 | Not started, except lock-in v2's first two stages (part of M5), which are merged | Below |
 
 **Tabled. Don't restart unless Adam asks:**
@@ -220,7 +220,7 @@ The lanes as built and planned (the first version of this table had a magic link
 
 | Lane | Work |
 |---|---|
-| A — Takes | API and PWA form: player search, direction, horizon, conviction, one-line take, in under 10 seconds on a phone |
+| A — Takes | API and PWA form: player search, direction, horizon, conviction, one-line take, in under 10 seconds on a phone. **Built 2026-12-29,** in the user's own words, with takes for the rest of the season; direction and conviction are optional (ADR 0013). Nothing reads them yet |
 | B — Signals | `engine/signals.py`, signal cards in the daily report, registry call types `pick_up_signal` and `buy_low` |
 | C — Lock-in v2 | Version 1 shipped in M2. Version 2 adds: decisions across the whole roster (bench a player after a pass so a bench player's game counts), matchup-aware risk (chase variance when behind), an **evening alert** from the 17:17 snapshot when a player is ruled out before his last game, and the opponent's locks (see "Direction: lock-in v2"; stages 1 and 2 are merged; stage 3 covers the rest of this row, plus lock slots and start/sit calls, as steps 3A to 3C, and is **tabled since 2026-11-29**: ADR 0037). The one-tap lock button moved up and is built (M3, ADR 0034): Sleeper doesn't show locks, so this is how the app learns them |
 

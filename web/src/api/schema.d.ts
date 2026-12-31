@@ -67,6 +67,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Players
+         * @description Players whose name matches what was typed so far, for picking who a take is about.
+         */
+        get: operations["search_players_v1_players_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/players/{player_id}/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Player Numbers
+         * @description His averages so far and what the app expects from here on, to write a take against, with
+         *     his fantasy points when `league_id` is a points league. A player nobody knows has no numbers,
+         *     like one who hasn't played.
+         */
+        get: operations["get_player_numbers_v1_players__player_id__numbers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/push/public-key": {
         parameters: {
             query?: never;
@@ -258,6 +300,7 @@ export interface components {
         DayStatus: "starts" | "bench" | "out" | "no_projection";
         /**
          * Direction
+         * @description Against what the app expects of him from here on (`facts.player_numbers`).
          * @enum {string}
          */
         Direction: "beat" | "trail";
@@ -293,6 +336,16 @@ export interface components {
             their_untold?: number | null;
             /** Win Probability */
             win_probability?: number | null;
+        };
+        /**
+         * FantasyPointsOut
+         * @description Per game, in one league's scoring.
+         */
+        FantasyPointsOut: {
+            /** Expected */
+            expected: number | null;
+            /** So Far */
+            so_far: number | null;
         };
         /**
          * GameDay
@@ -341,6 +394,7 @@ export interface components {
         };
         /**
          * Horizon
+         * @description A take that holds for some days. One for the rest of the season names the season instead.
          * @enum {integer}
          */
         Horizon: 7 | 14 | 30;
@@ -632,6 +686,23 @@ export interface components {
          * @enum {string}
          */
         MoveSource: "claude" | "engine";
+        /** PerGameOut */
+        PerGameOut: {
+            /** Assists */
+            assists: number;
+            /** Blocks */
+            blocks: number;
+            /** Minutes */
+            minutes: number;
+            /** Points */
+            points: number;
+            /** Rebounds */
+            rebounds: number;
+            /** Steals */
+            steals: number;
+            /** Threes */
+            threes: number;
+        };
         /**
          * PlayerNight
          * @description What one player did last night, in the league's own value, against what was expected.
@@ -671,6 +742,43 @@ export interface components {
             usual?: number | null;
             /** Value */
             value?: number | null;
+        };
+        /**
+         * PlayerNumbersOut
+         * @description What a take about him argues with.
+         */
+        PlayerNumbersOut: {
+            expected: components["schemas"]["PerGameOut"] | null;
+            fantasy_points: components["schemas"]["FantasyPointsOut"] | null;
+            /** Games */
+            games: number;
+            /** Projection */
+            projection: ("espn" | "stand_in") | null;
+            so_far: components["schemas"]["PerGameOut"] | null;
+        };
+        /** PlayerOut */
+        PlayerOut: {
+            /** Espn Id */
+            espn_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Positions */
+            positions: string[];
+            /** Team */
+            team: string | null;
+        };
+        /**
+         * PlayersOut
+         * @description The players a search found, best match first.
+         */
+        PlayersOut: {
+            /** Players */
+            players: components["schemas"]["PlayerOut"][];
         };
         /** PushKey */
         PushKey: {
@@ -935,9 +1043,9 @@ export interface components {
          */
         TakeIn: {
             /** Conviction */
-            conviction: number;
-            direction: components["schemas"]["Direction"];
-            horizon_days: components["schemas"]["Horizon"];
+            conviction: number | null;
+            direction: components["schemas"]["Direction"] | null;
+            horizon_days: components["schemas"]["Horizon"] | null;
             /**
              * Player Id
              * Format: uuid
@@ -951,14 +1059,16 @@ export interface components {
         /** TakeOut */
         TakeOut: {
             /** Conviction */
-            conviction: number;
+            conviction: number | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-            direction: components["schemas"]["Direction"];
-            horizon_days: components["schemas"]["Horizon"];
+            direction: components["schemas"]["Direction"] | null;
+            /** Espn Id */
+            espn_id: string | null;
+            horizon_days: components["schemas"]["Horizon"] | null;
             /**
              * Id
              * Format: uuid
@@ -977,11 +1087,8 @@ export interface components {
             supersedes_id: string | null;
             /** Text */
             text: string;
-            /**
-             * Window End
-             * Format: date-time
-             */
-            window_end: string;
+            /** Window End */
+            window_end: string | null;
         };
         /**
          * TakesOut
@@ -1157,6 +1264,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+        };
+    };
+    search_players_v1_players_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_player_numbers_v1_players__player_id__numbers_get: {
+        parameters: {
+            query?: {
+                league_id?: string | null;
+            };
+            header?: never;
+            path: {
+                player_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerNumbersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

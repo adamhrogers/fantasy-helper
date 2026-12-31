@@ -16,6 +16,15 @@ export type SubscriptionBody = components['schemas']['SubscriptionIn'];
 export type LockTarget = components['schemas']['LockIn'];
 export type LockOut = components['schemas']['LockOut'];
 export type LocksOut = components['schemas']['LocksOut'];
+/** What the user thinks about a player, dated and never edited (ADR 0013). */
+export type Take = components['schemas']['TakeOut'];
+export type TakeBody = components['schemas']['TakeIn'];
+export type TakesOut = components['schemas']['TakesOut'];
+export type FoundPlayer = components['schemas']['PlayerOut'];
+export type PlayersOut = components['schemas']['PlayersOut'];
+/** His averages so far, and what the app expects from here on. */
+export type PlayerNumbers = components['schemas']['PlayerNumbersOut'];
+export type PerGame = components['schemas']['PerGameOut'];
 /** A weekly overview's chart: both teams' running points, banked then projected. */
 export type RunningTotals = components['schemas']['RunningTotals'];
 /** What a league's main screen draws (ADR 0054): the same facts as the cards, as numbers. */
