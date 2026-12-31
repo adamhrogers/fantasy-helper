@@ -78,6 +78,8 @@ jobs:
       # Claude's switch for the morning report. On unless the prod environment says otherwise; to
       # turn it off, see docs/runbooks/ai-reports.md.
       DAILY_AI: ${{ vars.FH_DAILY_AI || 'true' }}
+      # Claude's own adds (ADR 0067) cost extra, so they are off until the prod environment says so.
+      DAILY_PICKS: ${{ vars.FH_DAILY_PICKS || 'false' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
         with:
@@ -108,7 +110,7 @@ jobs:
           fi
 
       - if: steps.fresh.outputs.newest == 'true'
-        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093  # v3
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77  # v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOYER_SA }}
@@ -147,7 +149,7 @@ jobs:
             envs=FH_ENV=prod,FH_RAW_STORE=r2,FH_LOG_JSON=true
             [ "$7" = - ] || envs="$envs,FH_NEXT_JOB=projects/$PROJECT/locations/$REGION/jobs/$7"
             # Only the daily job calls Claude, and every call is traced (CLAUDE.md, rule 3).
-            [ "$1" != daily ] || envs="$envs,FH_DAILY_AI=$DAILY_AI,LANGSMITH_TRACING=true"
+            [ "$1" != daily ] || envs="$envs,FH_DAILY_AI=$DAILY_AI,FH_DAILY_PICKS=$DAILY_PICKS,LANGSMITH_TRACING=true"
             gcloud run jobs deploy "$1" --project "$PROJECT" --region "$REGION" --quiet \
               --image "$IMAGE" --service-account "$2" --set-secrets "$3" --args "$4" \
               --tasks 1 --max-retries 0 --task-timeout "$5" --cpu 1 --memory "$6" \

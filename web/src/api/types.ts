@@ -37,6 +37,10 @@ export type LeagueScreen = components['schemas']['LeagueScreen'];
 export type ScreenMove = components['schemas']['ScreenMove'];
 export type SeasonMove = components['schemas']['SeasonMove'];
 export type SeasonView = components['schemas']['SeasonView'];
+/** Claude's own add of the day, beside the numbers' (ADR 0067). */
+export type AgentPick = components['schemas']['AgentPick'];
+export type PickedPlayer = components['schemas']['PickedPlayer'];
+export type PickWhy = components['schemas']['PickWhy'];
 export type GamesLeft = components['schemas']['GamesLeft'];
 export type LastNight = components['schemas']['LastNight'];
 export type PlayerNight = components['schemas']['PlayerNight'];
