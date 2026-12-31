@@ -10,6 +10,7 @@ plays: `chance_to_play` (ADRs 0063 and 0065).
 """
 
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from uuid import UUID
 
@@ -24,20 +25,63 @@ from fantasy_helper.storage.tables import PlayerGameStatRow
 SITTING = frozenset({InjuryStatus.OUT.value, InjuryStatus.SUSPENDED.value})
 
 
+@dataclass(frozen=True)
+class GameNews:
+    """What the NBA's injury report says about games that haven't been played yet (ADR 0073): each
+    listed player's status, game day by game day. It's about those games only, so it is never
+    stored as his injury status. While it stands it goes before every provider's status."""
+
+    games: Mapping[UUID, Mapping[date, InjuryStatus]] = field(default_factory=dict)
+
+    def status(self, player_id: UUID) -> InjuryStatus | None:
+        """For the first game it lists him for. None: it doesn't list him."""
+        games = self.games.get(player_id)
+        return games[min(games)] if games else None
+
+    def chance(self, player_id: UUID, day: date) -> float | None:
+        """That he plays that day, where the report settles it. None: it doesn't."""
+        status = self.games.get(player_id, {}).get(day)
+        if status is InjuryStatus.ACTIVE:
+            return 1.0
+        return 0.0 if status is InjuryStatus.OUT else None
+
+    def ruled_out(self, player_id: UUID) -> int:
+        """How many games the report rules him out of."""
+        return sum(s is InjuryStatus.OUT for s in self.games.get(player_id, {}).values())
+
+
+NO_NEWS = GameNews()
+
+
 def sitting(
-    session: Session, player_ids: Iterable[UUID], *, as_of: datetime | None = None
+    session: Session,
+    player_ids: Iterable[UUID],
+    *,
+    as_of: datetime | None = None,
+    news: GameNews = NO_NEWS,
 ) -> set[UUID]:
-    """Players whose latest injury status, from any provider, is OUT or SUSPENDED (as it stood
-    at `as_of`, when given)."""
-    statuses = nba.latest_injury_status(session, player_ids, as_of=as_of)
-    return {pid for pid, status in statuses.items() if status in SITTING}
+    """Players whose latest injury status is OUT or SUSPENDED (as it stood at `as_of`, when
+    given)."""
+    found = listings(session, player_ids, as_of=as_of, news=news)
+    return {pid for pid, status in found.items() if status.value in SITTING}
 
 
-def listings(session: Session, player_ids: Iterable[UUID]) -> dict[UUID, InjuryStatus]:
-    """The latest injury status, from any provider, of each player who isn't active. Questionable,
-    doubtful and probable are all stored as day to day."""
-    statuses = nba.latest_injury_status(session, player_ids)
-    return {pid: InjuryStatus(s) for pid, s in statuses.items() if s != InjuryStatus.ACTIVE}
+def listings(
+    session: Session,
+    player_ids: Iterable[UUID],
+    *,
+    as_of: datetime | None = None,
+    news: GameNews = NO_NEWS,
+) -> dict[UUID, InjuryStatus]:
+    """The latest injury status of each player who isn't active: the NBA's report's, else from
+    whichever provider reported last. Questionable, doubtful and probable are all day to day."""
+    ids = list(player_ids)
+    statuses: dict[UUID, InjuryStatus] = {
+        pid: InjuryStatus(s)
+        for pid, s in nba.latest_injury_status(session, ids, as_of=as_of).items()
+    }
+    statuses |= {pid: status for pid in ids if (status := news.status(pid)) is not None}
+    return {pid: status for pid, status in statuses.items() if status is not InjuryStatus.ACTIVE}
 
 
 def games_missed(rows: Iterable[PlayerGameStatRow], before: date) -> dict[UUID, int]:
@@ -67,12 +111,14 @@ def chances_to_play(
     *,
     before: date,
     box_scores: Iterable[PlayerGameStatRow] | None = None,
+    news: GameNews = NO_NEWS,
 ) -> dict[UUID, float]:
-    """`chance_to_play` for every listed player. Anyone else plays."""
+    """`chance_to_play` for every listed player. Anyone else plays. A game the NBA's report rules
+    him out of counts as missed for the ones after it (`GameNews.chance` settles that one)."""
     out = [pid for pid, status in listed.items() if status.value in SITTING]
     if box_scores is None:
         box_scores = nba.box_scores(session, season, out) if out else ()
-    missed = games_missed(box_scores, before)
+    missed = {pid: n + news.ruled_out(pid) for pid, n in games_missed(box_scores, before).items()}
     return {pid: chance_to_play(status, missed.get(pid)) for pid, status in listed.items()}
 
 

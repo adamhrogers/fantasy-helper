@@ -62,6 +62,15 @@ def save_week(session: Session, report_id: UUID, week: dict[str, Any] | None) ->
     session.execute(update(ReportRow).where(ReportRow.id == report_id).values(saved_week=week))
 
 
+def update_screen(session: Session, report_id: UUID, screen: LeagueScreen) -> None:
+    """Replace only a report's screen (ADR 0073): its cards, words and time stay the morning's."""
+    session.execute(
+        update(ReportRow)
+        .where(ReportRow.id == report_id)
+        .values(screen=screen.model_dump(mode="json"))
+    )
+
+
 @dataclass(frozen=True)
 class SavedWeek:
     league_id: UUID

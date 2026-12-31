@@ -297,6 +297,16 @@ def box_scores(
     return list(session.scalars(query.order_by(PlayerGameStatRow.game_date)))
 
 
+def box_scores_mark(session: Session, season: int) -> str:
+    """Changes whenever the season's box scores do, and costs one short row to read."""
+    count, newest = session.execute(
+        select(func.count(), func.max(PlayerGameStatRow.updated_at)).where(
+            PlayerGameStatRow.season == season
+        )
+    ).one()
+    return f"{count} {newest.isoformat() if newest else 'none'}"
+
+
 def games_of(session: Session, day: date, player_ids: Sequence[UUID]) -> dict[UUID, UUID]:
     """Player -> the game his box score row for that day belongs to, whether he played or sat."""
     rows = session.execute(

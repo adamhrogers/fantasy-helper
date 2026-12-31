@@ -23,3 +23,13 @@ def lock_pipeline(session: Session, *, timeout: str = "10min") -> None:
     # set_config(..., true) is SET LOCAL as a parameterised call: it ends with the transaction.
     session.execute(text("SELECT set_config('lock_timeout', :timeout, true)"), {"timeout": timeout})
     session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": PIPELINE_LOCK})
+
+
+def try_lock_pipeline(session: Session) -> bool:
+    """Hold the run lock if nobody has it, without waiting (ADR 0073). False: another
+    run is going."""
+    return bool(
+        session.execute(
+            text("SELECT pg_try_advisory_xact_lock(:key)"), {"key": PIPELINE_LOCK}
+        ).scalar_one()
+    )

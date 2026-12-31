@@ -65,6 +65,29 @@ def players_projections(
     )
 
 
+STATUS_PLAYERS = 500  # by ownership; the leagues roster about 150 between them
+
+
+def player_statuses(client: httpx.Client, season: int) -> RawResponse:
+    """`players_projections` cut down to what the check every 15 minutes needs (ADR 0073): who is
+    hurt, among the players anyone would own. `mapper.map_injuries` reads both the same way."""
+    player_filter = {
+        "players": {
+            "limit": STATUS_PLAYERS,
+            "sortPercOwned": {"sortPriority": 1, "sortAsc": False},
+            "filterStatsForTopScoringPeriodIds": {"value": 1, "additionalValue": []},
+        }
+    }
+    return get_raw(
+        client,
+        source=SOURCE,
+        dataset="player_statuses",
+        url=BASE.format(season=season) + "/segments/0/leaguedefaults/3",
+        params={"view": "kona_player_info"},
+        headers={"x-fantasy-filter": json.dumps(player_filter, separators=(",", ":"))},
+    )
+
+
 GAME_LOG_DEPTH = 5  # each player's last 5 team games: last night, plus a cushion for missed runs
 GAME_LOG_BACKFILL_DEPTH = 30  # enough for every game since opening night until about mid-November
 MIN_GAME_LOG_PLAYERS = 300
