@@ -307,7 +307,10 @@ def _lock_in_matchup(m: MatchupDay, platform: str) -> _Matchup:
     if me.day_points is None or them.day_points is None:
         body = "Last night's lineups weren't saved, so last night's games can't be added up."
     else:
-        body = "Last night's numbers are game scores before locks, not your score: only a locked game counts."
+        body = (
+            "Last night's numbers are game scores before locks, not your score: only a locked "
+            "game counts."
+        )
         items.append(
             f"Last night's games, before locks: you {me.day_points:.1f}, "
             f"{them.name} {them.day_points:.1f}"

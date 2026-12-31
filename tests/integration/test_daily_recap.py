@@ -587,7 +587,8 @@ def test_a_lock_in_league_shows_game_scores_and_never_sleepers_score_mid_week(
     card = {c.id: c for c in recap_cards(s)}["daily-matchup"]
     assert card.title == "Week 1 vs Rivals: last night's games"
     assert card.body == (
-        "Last night's numbers are game scores before locks, not your score: only a locked game counts."
+        "Last night's numbers are game scores before locks, not your score: only a locked "
+        "game counts."
     )
     assert card.items == ("Last night's games, before locks: you 68.0, Rivals 22.0",)
     assert "doesn't share locks" in (card.reason or "")
