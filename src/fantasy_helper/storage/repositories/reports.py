@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from sqlalchemy import DateTime, ScalarSelect, Select, Uuid, and_, cast, func, select, text, update
 from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, undefer
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.reports import GameDay, ReportDocument, ReportKind
@@ -54,6 +54,29 @@ def save(session: Session, report: ReportDocument) -> UUID:
         .returning(ReportRow.id)
     )
     return session.execute(stmt).scalar_one()
+
+
+def save_week(session: Session, report_id: UUID, week: dict[str, Any] | None) -> None:
+    """Keep (or clear, on a rerun that has none) the week a daily report was worked out from. Apart
+    from `save`, because Claude's words replace a report without working out its week again."""
+    session.execute(update(ReportRow).where(ReportRow.id == report_id).values(saved_week=week))
+
+
+@dataclass(frozen=True)
+class SavedWeek:
+    league_id: UUID
+    screen: LeagueScreen | None
+    week: dict[str, Any] | None
+
+
+def saved_week(session: Session, user_id: UUID, report_id: UUID) -> SavedWeek | None:
+    """One of the user's own reports, for a recalculation. Someone else's looks the same as none."""
+    row = session.scalar(
+        select(ReportRow)
+        .where(ReportRow.id == report_id, ReportRow.user_id == user_id)
+        .options(undefer(ReportRow.saved_week))
+    )
+    return None if row is None else SavedWeek(row.league_id, _screen(row), row.saved_week)
 
 
 def latest_date(session: Session, user_id: UUID, kind: ReportKind) -> date | None:

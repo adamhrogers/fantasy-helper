@@ -511,6 +511,11 @@ class ReportRow(Base):
     # What the league's main screen draws (`domain.screens.LeagueScreen`, ADR 0054): read whole,
     # with the cards. NULL for weekly reports, older ones, and a screen that couldn't be built.
     screen: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Daily reports: the week the chance to win was worked out from (`pipeline.what_if`, ADR 0064).
+    # Never sent to the phone, and deferred so that opening the app doesn't read it.
+    saved_week: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(none_as_null=True), deferred=True
+    )
     # When the push announcing this report was accepted by a device's push service (ADR 0030).
     # Set after the report is committed, once per user, kind and date: a rerun finds it set and
     # stays quiet. A report is replaced on a rerun but this is never reset.
@@ -630,8 +635,9 @@ class TakeRow(Base):
         Index("ix_takes_user_id_created_at", "user_id", "created_at"),
         CheckConstraint("direction IN ('beat', 'trail')", name="direction_known"),
         CheckConstraint("horizon_days IN (7, 14, 30)", name="horizon_known"),
+        CheckConstraint("num_nonnulls(horizon_days, season) = 1", name="days_or_season"),
         CheckConstraint("conviction BETWEEN 1 AND 5", name="conviction_one_to_five"),
-        CheckConstraint("char_length(text) BETWEEN 1 AND 280", name="text_length"),
+        CheckConstraint("char_length(text) BETWEEN 1 AND 1000", name="text_length"),
         CheckConstraint("supersedes_id <> id", name="not_its_own_replacement"),
     )
 
@@ -639,9 +645,10 @@ class TakeRow(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     player_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("players.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    direction: Mapped[str] = mapped_column(Text)
-    horizon_days: Mapped[int] = mapped_column(Integer)
-    conviction: Mapped[int] = mapped_column(Integer)
+    direction: Mapped[str | None] = mapped_column(Text)  # none: words only, not gradable
+    horizon_days: Mapped[int | None] = mapped_column(Integer)
+    season: Mapped[int | None] = mapped_column(Integer)  # held for the rest of it, not for days
+    conviction: Mapped[int | None] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
     supersedes_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
 

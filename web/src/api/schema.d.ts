@@ -67,6 +67,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/players": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Players
+         * @description Players whose name matches what was typed so far, for picking who a take is about.
+         */
+        get: operations["search_players_v1_players_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/players/{player_id}/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Player Numbers
+         * @description His averages so far and what the app expects from here on, to write a take against, with
+         *     his fantasy points when `league_id` is a points league. A player nobody knows has no numbers,
+         *     like one who hasn't played.
+         */
+        get: operations["get_player_numbers_v1_players__player_id__numbers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/push/public-key": {
         parameters: {
             query?: never;
@@ -97,6 +139,27 @@ export interface paths {
         post?: never;
         /** Remove Subscription */
         delete: operations["remove_subscription_v1_push_subscriptions_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/recalculate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recalculate
+         * @description The matchup of one of the user's daily reports, worked out again with the locks tapped since
+         *     and without the games they say a player will miss (ADR 0064). Saves nothing.
+         */
+        post: operations["recalculate_v1_recalculate_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -258,6 +321,7 @@ export interface components {
         DayStatus: "starts" | "bench" | "out" | "no_projection";
         /**
          * Direction
+         * @description Against what the app expects of him from here on (`facts.player_numbers`).
          * @enum {string}
          */
         Direction: "beat" | "trail";
@@ -293,6 +357,28 @@ export interface components {
             their_untold?: number | null;
             /** Win Probability */
             win_probability?: number | null;
+        };
+        /**
+         * FantasyPointsOut
+         * @description Per game, in one league's scoring.
+         */
+        FantasyPointsOut: {
+            /** Expected */
+            expected: number | null;
+            /** So Far */
+            so_far: number | null;
+        };
+        /** GameAhead */
+        GameAhead: {
+            /** Chance */
+            chance: number;
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Points */
+            points: number;
         };
         /**
          * GameDay
@@ -341,6 +427,7 @@ export interface components {
         };
         /**
          * Horizon
+         * @description A take that holds for some days. One for the rest of the season names the season instead.
          * @enum {integer}
          */
         Horizon: 7 | 14 | 30;
@@ -427,6 +514,11 @@ export interface components {
          */
         LeagueScreen: {
             adds?: components["schemas"]["FactAdds"] | null;
+            /**
+             * Can Recalculate
+             * @default false
+             */
+            can_recalculate: boolean;
             categories?: components["schemas"]["CategoryBoard"] | null;
             games_left?: components["schemas"]["GamesLeft"] | null;
             locks?: components["schemas"]["LockBoard"] | null;
@@ -623,10 +715,57 @@ export interface components {
             timezone: string;
         };
         /**
+         * MissedGame
+         * @description A game the user says a player won't play.
+         */
+        MissedGame: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+        };
+        /**
          * MoveSource
          * @enum {string}
          */
         MoveSource: "claude" | "engine";
+        /** PerGameOut */
+        PerGameOut: {
+            /** Assists */
+            assists: number;
+            /** Blocks */
+            blocks: number;
+            /** Minutes */
+            minutes: number;
+            /** Points */
+            points: number;
+            /** Rebounds */
+            rebounds: number;
+            /** Steals */
+            steals: number;
+            /** Threes */
+            threes: number;
+        };
+        /** PlayerAhead */
+        PlayerAhead: {
+            /** Espn Id */
+            espn_id: string | null;
+            /** Games */
+            games: components["schemas"]["GameAhead"][];
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+        };
         /**
          * PlayerNight
          * @description What one player did last night, in the league's own value, against what was expected.
@@ -667,6 +806,43 @@ export interface components {
             /** Value */
             value?: number | null;
         };
+        /**
+         * PlayerNumbersOut
+         * @description What a take about him argues with.
+         */
+        PlayerNumbersOut: {
+            expected: components["schemas"]["PerGameOut"] | null;
+            fantasy_points: components["schemas"]["FantasyPointsOut"] | null;
+            /** Games */
+            games: number;
+            /** Projection */
+            projection: ("espn" | "stand_in") | null;
+            so_far: components["schemas"]["PerGameOut"] | null;
+        };
+        /** PlayerOut */
+        PlayerOut: {
+            /** Espn Id */
+            espn_id: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Positions */
+            positions: string[];
+            /** Team */
+            team: string | null;
+        };
+        /**
+         * PlayersOut
+         * @description The players a search found, best match first.
+         */
+        PlayersOut: {
+            /** Players */
+            players: components["schemas"]["PlayerOut"][];
+        };
         /** PushKey */
         PushKey: {
             /** Public Key */
@@ -678,6 +854,33 @@ export interface components {
             auth: string;
             /** P256Dh */
             p256dh: string;
+        };
+        /**
+         * RecalculateIn
+         * @description The locks aren't sent: the server reads the ones it has saved.
+         */
+        RecalculateIn: {
+            /** Missed */
+            missed?: components["schemas"]["MissedGame"][];
+            /**
+             * Report Id
+             * Format: uuid
+             */
+            report_id: string;
+        };
+        /**
+         * RecalculateOut
+         * @description The same week worked out twice from the morning's projections: as it was saved, and with
+         *     the locks and missed games. Never logged or graded (ADR 0064).
+         */
+        RecalculateOut: {
+            after: components["schemas"]["FactMatchup"];
+            before: components["schemas"]["FactMatchup"];
+            /** Mine */
+            mine: components["schemas"]["PlayerAhead"][];
+            /** Theirs */
+            theirs: components["schemas"]["PlayerAhead"][];
+            totals: components["schemas"]["RunningTotals"] | null;
         };
         /** ReportDocument */
         ReportDocument: {
@@ -930,9 +1133,9 @@ export interface components {
          */
         TakeIn: {
             /** Conviction */
-            conviction: number;
-            direction: components["schemas"]["Direction"];
-            horizon_days: components["schemas"]["Horizon"];
+            conviction: number | null;
+            direction: components["schemas"]["Direction"] | null;
+            horizon_days: components["schemas"]["Horizon"] | null;
             /**
              * Player Id
              * Format: uuid
@@ -946,14 +1149,16 @@ export interface components {
         /** TakeOut */
         TakeOut: {
             /** Conviction */
-            conviction: number;
+            conviction: number | null;
             /**
              * Created At
              * Format: date-time
              */
             created_at: string;
-            direction: components["schemas"]["Direction"];
-            horizon_days: components["schemas"]["Horizon"];
+            direction: components["schemas"]["Direction"] | null;
+            /** Espn Id */
+            espn_id: string | null;
+            horizon_days: components["schemas"]["Horizon"] | null;
             /**
              * Id
              * Format: uuid
@@ -972,11 +1177,8 @@ export interface components {
             supersedes_id: string | null;
             /** Text */
             text: string;
-            /**
-             * Window End
-             * Format: date-time
-             */
-            window_end: string;
+            /** Window End */
+            window_end: string | null;
         };
         /**
          * TakesOut
@@ -1156,6 +1358,70 @@ export interface operations {
             };
         };
     };
+    search_players_v1_players_get: {
+        parameters: {
+            query: {
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_player_numbers_v1_players__player_id__numbers_get: {
+        parameters: {
+            query?: {
+                league_id?: string | null;
+            };
+            header?: never;
+            path: {
+                player_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerNumbersOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     push_public_key_v1_push_public_key_get: {
         parameters: {
             query?: never;
@@ -1228,6 +1494,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recalculate_v1_recalculate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecalculateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecalculateOut"];
+                };
             };
             /** @description Validation Error */
             422: {

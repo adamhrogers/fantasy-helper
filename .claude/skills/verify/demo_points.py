@@ -33,6 +33,7 @@ from fantasy_helper.domain.screens import (
     SeasonView,
 )
 from fantasy_helper.domain.totals import RunningTotals, TeamTotals, TotalsPoint
+from fantasy_helper.engine.recap import USUAL_SPREADS
 from fantasy_helper.reports.held import held_card
 
 RIVALS = "Rim Protectors United"
@@ -59,14 +60,15 @@ def night(name: str, value: float | None, usual: tuple[float, float] | None, *,
     mark = None
     if usual is not None and value is not None:
         gap = (value - usual[0]) / usual[1]
-        mark = Mark.ABOVE if gap >= 1 else Mark.BELOW if gap <= -1 else Mark.NORMAL
+        above, below = gap >= USUAL_SPREADS, gap <= -USUAL_SPREADS
+        mark = Mark.ABOVE if above else Mark.BELOW if below else Mark.NORMAL
     keys = ("pts", "reb", "ast", "fgm", "fga")
     return PlayerNight(
         player_id=pid(name), name=name, nba_team="DEN", owner=owner, slot=slot,
         started=slot != "BENCH", value=value, expected=usual[0] if usual and expected else None,
         usual=None if usual is None else usual[0],
-        low=None if usual is None else round(usual[0] - usual[1], 2),
-        high=None if usual is None else round(usual[0] + usual[1], 2),
+        low=None if usual is None else round(usual[0] - USUAL_SPREADS * usual[1], 2),
+        high=None if usual is None else round(usual[0] + USUAL_SPREADS * usual[1], 2),
         mark=mark, line=dict(zip(keys, map(float, line.split()), strict=False)),
         added_by=added_by, added_on=added_on,
     )  # fmt: skip

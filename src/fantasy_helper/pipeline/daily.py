@@ -31,6 +31,7 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
 import httpx
@@ -78,6 +79,7 @@ from fantasy_helper.pipeline.season_calls import season_calls
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
 from fantasy_helper.pipeline.weekly import WeekForecast, log_odds, week_forecast
+from fantasy_helper.pipeline.what_if import can_recalculate, dump_week
 from fantasy_helper.registry.calls import log_call
 from fantasy_helper.reports.daily import (
     daily_report,
@@ -347,6 +349,9 @@ def _league_daily(
             broken=_broken(out),
         ),
     )
+    saved_week = _saved_week(out, screen, ahead)
+    if screen is not None and saved_week is not None:
+        screen = screen.model_copy(update={"can_recalculate": True})
     if not cards or (out.failure is not None and out.recap_cards == 0 and out.season_calls == 0):
         return out  # nothing worth saving: no calls and no recap (it failed, or was skipped)
     try:
@@ -362,6 +367,7 @@ def _league_daily(
             # A rerun keeps the first saved id, so the report handed on (to the push, the run
             # summary) carries the id that's actually stored.
             out.report = report.model_copy(update={"id": saved_reports.save(session, report)})
+            saved_reports.save_week(session, out.report.id, saved_week)
     except Exception as exc:
         out.failure = out.failure or classify_exception(exc)
         log.error("daily_report_not_saved", platform=league.platform.value, kind=out.failure.value)
@@ -540,6 +546,23 @@ def _screen(out: LeagueDaily, parts: ScreenParts) -> LeagueScreen | None:
         out.screen_failure = FailureKind.BUG
         log.error(
             "league_screen_failed",
+            platform=out.league.platform.value,
+            error_type=type(exc).__name__,
+        )
+        return None
+
+
+def _saved_week(
+    out: LeagueDaily, screen: LeagueScreen | None, ws: WeeklySheet | None
+) -> dict[str, Any] | None:
+    """The week to recalculate from (ADR 0064). A failure is a bug that costs only the button."""
+    if ws is None or not can_recalculate(screen):
+        return None
+    try:
+        return dump_week(ws)
+    except Exception as exc:
+        log.error(
+            "week_not_saved",
             platform=out.league.platform.value,
             error_type=type(exc).__name__,
         )

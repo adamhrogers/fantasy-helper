@@ -30,8 +30,14 @@ from fantasy_helper.domain.screens import (
     Standing,
 )
 from fantasy_helper.domain.stats import Stat, StatLine
-from fantasy_helper.engine.distributions import GameDistribution
-from fantasy_helper.engine.recap import CategoryBaseline, Performance, category_lean
+from fantasy_helper.engine.distributions import GameDistribution, normal_cdf
+from fantasy_helper.engine.recap import (
+    SURPRISE_Z,
+    USUAL_SPREADS,
+    CategoryBaseline,
+    Performance,
+    category_lean,
+)
 from fantasy_helper.reports.ai import AiWords, ai_report
 from tests.unit.test_ai_report import pick, report
 
@@ -119,8 +125,14 @@ def performance(expected: GameDistribution | None) -> Performance:
     )  # fmt: skip
 
 
-def test_the_usual_range_is_one_spread_either_side_of_the_expected_game() -> None:
-    assert performance(GameDistribution(25.0, 4.0)).usual_range == (21.0, 29.0)
+def test_the_usual_range_is_the_middle_half_of_his_games() -> None:
+    usual = GameDistribution(25.0, 4.0)
+    low, high = performance(usual).usual_range or (0.0, 0.0)
+    assert (low, high) == pytest.approx((22.32, 27.68))
+    inside = normal_cdf((high - 25.0) / 4.0) - normal_cdf((low - 25.0) / 4.0)
+    assert inside == pytest.approx(0.5, abs=0.005)
+    # A league-wide surprise is a bigger miss, so it is always marked above or below.
+    assert USUAL_SPREADS <= SURPRISE_Z
     assert performance(None).usual_range is None
     assert performance(GameDistribution(0.0, 0.0, 0.0)).usual_range is None  # not expected to play
     assert performance(GameDistribution(25.0, 0.0)).usual_range is None
@@ -132,7 +144,7 @@ def test_a_player_who_played_without_being_expected_to_still_has_a_range(
 ) -> None:
     # Joel Embiid, 2026-12-28: listed out, played, and had a score with no bar beside it.
     p = replace(performance(expected), usual=GameDistribution(24.0, 5.0))
-    assert p.usual_range == (19.0, 29.0)
+    assert p.usual_range == pytest.approx((20.65, 27.35))
     assert p.usual_z == pytest.approx(1.2)
     assert p.z is None  # he never becomes a surprise: nothing was expected of him
     assert replace(p, played=False).usual_range is None

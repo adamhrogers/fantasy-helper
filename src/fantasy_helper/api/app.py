@@ -1,9 +1,10 @@
 """The app: routes, sign-in and one pooled database engine per process (ADR 0020, 0029)."""
 
 import json
-from collections.abc import AsyncIterator, Callable, Iterator
+from collections import defaultdict
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -17,19 +18,27 @@ from sqlalchemy.orm import Session
 from fantasy_helper import __version__
 from fantasy_helper.api import schemas
 from fantasy_helper.api.auth import AuthError, TokenVerifier, supabase_verifier
+from fantasy_helper.api.limits import PerUserLimit
 from fantasy_helper.config import Settings
 from fantasy_helper.config.settings import origins
 from fantasy_helper.domain._base import utc_now
-from fantasy_helper.domain.league import LineupMode
+from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.league import LineupMode, ScoringType
 from fantasy_helper.domain.reports import ReportKind
+from fantasy_helper.domain.stats import Stat
 from fantasy_helper.domain.takes import SavedTake, Take
 from fantasy_helper.domain.users import User
+from fantasy_helper.facts import player_numbers
+from fantasy_helper.facts.weekly import TeamWeek
+from fantasy_helper.identity import search
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.db import make_engine
 from fantasy_helper.storage.repositories import (
     game_locks,
     league_data,
     leagues,
+    nba,
+    players,
     push_subscriptions,
     reports,
     takes,
@@ -187,20 +196,152 @@ def remove_lock(body: schemas.LockIn, user: CurrentUser, session: DbSession) -> 
     game_locks.unlock(session, user.id, body.league_id, body.player_id, body.game_id)
 
 
+# Far more than a person changing their mind needs, and little work for the server.
+RECALCULATIONS = (20, 60.0)  # calls, seconds
+
+
+@router.post("/v1/recalculate", response_model=schemas.RecalculateOut, tags=["app"])
+def recalculate(
+    body: schemas.RecalculateIn, request: Request, user: CurrentUser, session: DbSession
+) -> schemas.RecalculateOut:
+    """The matchup of one of the user's daily reports, worked out again with the locks tapped since
+    and without the games they say a player will miss (ADR 0064). Saves nothing."""
+    # Imported here: it brings the whole daily run with it, which opening the app must not wait
+    # for (ADR 0059).
+    from fantasy_helper.pipeline import what_if
+
+    if not request.app.state.recalculations.allow(user.id):
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "too many recalculations")
+    saved = reports.saved_week(session, user.id, body.report_id)
+    if saved is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such report")
+    week = what_if.load_week(saved.week)
+    if week is None or saved.screen is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "this report can't be recalculated")
+    taps: dict[UUID, list[UUID]] = defaultdict(list)
+    since = datetime.combine(week.week_start, time(0), NBA_TIMEZONE)
+    for lock in game_locks.for_league_since(session, saved.league_id, since):
+        taps[lock.player_id].append(lock.game_id)
+    try:
+        result = what_if.recalculate(
+            week, saved.screen.locks, taps, {(m.player_id, m.day) for m in body.missed}
+        )
+    except what_if.UnknownGameError as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+    before, after, opponent = result.before.matchup, result.after.matchup, week.opponent
+    if before is None or after is None or opponent is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "this report can't be recalculated")
+    # The players as saved, so a missed game still says what it would have been worth.
+    settled = {
+        p.player_id
+        for team in (result.week.mine, result.week.opponent)
+        if team is not None
+        for p in team.players
+        if p.locked_points is not None
+    }
+    ids = [p.player_id for team in (week.mine, opponent) for p in team.players]
+    espn_ids = players.external_ids(session, ids, "espn")
+
+    def ahead(team: TeamWeek) -> list[schemas.PlayerAhead]:
+        return [
+            schemas.PlayerAhead(
+                player_id=p.player_id,
+                name=p.name,
+                espn_id=espn_ids.get(p.player_id),
+                games=[
+                    schemas.GameAhead(
+                        day=day, points=round(game.mean, 1), chance=game.play_probability
+                    )
+                    for day, game in p.week.games
+                ],
+            )
+            for p in sorted(team.active, key=lambda p: (-p.per_game, p.name))
+            if p.week.games and p.player_id not in settled
+        ]
+
+    return schemas.RecalculateOut(
+        before=before,
+        after=after,
+        totals=result.after.totals,
+        mine=ahead(week.mine),
+        theirs=ahead(opponent),
+    )
+
+
 def _take_out(saved: SavedTake) -> schemas.TakeOut:
     take = saved.take
     return schemas.TakeOut(
         id=take.id,
         player_id=take.player_id,
         player_name=saved.player_name,
+        espn_id=saved.espn_id,
         direction=take.direction,
         horizon_days=take.horizon,
         conviction=take.conviction,
         text=take.text,
         created_at=take.created_at,
-        window_end=take.window_end,
+        window_end=saved.window_end,
         supersedes_id=take.supersedes_id,
         superseded_by_id=saved.superseded_by_id,
+    )
+
+
+@router.get("/v1/players", response_model=schemas.PlayersOut, tags=["players"])
+def search_players(
+    q: Annotated[str, Query(max_length=60)], _user: CurrentUser, session: DbSession
+) -> schemas.PlayersOut:
+    """Players whose name matches what was typed so far, for picking who a take is about."""
+    return schemas.PlayersOut(
+        players=[
+            schemas.PlayerOut(
+                id=p.id, name=p.name, team=p.team, positions=list(p.positions), espn_id=p.espn_id
+            )
+            for p in search.find_players(session, q)
+        ]
+    )
+
+
+def _per_game(line: Mapping[Stat, float] | None) -> schemas.PerGameOut | None:
+    if line is None:
+        return None
+    return schemas.PerGameOut(
+        minutes=line[Stat.MINUTES],
+        points=line[Stat.POINTS],
+        rebounds=line[Stat.REBOUNDS],
+        assists=line[Stat.ASSISTS],
+        steals=line[Stat.STEALS],
+        blocks=line[Stat.BLOCKS],
+        threes=line[Stat.THREES_MADE],
+    )
+
+
+@router.get(
+    "/v1/players/{player_id}/numbers", response_model=schemas.PlayerNumbersOut, tags=["players"]
+)
+def get_player_numbers(
+    player_id: UUID, user: CurrentUser, session: DbSession, league_id: UUID | None = None
+) -> schemas.PlayerNumbersOut:
+    """His averages so far and what the app expects from here on, to write a take against, with
+    his fantasy points when `league_id` is a points league. A player nobody knows has no numbers,
+    like one who hasn't played."""
+    scoring = None
+    if league_id is not None:
+        if leagues.get_for_user(session, user.id, league_id) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "no such league")
+        rules = league_data.latest_rules(session, league_id)
+        if rules is not None and rules[1].scoring.scoring_type is ScoringType.POINTS:
+            scoring = rules[1].scoring
+    numbers = player_numbers.load(session, player_id, now=utc_now(), scoring=scoring)
+    return schemas.PlayerNumbersOut(
+        games=numbers.games,
+        so_far=_per_game(numbers.so_far),
+        expected=_per_game(numbers.expected),
+        projection=numbers.projection,
+        fantasy_points=None
+        if scoring is None
+        else schemas.FantasyPointsOut(
+            so_far=numbers.fantasy_so_far, expected=numbers.fantasy_expected
+        ),
     )
 
 
@@ -218,13 +359,20 @@ def save_take(
     """Save a take, or replace an earlier one with it (ADR 0013). The app makes the id, so a
     double tap or a retry saves one take. A saved take is never edited: the same id with
     different words is a 409."""
+    now = utc_now()
+    season = None
+    if body.horizon_days is None:
+        season = takes.saved_season(session, user.id, take_id) or nba.season_under_way(session, now)
+        if season is None:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "no games left this season")
     take = Take(
         id=take_id,
         user_id=user.id,
         player_id=body.player_id,
-        created_at=utc_now(),
+        created_at=now,
         direction=body.direction,
         horizon=body.horizon_days,
+        season=season,
         conviction=body.conviction,
         text=body.text,
         supersedes_id=body.supersedes_id,
@@ -296,11 +444,12 @@ def create_app(
     app.state.verifier = verifier or (
         supabase_verifier(settings.supabase_url) if settings.supabase_url else None
     )
+    app.state.recalculations = PerUserLimit(*RECALCULATIONS)
     app.state.vapid_public_key = settings.vapid_public_key
     app.add_middleware(
         CORSMiddleware,
         allow_origins=origins(settings),
-        allow_methods=["GET", "PUT", "DELETE"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
         allow_credentials=False,  # tokens travel in a header, never a cookie
         max_age=600,

@@ -146,9 +146,14 @@ def run_ingest(
     sleeper_week = int(json.loads(store.get(latest["sleeper_state"]))["week"])
 
     # The schedule first: fetching league data needs it (this matchup week's finished days).
+    # Its games belong to the season it was fetched in, not today's: on August 1 the newest file
+    # can still be last season's, and its end is what a season take is up with (ADR 0013).
     schedule_raw = json.loads(store.get(latest["espn_schedule"]))
+    fetched_at = datetime.fromisoformat(store.meta(latest["espn_schedule"])["fetched_at"])
     report.games = nba.upsert_games(
-        session, season_end_year(today), espn.map_schedule(schedule_raw)
+        session,
+        season_end_year(fetched_at.astimezone(NBA_TIMEZONE).date()),
+        espn.map_schedule(schedule_raw),
     )
 
     fetched: list[_Fetched] = []
