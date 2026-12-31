@@ -10,6 +10,7 @@ import type { EspnIds } from '../lib/players';
 import { lastName, possessive, tenths } from '../lib/screen';
 import { Face } from './Face';
 import { Hourglass, Icon } from './icons';
+import { Listed, listedWords, useListed } from './Listed';
 import { WinBar } from './WinBar';
 
 // A lock-in league's screen, in the order Adam set: the score from the locks tapped in the app,
@@ -114,6 +115,7 @@ function Score({ screen, week, opponent, children }: { screen: LeagueScreen; wee
 function LockOrWait({ decision, most, leagueId, actions, espnIds, timeZone }: { decision: Decision; most: number; leagueId: string; actions: LockActions; espnIds: EspnIds; timeZone: string }) {
   const [open, setOpen] = useState(false);
   const { starter, game, advice } = decision;
+  const listed = useListed();
   const { busy, problem, tap } = useTap(leagueId, starter);
   const suggested = advice ? (advice.lock ? 'lock' : 'wait') : null;
   const width = (points: number) => `${(Math.max(points, 0) / most) * 100}%`;
@@ -125,7 +127,7 @@ function LockOrWait({ decision, most, leagueId, actions, espnIds, timeZone }: { 
           type="button"
           className="lk-plain lk-lock-main"
           aria-expanded={open}
-          aria-label={`${starter.name}, ${tenths(game.points)} on ${weekday(game.day, 'long')}. ${suggested ? `Suggested: ${suggested}` : 'No suggestion'}`}
+          aria-label={`${starter.name}${listedWords(listed(starter.player_id))}, ${tenths(game.points)} on ${weekday(game.day, 'long')}. ${suggested ? `Suggested: ${suggested}` : 'No suggestion'}`}
           onClick={() => setOpen(!open)}
         >
           <span className="lk-lock-photo" aria-hidden="true">
@@ -135,7 +137,9 @@ function LockOrWait({ decision, most, leagueId, actions, espnIds, timeZone }: { 
             )}
           </span>
           <span className="lk-lock-info">
-            <b className="lk-lock-name">{starter.name}</b>
+            <span className="lk-lock-title">
+              <b className="lk-lock-name">{starter.name}</b> <Listed id={starter.player_id} />
+            </span>
             <span className={`lk-lock-bars${suggested ? ` lk-lock-bars-${suggested}` : ''}`}>
               <Icon name="lock" size={19} weight={2.6} />
               <span className="lk-lock-bar lk-lock-bar-lock">
@@ -248,7 +252,9 @@ function GamesRow({ row, leagueId, actions, espnIds }: { row: TapRow; leagueId: 
     <li>
       <div className="lk-their-row">
         <Face player={starter} espnIds={espnIds} size="sm" />
-        <span className="lk-their-name">{starter.name}</span>
+        <span className="lk-their-name">
+          {starter.name} <Listed id={starter.player_id} />
+        </span>
         <span className="lk-their-games" role="group" aria-label={`Which game ${starter.name} locked`}>
           {locked ? (
             <button type="button" className="lk-plain lk-chip lk-chip-on" disabled={busy} aria-label={`Undo the lock on ${starter.name}, ${gameWords(locked)}`} onClick={() => void tap(actions.unlock, locked)}>

@@ -1,14 +1,17 @@
 """A day to day player is good for 76% of his projection in the week ahead (ADR 0063)."""
 
 import math
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.engine.distributions import normal_cdf
 from fantasy_helper.facts.weekly import WeekPlayer, load_weekly
+from fantasy_helper.pipeline.league_screen import ScreenParts, build_screen
 from fantasy_helper.pipeline.stream_calls import fact_moves, stream_calls
 from fantasy_helper.pipeline.stream_setup import by_player_id, stream_setup
 from fantasy_helper.storage.repositories import users
@@ -99,3 +102,47 @@ def test_adding_a_day_to_day_player_is_a_less_certain_call(session: Session) -> 
     assert spread > math.sqrt(sum(g.sd**2 for g in games))
     assert call.expected_value is not None
     assert call.confidence == pytest.approx(normal_cdf(call.expected_value / spread), abs=0.001)
+
+
+def test_the_screen_names_everyone_listed(
+    session: Session,
+) -> None:
+    world = streaming_world(session)
+    ws = load_weekly(session, world.league, now=NOW)
+    assert ws.opponent is not None
+    ids = {
+        world.players["A"]: InjuryStatus.OUT,
+        world.players["I"]: InjuryStatus.DAY_TO_DAY,
+        ws.opponent.players[0].player_id: InjuryStatus.SUSPENDED,
+        next(p.player_id for p in ws.mine.players if p.player_id != world.players["A"]): (
+            InjuryStatus.ACTIVE
+        ),
+    }
+    assert len(ids) == 4
+    session.add_all(InjuryObservationRow(
+        player_id=pid, provider="espn", status=status.value,
+        observed_at=NOW - timedelta(hours=1), note="",
+    ) for pid, status in ids.items())  # fmt: skip
+    session.flush()
+    ws = load_weekly(session, world.league, now=NOW)
+    built = build_screen(ScreenParts(weekly=ws))
+    assert built is not None
+    shown = {p: s for p, s in built.listed.items() if p in ids}
+    assert shown == {p: s for p, s in ids.items() if s is not InjuryStatus.ACTIVE}
+
+
+def test_a_free_agent_with_no_game_left_this_week_is_still_listed(session: Session) -> None:
+    """He can still be a rest of season add, which shows the same label."""
+    world = streaming_world(session)
+    add = world.players["I"]
+    session.add(InjuryObservationRow(
+        player_id=add, provider="espn", status="day_to_day",
+        observed_at=NOW - timedelta(hours=1), note="",
+    ))  # fmt: skip
+    session.flush()
+    ws = load_weekly(session, world.league, now=NOW)
+    late = load_weekly(
+        session, world.league, now=datetime.combine(ws.week_end, time(23, 59), NBA_TIMEZONE)
+    )
+    assert add not in {p.player_id for p in late.free_agents}
+    assert late.listed[add] is InjuryStatus.DAY_TO_DAY

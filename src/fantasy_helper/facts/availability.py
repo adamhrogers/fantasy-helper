@@ -27,11 +27,11 @@ def sitting(
     return {pid for pid, status in statuses.items() if status in SITTING}
 
 
-def day_to_day(session: Session, player_ids: Iterable[UUID]) -> set[UUID]:
-    """Players whose latest injury status, from any provider, is day to day (which is also how
-    questionable, doubtful and probable are stored)."""
+def listings(session: Session, player_ids: Iterable[UUID]) -> dict[UUID, InjuryStatus]:
+    """The latest injury status, from any provider, of each player who isn't active. Questionable,
+    doubtful and probable are all stored as day to day."""
     statuses = nba.latest_injury_status(session, player_ids)
-    return {pid for pid, status in statuses.items() if status == InjuryStatus.DAY_TO_DAY}
+    return {pid: InjuryStatus(s) for pid, s in statuses.items() if s != InjuryStatus.ACTIVE}
 
 
 def season_fallback(

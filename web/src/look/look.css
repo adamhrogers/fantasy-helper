@@ -1173,6 +1173,10 @@
   padding: 10px 6px 10px 14px;
 }
 
+.lk-lock-title {
+  line-height: 1.2;
+}
+
 .lk-lock-name {
   font-size: 17px;
   line-height: 1.2;
@@ -1757,6 +1761,20 @@
   flex: none;
   color: var(--amber);
   font-size: 13px;
+}
+
+/* Its own element, so no rule for a name or a note beside it changes how it looks. */
+.lk-listed {
+  flex: none;
+  white-space: nowrap;
+  color: var(--amber);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.lk-listed-out {
+  color: var(--down);
 }
 
 .lk-roster-value {

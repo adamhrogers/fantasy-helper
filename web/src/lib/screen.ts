@@ -210,13 +210,14 @@ export function nightScale(players: PlayerNight[], least = 10): (value: number) 
 // ------------------------------------------------------------------------------------ roster
 
 /** What to know about one of my players for the rest of the week, one short line each. In a lock-in
- *  league a game is missed by sitting on the bench, not for want of a slot. */
-export function weekNotes(player: RosterPlayer, mode: LeagueScreen['mode'] = 'points', start?: string): string[] {
+ *  league a game is missed by sitting on the bench, not for want of a slot. `listed`: he is listed
+ *  out or day to day, so his games aren't sure. */
+export function weekNotes(player: RosterPlayer, mode: LeagueScreen['mode'] = 'points', start?: string, listed = false): string[] {
   const on = (status: string) => player.days.filter((day) => day.status === status).map((day) => day.day);
   const notes = [
-    ['starts', 'Plays'],
+    ['starts', listed ? 'May play' : 'Plays'],
     ['bench', mode === 'lock_in' ? 'On your bench' : 'No open slot'],
-    ['out', 'Out'],
+    ['out', 'Not expected'],
     ['no_projection', 'No projection'],
   ].flatMap(([status = '', words]) => (on(status).length > 0 ? [`${words} ${dayList(on(status), start)}`] : []));
   if (player.days.length === 0) notes.push('No games left this week');

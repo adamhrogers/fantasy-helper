@@ -5,6 +5,7 @@ import { dayList, percent, sentence, shortName, signed } from '../lib/screen';
 import { Confidence } from './Confidence';
 import { Face } from './Face';
 import { Icon } from './icons';
+import { Listed, listedWords, useListed } from './Listed';
 
 const MOST_DOTS = 10; // more adds than this a week are written as a number
 
@@ -23,6 +24,7 @@ function AddsLeft({ adds }: { adds: LeagueScreen['adds'] }) {
 
 /** Why, the case against and the numbers: only what was logged with the move. */
 function Reasons({ move, later, start }: { move: ScreenMove; later: boolean; start: string }) {
+  const listed = useListed();
   const { games_added: added, add_days: days } = move;
   const games = `${added > 0 ? `+${added}` : added || 'No more'} ${added === 1 ? 'game' : 'games'} in a starting slot`;
   const starts = days.length > 0 ? `${move.add.name} would start ${dayList(days, start)}.` : '';
@@ -36,6 +38,19 @@ function Reasons({ move, later, start }: { move: ScreenMove; later: boolean; sta
   return (
     <div className="lk-note">
       <p>{sentence(`Add ${move.add.name}, drop ${move.drop.name}`)}</p>
+      {[move.add, move.drop].map(({ player_id: id, name }) => {
+        const word = listed(id);
+        return (
+          word && (
+            <p key={id} className="lk-reason lk-reason-against">
+              <Icon name="warning" weight={2.2} />{' '}
+              <span>
+                {name} is listed {word.toLowerCase()}, so he may miss games.
+              </span>
+            </p>
+          )
+        );
+      })}
       {why && (
         <p className="lk-reason lk-reason-for">
           <Icon name="check" weight={3} /> <span>{why}</span>
@@ -60,20 +75,24 @@ function Move({ move, later, start, espnIds }: { move: ScreenMove; later: boolea
   const [open, setOpen] = useState(false);
   const claude = move.source === 'claude';
   const who = claude ? 'Claude’s pick' : 'From the engine';
+  const listed = useListed();
+  const said = (player: ScreenMove['add']) => player.name + listedWords(listed(player.player_id));
   return (
     <li>
       <button
         type="button"
         className="lk-plain lk-move"
         aria-expanded={open}
-        aria-label={`Add ${move.add.name}, drop ${move.drop.name}, ${signed(move.gain)} points. ${who}`}
+        aria-label={`Add ${said(move.add)}, drop ${said(move.drop)}, ${signed(move.gain)} points. ${who}`}
         onClick={() => setOpen(!open)}
       >
         <Face player={move.add} espnIds={espnIds} size="lg" badge="add" />
         <Face player={move.drop} espnIds={espnIds} size="sm" badge="drop" dim />
         <span className="lk-move-names">
           <b>{shortName(move.add.name)}</b>
+          <Listed id={move.add.player_id} />
           <span>{shortName(move.drop.name)}</span>
+          <Listed id={move.drop.player_id} />
         </span>
         <span className="lk-muted" title={who}>
           <Icon name={claude ? 'claude' : 'engine'} size={16} weight={2.2} />

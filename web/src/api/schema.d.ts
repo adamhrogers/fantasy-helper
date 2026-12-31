@@ -481,6 +481,11 @@ export interface components {
          * @enum {integer}
          */
         Horizon: 7 | 14 | 30;
+        /**
+         * InjuryStatus
+         * @enum {string}
+         */
+        InjuryStatus: "active" | "day_to_day" | "out" | "suspended";
         JsonValue: unknown;
         /** LastNight */
         LastNight: {
@@ -572,6 +577,10 @@ export interface components {
             can_recalculate: boolean;
             categories?: components["schemas"]["CategoryBoard"] | null;
             games_left?: components["schemas"]["GamesLeft"] | null;
+            /** Listed */
+            listed?: {
+                [key: string]: components["schemas"]["InjuryStatus"];
+            };
             locks?: components["schemas"]["LockBoard"] | null;
             matchup?: components["schemas"]["FactMatchup"] | null;
             mode: components["schemas"]["ScreenMode"];

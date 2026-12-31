@@ -639,6 +639,16 @@
         "title": "Horizon",
         "type": "integer"
       },
+      "InjuryStatus": {
+        "enum": [
+          "active",
+          "day_to_day",
+          "out",
+          "suspended"
+        ],
+        "title": "InjuryStatus",
+        "type": "string"
+      },
       "JsonValue": {},
       "LastNight": {
         "additionalProperties": false,
@@ -848,6 +858,16 @@
                 "type": "null"
               }
             ]
+          },
+          "listed": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/InjuryStatus"
+            },
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Listed",
+            "type": "object"
           },
           "locks": {
             "anyOf": [

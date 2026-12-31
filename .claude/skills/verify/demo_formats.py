@@ -12,6 +12,7 @@ from demo_points import agent_pick, games, night, pid, rostered, season_view
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.facts import FactMatchup
+from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.domain.reports import Card, CardKind, ReportDocument, ReportKind
 from fantasy_helper.domain.screens import (
     CategoryBar,
@@ -138,6 +139,9 @@ def lock_screen(today: date) -> LeagueScreen:
             rostered("Jaylen Bruntson", "PG", {d[0]: starts, d[2]: starts}, 0),
             rostered("Ayo Dosanto", "BENCH", {d[1]: DayStatus.BENCH}, 0),
         ),
+        listed={pid("Jason Tatham"): InjuryStatus.OUT,
+                pid("Brandon Millerton"): InjuryStatus.DAY_TO_DAY,
+                pid("Jaylen Bruntson"): InjuryStatus.DAY_TO_DAY},
         locks=board, season=season_view(points=True), summary=LOCK_SUMMARY,
     )  # fmt: skip
 

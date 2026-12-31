@@ -5,6 +5,7 @@ import { gameDay, isMissed, withoutWhom } from '../lib/whatIf';
 import type { WhatIf } from '../useWhatIf';
 import { Face } from './Face';
 import { Icon } from './icons';
+import { Listed } from './Listed';
 import { useSheet } from './useSheet';
 import { WinBar } from './WinBar';
 
@@ -59,7 +60,9 @@ function PlayerRow({ player, days, whatIf }: { player: PlayerAhead; days: string
   return (
     <li className="lk-their-row">
       <Face player={player} espnIds={player.espn_id ? { [player.player_id]: player.espn_id } : {}} size="sm" />
-      <span className="lk-their-name">{player.name}</span>
+      <span className="lk-their-name">
+        {player.name} <Listed id={player.player_id} />
+      </span>
       <span className="lk-their-games" role="group" aria-label={`${player.name}’s games left`}>
         {player.games.map(({ day, points, chance }) => {
           const game = { player_id: player.player_id, day };

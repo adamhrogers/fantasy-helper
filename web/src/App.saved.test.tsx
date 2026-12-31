@@ -42,7 +42,8 @@ describe('opening the app again', () => {
     render(<App auth={fakeAuth(true)} api={fakeApi({ reports: async () => ok(titled('New card')) })} codeSignIn={false} />);
     expect(await screen.findByText('New card')).toBeInTheDocument();
     expect(screen.queryByText('Saved card')).toBeNull();
-    expect(readSaved()?.daily).toEqual(titled('New card'));
+    // Saved just after it is drawn (an effect), so wait for it.
+    await waitFor(() => expect(readSaved()?.daily).toEqual(titled('New card')));
   });
 
   it('says it is updating while it shows yesterday’s, not that none was built', async () => {
@@ -136,6 +137,6 @@ describe('someone who isn’t signed in', () => {
     saveCopy();
     render(<App auth={fakeAuth(true)} api={fakeApi({ me: async () => fail('forbidden') })} codeSignIn={false} />);
     expect(await screen.findByRole('heading', { name: 'This sign-in isn’t set up' })).toBeInTheDocument();
-    expect(readSaved()).toBeNull();
+    await waitFor(() => expect(readSaved()).toBeNull());
   });
 });

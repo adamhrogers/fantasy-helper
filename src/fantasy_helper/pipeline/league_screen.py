@@ -104,6 +104,7 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         season=parts.season,
         night=None if parts.recap is None else _night(parts.recap),
         roster=() if ws is None else _roster(ws, forecast),
+        listed={} if ws is None else ws.listed,
         locks=None if parts.locks is None else _locks(parts.locks, parts.lock_calls, ws),
         categories=None if parts.recap is None else _categories(parts.recap),
         warnings=_warnings(parts),

@@ -35,4 +35,4 @@ Doing the same in lock or pass calls was replayed too. It changed no choice's re
 ## Consequences
 - The test used the raw projection. The app blends it with his own average first, and takes the 24% off the blend.
 - The simple add rule the calls are graded against sees the lower number too.
-- The app doesn't say on the screen that a player was marked down, and Claude isn't told.
+- The app labels a player "Day to day", "Out" or "Suspended" wherever he shows by name for the days ahead: moves, rest of season adds, the roster and lock-in cards. It is his listing that morning. A move keeps the gain it was first logged with that week, so the label never says that this gain was lowered. Claude isn't told.
