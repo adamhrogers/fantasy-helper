@@ -65,7 +65,7 @@ An EU LangSmith account also needs `LANGSMITH_ENDPOINT` on the daily job, which 
 
 ## Turn it off
 
-The engine's report carries on as before. Takes effect with the deploy:
+This stops Claude's words. The engine's report carries on as before. To stop every paid call, also turn off [Claude's own add](#claudes-own-add-of-the-day), which has its own switch. Takes effect with the deploy:
 
 ```bash
 gh variable set FH_DAILY_AI --env prod --body false
@@ -79,17 +79,17 @@ To turn it back on, set it to `true` and deploy again.
 
 ## Claude's own add of the day
 
-A separate switch, **off** until Adam approves the cost: about 3.4 cents a league each morning, so about $3 a month for three leagues (ADR 0067). It shares the $1 limit for each report date with Claude's words. To turn it on:
+A separate switch, **on** in the cloud since Adam approved the cost (2026-12-31): about 3.4 cents a league each morning, so about $3 a month for three leagues (ADR 0067). It shares the $1 limit for each report date with Claude's words. To turn it off:
 
 ```bash
-gh variable set FH_DAILY_PICKS --env prod --body true
+gh variable set FH_DAILY_PICKS --env prod --body false
 ```
 
 ```bash
 gh workflow run deploy.yml
 ```
 
-To turn it off, set it to `false` and deploy again. To try it once on the laptop (PAID, and it doesn't ask): `uv run fh run daily --picks`.
+To turn it back on, set it to `true` and deploy again. To try it once on the laptop (PAID, and it doesn't ask): `uv run fh run daily --picks`.
 
 A missing pick leaves the report as it is and warns with `Claude's own add is missing in 1 league:` and the reason. Most reasons are in the table below. Its own is `the answer failed the checks`, with what failed: `unknown_player`, `no_reason`, `no_fact`, `unknown_fact`, `number` (it isn't in the question) or `name` (someone who isn't in it). Nothing to do, unless it repeats.
 
@@ -125,6 +125,6 @@ The report is still the engine's, complete and graded. The run ends with a warni
 | `timeout`, `server_error`, `rate_limited`, `connection_error` | Anthropic was slow or down | Nothing, unless it repeats |
 | `still failed the guardrails after the rewrite` | Both drafts broke a rule, such as typing a number | Tell Claude if it repeats: the prompt may need work |
 | `over_budget` | The $1 limit for that report date is used up | `fh brain costs` shows on what |
-| `out_of_time` | The engine's retries left too little of the job's 30 minutes | Nothing, unless it repeats |
+| `out_of_time` | The engine's retries left too little of the job's 30 minutes, or Claude's earlier answers were slow | Nothing, unless it repeats |
 | `trace_failed` or `halted` | A trace or a log row wasn't saved, so no more calls were made | Check LangSmith's status |
 | `tip-off passed before the picks could be logged` | The run was late, and a pick can't be logged after tip-off | Nothing |
