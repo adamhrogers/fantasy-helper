@@ -15,7 +15,6 @@ from uuid import UUID
 
 from fantasy_helper.domain.facts import FactAdds, FactMatchup
 from fantasy_helper.domain.league import NON_STARTING_SLOTS, LeagueRules, LineupMode
-from fantasy_helper.domain.projections import InjuryStatus
 from fantasy_helper.domain.recommendations import Action, Recommendation
 from fantasy_helper.domain.screens import (
     CategoryBar,
@@ -105,7 +104,7 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         season=parts.season,
         night=None if parts.recap is None else _night(parts.recap),
         roster=() if ws is None else _roster(ws, forecast),
-        listed={} if ws is None else _listed(ws),
+        listed={} if ws is None else ws.listed,
         locks=None if parts.locks is None else _locks(parts.locks, parts.lock_calls, ws),
         categories=None if parts.recap is None else _categories(parts.recap),
         warnings=_warnings(parts),
@@ -183,13 +182,6 @@ def _games_left(ws: WeeklySheet, forecast: WeekForecast) -> GamesLeft:
         mine=mine.total(),
         theirs=None if theirs is None else theirs.total(),
     )
-
-
-def _listed(ws: WeeklySheet) -> dict[UUID, InjuryStatus]:
-    """Every free agent, not only the engine's adds: Claude can pick one the engine left out."""
-    theirs = () if ws.opponent is None else ws.opponent.players
-    everyone = (*ws.mine.players, *theirs, *ws.free_agents)
-    return {p.player_id: p.listed for p in everyone if p.listed is not None}
 
 
 def _roster(ws: WeeklySheet, forecast: WeekForecast | None) -> tuple[RosterPlayer, ...]:

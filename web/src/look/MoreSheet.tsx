@@ -225,7 +225,7 @@ function RosterTab({ screen, locks, espnIds }: TabProps) {
                 <Face player={player} espnIds={espnIds} size="sm" dim />
                 <span className="lk-cut">{player.name}</span>
                 <span className="lk-roster-notes">
-                  {night && satOut(night) && !listed(player.player_id) && <b className="lk-out">Sat out</b>}
+                  {night && satOut(night) && <b className="lk-out">Sat out</b>}
                   <Listed id={player.player_id} />
                   {notesOn(player).map((note) => (
                     <span key={note}>{note}</span>

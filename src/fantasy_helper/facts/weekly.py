@@ -18,7 +18,7 @@ scored by this league's rules and given a spread from the player's own box score
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from uuid import UUID
 
@@ -81,7 +81,6 @@ class WeekPlayer:
     # report says so. None: not known (a hand-built player).
     no_projection_days: tuple[date, ...] = ()
     team_games_this_week: int | None = None  # all his team's games this matchup week
-    listed: InjuryStatus | None = None  # his latest injury status. None: active, or not known
 
     @property
     def expected(self) -> float:
@@ -144,6 +143,9 @@ class WeeklySheet:
     # Every other rostered team (not mine, not the opponent), loaded only when asked for: the
     # weekly run values every rostered player for the tool server's cards (ADR 0051).
     others: tuple[TeamWeek, ...] = ()
+    # Everyone listed out, suspended or day to day now, on any team or none: also a free agent
+    # with no game left this week, who isn't in `free_agents`.
+    listed: dict[UUID, InjuryStatus] = field(default_factory=dict)
 
 
 def load_weekly(
@@ -250,7 +252,6 @@ def load_weekly(
             played_days=tuple(played_days_this_week.get(pid, ())),
             no_projection_days=tuple(no_projection),
             team_games_this_week=len(team_week.get(team or "", [])),
-            listed=listed.get(pid),
         )  # fmt: skip
 
     names = league_data.team_names(session, league.id)
@@ -306,6 +307,7 @@ def load_weekly(
             team(t) for t in sorted({t for t, _, _ in rosters})
             if t not in (league.my_team_external_id, opp_id)
         ) if all_teams else (),
+        listed=listed,
     )  # fmt: skip
 
 

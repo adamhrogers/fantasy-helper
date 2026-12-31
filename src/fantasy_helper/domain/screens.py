@@ -326,8 +326,8 @@ class LeagueScreen(DomainModel):
     season: SeasonView | None = None  # None: too early in the season, held, or it broke
     night: LastNight | None = None
     roster: tuple[RosterPlayer, ...] = ()
-    # Everyone on the screen who was listed out, suspended or day to day that morning: both teams
-    # and the free agents. Empty on screens saved before 2026-12-31.
+    # Everyone who was listed out, suspended or day to day that morning, on a team or not.
+    # Empty on screens saved before 2026-12-31.
     listed: dict[UUID, InjuryStatus] = Field(default_factory=dict)
     locks: LockBoard | None = None  # lock-in leagues only
     categories: CategoryBoard | None = None  # categories leagues only
