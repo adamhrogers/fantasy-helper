@@ -37,6 +37,7 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 | `pipeline/preflight.py`, `domain/holds.py`, `reports/held.py` (M4) | Whether a league's data is good enough to make calls from, in the daily and the weekly run; the reasons and their wording; the card (ADR 0057). |
 | `pipeline/news.py`, `storage/repositories/news.py` (M4) | The daily run's player news: who has a new note, the raw files, and the `player_news` table (ADR 0058). Not shown anywhere yet. |
 | `engine/season_value.py`, `facts/season.py`, `pipeline/season_calls.py`, `reports/season.py`, `web/src/look/Season.tsx` | The adds worth making for the rest of the season, in every league: the estimate, who can be judged and who was left out, the logged calls, the cards and the app's section (ADR 0061). Not graded yet, and Claude doesn't see them. |
+| `identity/search.py`, `facts/player_numbers.py`, `web/src/look/Takes.tsx`, `web/src/lib/takes.ts` | My takes: finding a player by part of his name, his averages and what the app expects of him, and the page to write, read and replace takes, opened from the league menu (ADR 0013). Nothing reads takes yet. |
 | `adapters/ratball.py`, `pipeline/ratball.py` | RatBall's daily file, saved raw by the morning snapshot after it has handed on (ADR 0062). Nothing in the app reads it. |
 | `cli/entry.py` | Where `fh` starts. `fh serve` loads only the API, so Cloud Run starts it faster (ADR 0059). |
 | `web/src/lib/saved.ts`, `openTime.ts` | The last report kept on the phone, and how long each open took (ADR 0059). |
@@ -107,7 +108,8 @@ Layers, enforced by import-linter in CI: `cli` → `api | mcp_server` → `pipel
 - **0010:** `brain_attempts` (ADR 0047): one append-only row per model attempt (a trigger refuses UPDATE and DELETE), with an accepted draft as a JSON object; backed up, and `storage/backup.py:ADDED_AT` lets a backup from before 0010 still verify and restore.
 - **0011:** `reports.screen`, nullable JSONB (ADR 0054): what the main screen draws. `storage/backup.py:COLUMNS_ADDED_AT` lets a backup from before it still restore.
 - **0012:** `brain_attempts.rules_version` and `.rejections`, both nullable (ADR 0055): which guardrails judged an attempt, and its problems by kind. Older attempts stay NULL.
-- **0013:** `takes` (ADR 0013): the user's opinions about players. A trigger refuses edits and deletes, except a player merge and the user's own deletion. Backed up; hidden from the read-only login. The API saves and lists them; no screen yet.
+- **0013:** `takes` (ADR 0013): the user's opinions about players. A trigger refuses edits and deletes, except a player merge and the user's own deletion. Backed up; hidden from the read-only login. The API saves and lists them.
+- **0015:** `takes.season`, for a take that holds for the rest of the season instead of some days; `direction` and `conviction` may be empty, and the text may be 1,000 characters (ADR 0013's update of 2026-12-29). A backup from before it leaves the column out.
 - **0014:** `player_news`, one row for each RotoWire note about a player (ADR 0058). Rebuilt from the raw files, so not backed up.
 
 ## Raw store layout

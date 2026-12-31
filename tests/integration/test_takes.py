@@ -5,22 +5,42 @@ import json
 import time
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete, func, select, text
+from sqlalchemy import Engine, delete, func, select, text, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 from starlette.types import Message, Receive, Scope, Send
 
 from fantasy_helper.domain._base import utc_now
+from fantasy_helper.domain.league import (
+    CategoryRule,
+    LeagueRules,
+    LineupMode,
+    RosterSlot,
+    ScoringBonus,
+    ScoringRules,
+    ScoringType,
+)
 from fantasy_helper.domain.player import IdSource
-from fantasy_helper.domain.records import PlayerKey
+from fantasy_helper.domain.records import PlayerKey, RulesRecord
+from fantasy_helper.domain.stats import Stat
 from fantasy_helper.domain.takes import Direction, Horizon, Take
-from fantasy_helper.storage.repositories import players, takes
-from fantasy_helper.storage.tables import PlayerRow, TakeRow, UserRow
+from fantasy_helper.storage.repositories import league_data, players, takes
+from fantasy_helper.storage.tables import (
+    NbaGameRow,
+    PlayerExternalIdRow,
+    PlayerGameStatRow,
+    PlayerRow,
+    ProjectionSnapshotRow,
+    ProjectionValueRow,
+    TakeRow,
+    UserRow,
+)
 from tests.integration.test_api import Person, make_client
 
 pytestmark = pytest.mark.db
@@ -106,6 +126,133 @@ def test_a_take_is_saved_replaced_and_listed(
     assert oldest == take | {"superseded_by_id": str(second)}
 
 
+@pytest.fixture
+def season_games(engine: Engine) -> Iterator[tuple[datetime, datetime]]:
+    """This season's next and last games. Last season's and next season's are there too."""
+    soon, last = utc_now() + timedelta(hours=5), utc_now() + timedelta(days=90)
+    tips = ((2026, soon - timedelta(days=300)), (2027, soon - timedelta(days=6)),
+            (2027, soon - timedelta(days=4)), (2027, soon - timedelta(days=2)), (2027, soon),
+            (2027, last), (2028, last + timedelta(days=200)))  # fmt: skip
+    ids = [uuid4() for _ in tips]
+    with Session(engine) as session, session.begin():
+        for game_id, (season, tip) in zip(ids, tips, strict=True):
+            session.add(
+                NbaGameRow(id=game_id, season=season, espn_game_id=f"take-{game_id}",
+                           scoring_period=1, tip_utc=tip, home_team="BOS", away_team="NYK")
+            )  # fmt: skip
+    yield soon, last
+    with Session(engine) as session, session.begin():
+        session.execute(delete(NbaGameRow).where(NbaGameRow.id.in_(ids)))
+
+
+def test_a_take_for_the_rest_of_the_season_is_up_with_its_last_game(
+    client: TestClient, engine: Engine, people: tuple[Person, Person],
+    two_players: tuple[UUID, UUID], season_games: tuple[datetime, datetime],
+) -> None:  # fmt: skip
+    ana, _ = people
+    take_id = uuid4()
+    reason = "His minutes went up while a teammate is out, and he kept them. " * 7
+    sent = body(two_players[0], horizon_days=None, text=reason)
+    saved = put(client, ana, take_id, sent)
+    assert saved.status_code == 200
+    assert saved.json()["horizon_days"] is None
+    assert datetime.fromisoformat(saved.json()["window_end"]) == season_games[1]
+    assert put(client, ana, take_id, sent).json() == saved.json()  # a retry
+    with Session(engine) as session:
+        assert session.scalar(select(TakeRow.season).where(TakeRow.id == take_id)) == 2027
+    # He can change his mind about how long, and both stay.
+    shorter = put(client, ana, uuid4(), body(two_players[0], supersedes_id=take_id)).json()
+    assert [t["horizon_days"] for t in listed(client, ana)] == [14, None]
+    assert shorter["supersedes_id"] == str(take_id)
+
+
+def test_a_retry_after_the_seasons_last_game_still_finds_the_take(
+    client: TestClient, engine: Engine, people: tuple[Person, Person],
+    two_players: tuple[UUID, UUID], season_games: tuple[datetime, datetime],
+) -> None:  # fmt: skip
+    ana, ben = people
+    take_id = uuid4()
+    sent = body(two_players[0], horizon_days=None)
+    assert put(client, ana, take_id, sent).status_code == 200
+    this_season = NbaGameRow.season == 2027
+    with Session(engine) as session, session.begin():  # the season is over, the next one is known
+        session.execute(
+            update(NbaGameRow).where(this_season)
+            .values(tip_utc=NbaGameRow.tip_utc - timedelta(days=100))
+        )  # fmt: skip
+    again = put(client, ana, take_id, sent)
+    assert again.status_code == 200
+    assert again.json() == listed(client, ana)[0]
+    assert put(client, ana, take_id, sent | {"conviction": 1}).status_code == 409
+    assert put(client, ben, take_id, sent).status_code == 409  # and says nothing about hers
+
+
+def test_how_long_a_take_holds_is_never_guessed(
+    client: TestClient, people: tuple[Person, Person], two_players: tuple[UUID, UUID]
+) -> None:
+    ana, _ = people
+    sent = body(two_players[0])
+    del sent["horizon_days"]
+    assert put(client, ana, uuid4(), sent).status_code == 422  # left out isn't "all season"
+    after = put(client, ana, uuid4(), body(two_players[0], horizon_days=None))
+    assert after.status_code == 422  # no season is under way
+    assert after.json()["detail"] == "no games left this season"
+    assert listed(client, ana) == []
+
+
+def test_the_database_keeps_a_take_to_days_or_a_season(
+    engine: Engine, people: tuple[Person, Person], two_players: tuple[UUID, UUID]
+) -> None:
+    for days, season in ((None, None), (7, 2027)):
+        row = TakeRow(
+            id=uuid4(), user_id=people[0].user.id, player_id=two_players[0], created_at=utc_now(),
+            direction="beat", horizon_days=days, season=season, conviction=3, text="Made up",
+        )  # fmt: skip
+        with Session(engine) as session:
+            session.add(row)
+            with pytest.raises(IntegrityError, match="days_or_season"):
+                session.flush()
+
+
+def test_players_are_found_by_part_of_a_name(
+    engine: Engine, client: TestClient, people: tuple[Person, Person]
+) -> None:
+    ana, _ = people
+    made = {name: uuid4() for name in ("Zeb Moray-Bowles", "Žeb Doncić", "Z.J. Zebley Jr.")}
+    with Session(engine) as session, session.begin():
+        for name, player_id in made.items():
+            team = None if name.startswith("Zeb") else "TOR"
+            session.add(PlayerRow(id=player_id, full_name=name, nba_team=team, positions=["PF"]))
+        session.flush()
+        session.add(
+            PlayerExternalIdRow(source="espn", external_id="take-1", match_method="primary",
+                                player_id=made["Žeb Doncić"])
+        )  # fmt: skip
+
+    def found(typed: str) -> list[dict[str, Any]]:
+        got = client.get("/v1/players", params={"q": typed}, headers=ana.headers())
+        assert got.status_code == 200
+        players: list[dict[str, Any]] = got.json()["players"]
+        return players
+
+    try:
+        assert client.get("/v1/players", params={"q": "zeb"}).status_code == 401
+        # On an NBA team first, then by name.
+        assert [p["name"] for p in found("zeb")] == [
+            "Z.J. Zebley Jr.", "Žeb Doncić", "Zeb Moray-Bowles",
+        ]  # fmt: skip
+        assert [p["name"] for p in found("mor bow")] == ["Zeb Moray-Bowles"]
+        assert [p["name"] for p in found("zj zebley")] == ["Z.J. Zebley Jr."]
+        assert found("zeb doncic") == [
+            {"id": str(made["Žeb Doncić"]), "name": "Žeb Doncić", "team": "TOR",
+             "positions": ["PF"], "espn_id": "take-1"}
+        ]  # fmt: skip
+        assert found("oncic") == found("z") == found(" ") == found("%") == []
+    finally:
+        with Session(engine) as session, session.begin():
+            session.execute(delete(PlayerRow).where(PlayerRow.id.in_(made.values())))
+
+
 def test_one_user_can_neither_read_nor_replace_nor_overwrite_anothers_take(
     client: TestClient, people: tuple[Person, Person], two_players: tuple[UUID, UUID]
 ) -> None:
@@ -184,7 +331,142 @@ def test_two_replacements_at_the_same_moment_save_one(
     assert len(listed(client, ana)) == 2
 
 
-def test_a_take_must_be_complete_and_gradable(
+def test_a_take_can_be_only_a_player_and_words(
+    client: TestClient, engine: Engine, people: tuple[Person, Person],
+    two_players: tuple[UUID, UUID], season_games: tuple[datetime, datetime],
+) -> None:  # fmt: skip
+    ana, _ = people
+    words = body(two_players[0], direction=None, conviction=None, horizon_days=None, text="x" * 999)
+    first = uuid4()
+    saved = put(client, ana, first, words)
+    assert saved.status_code == 200
+    assert (saved.json()["direction"], saved.json()["conviction"]) == (None, None)
+    assert put(client, ana, first, words).json() == saved.json()  # a retry
+    # Picking a side later is a change of mind, like any other.
+    assert put(client, ana, first, words | {"direction": "beat"}).status_code == 409
+    sided = put(client, ana, uuid4(), body(two_players[0], supersedes_id=first))
+    assert sided.json()["direction"] == "beat"
+    # Left out isn't "no side": a forgotten field is refused.
+    for name in ("direction", "conviction"):
+        sent = body(two_players[1])
+        del sent[name]
+        assert put(client, ana, uuid4(), sent).status_code == 422
+
+
+def save_scoring(session: Session, person: Person, scoring: ScoringRules) -> None:
+    rules = LeagueRules(team_count=10, scoring=scoring, lineup_mode=LineupMode.DAILY,
+                        roster_slots=(RosterSlot.named("UTIL", 1),))  # fmt: skip
+    league_data.save_rules(session, person.league.id, RulesRecord(rules=rules), utc_now())
+
+
+def test_a_players_numbers_are_his_average_and_the_apps_estimate(
+    client: TestClient, engine: Engine, people: tuple[Person, Person],
+    two_players: tuple[UUID, UUID], season_games: tuple[datetime, datetime],
+) -> None:  # fmt: skip
+    ana, ben = people
+    him, unprojected = two_players
+    star, bench, ghost, snapshot = uuid4(), uuid4(), uuid4(), uuid4()
+
+    def numbers(player: UUID, **asked: Any) -> dict[str, Any]:
+        got = client.get(f"/v1/players/{player}/numbers", headers=ana.headers(), params=asked)
+        assert got.status_code == 200
+        found: dict[str, Any] = got.json()
+        return found
+
+    assert client.get(f"/v1/players/{him}/numbers").status_code == 401
+    nothing = {
+        "games": 0,
+        "so_far": None,
+        "expected": None,
+        "projection": None,
+        "fantasy_points": None,
+    }
+    assert numbers(him) == numbers(uuid4()) == nothing
+
+    with Session(engine) as session, session.begin():
+        for n, player in enumerate((star, bench, ghost)):
+            session.add(PlayerRow(id=player, full_name=f"Extra {n}", positions=["C"]))
+        # Pulled ahead of any other test's.
+        session.add(
+            ProjectionSnapshotRow(id=snapshot, provider="espn", scope="season", season=2027,
+                                  pulled_at=utc_now(), raw_key=f"take-{snapshot}")
+        )  # fmt: skip
+        session.flush()
+        for player, points in ((him, 9.0), (star, 30.0), (bench, 2.0), (ghost, 0.5)):
+            session.add(ProjectionValueRow(snapshot_id=snapshot, player_id=player, pts=points))
+    try:
+        before = numbers(him)
+        assert (before["games"], before["so_far"]) == (0, None)
+        assert before["expected"]["points"] == 9
+        assert before["projection"] == "espn"
+        assert numbers(unprojected) == nothing  # a stand-in alone isn't a number about him
+
+        with Session(engine) as session, session.begin():
+            games = session.scalars(
+                select(NbaGameRow).where(NbaGameRow.espn_game_id.like("take-%"))
+                .order_by(NbaGameRow.tip_utc)
+            ).all()  # fmt: skip
+            # Last season's doesn't count, nor does a game he sat out, nor one from today.
+            lines: tuple[float | None, ...] = (99.0, None, 10.0, 25.0, 60.0)
+            for game, scored in zip(games, lines, strict=False):
+                for player in (him, unprojected, star, bench):
+                    session.add(
+                        PlayerGameStatRow(
+                            player_id=player, game_id=game.id, season=game.season,
+                            game_date=game.tip_utc.date(), scoring_period=1,
+                            played=scored is not None, pts=scored,
+                        )
+                    )  # fmt: skip
+        after = numbers(him)
+        assert (after["games"], after["so_far"]["points"]) == (2, 17.5)
+        older = 0.5 ** (1 / 15)  # his latest game counts most, ESPN's projection as 4 games
+        estimate = (10 * older + 25 + 9 * 4) / (older + 1 + 4)
+        assert after["expected"]["points"] == pytest.approx(estimate)
+        assert (after["projection"], numbers(unprojected)["projection"]) == ("espn", "stand_in")
+        # In a points league his fantasy points too: here a point counts double, plus 5 for 20.
+        assert numbers(him, league_id=ana.league.id) == after  # its rules aren't loaded yet
+        with Session(engine) as session, session.begin():
+            doubled = ScoringRules(
+                scoring_type=ScoringType.POINTS,
+                weights={Stat.POINTS: 2.0},
+                bonuses=(ScoringBonus(stat=Stat.POINTS, threshold=20, points=5),),
+            )
+            save_scoring(session, ana, doubled)
+        fantasy = numbers(him, league_id=ana.league.id)
+        assert fantasy["expected"] == after["expected"]
+        assert fantasy["fantasy_points"]["so_far"] == (20 + 55) / 2
+        assert fantasy["fantasy_points"]["expected"] == pytest.approx(
+            (20 * older + 55 + 18 * 4) / (older + 1 + 4)
+        )
+        with Session(engine) as session, session.begin():
+            cats = ScoringRules(
+                scoring_type=ScoringType.CATEGORIES,
+                categories=(CategoryRule(name="PTS", stat=Stat.POINTS),),
+            )
+            save_scoring(session, ana, cats)
+        assert numbers(him, league_id=ana.league.id)["fantasy_points"] is None
+        for league in (ben.league.id, uuid4()):  # someone else's looks the same as none
+            asked = client.get(f"/v1/players/{him}/numbers", headers=ana.headers(),
+                               params={"league_id": str(league)})  # fmt: skip
+            assert asked.status_code == 404
+        # One ESPN doesn't project is taken to be like the least of those it does who have played.
+        assert numbers(unprojected)["expected"]["points"] == pytest.approx(
+            (10 * older + 25 + 2 * 4) / (older + 1 + 4)
+        )
+    finally:
+        with Session(engine) as session, session.begin():
+            session.execute(
+                delete(PlayerGameStatRow).where(
+                    PlayerGameStatRow.player_id.in_([*two_players, star, bench])
+                )
+            )
+            session.execute(
+                delete(ProjectionSnapshotRow).where(ProjectionSnapshotRow.id == snapshot)
+            )
+            session.execute(delete(PlayerRow).where(PlayerRow.id.in_([star, bench, ghost])))
+
+
+def test_a_take_must_be_complete(
     client: TestClient, people: tuple[Person, Person], two_players: tuple[UUID, UUID]
 ) -> None:
     ana, _ = people
@@ -192,10 +474,12 @@ def test_a_take_must_be_complete_and_gradable(
     for wrong in (
         {"direction": "up"},
         {"horizon_days": 10},
+        {"horizon_days": "season"},
+        {"season": 2027},  # the server says which
         {"conviction": 0},
         {"conviction": 6},
         {"text": "   "},
-        {"text": "x" * 281},
+        {"text": "x" * 1001},
         {"text": "two\nlines"},
         {"text": "a \x00 byte"},
         {"text": "half an emoji \ud83d"},

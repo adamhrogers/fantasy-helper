@@ -106,9 +106,9 @@ class TakeIn(Strict):
     """An opinion about a player (ADR 0013). `supersedes_id` names the earlier take it replaces."""
 
     player_id: UUID
-    direction: Direction
-    horizon_days: Horizon
-    conviction: Conviction
+    direction: Direction | None  # against what the app expects of him. null: words only
+    horizon_days: Horizon | None  # null: for the rest of the season. Never left out.
+    conviction: Conviction | None
     text: TakeText
     supersedes_id: UUID | None = None
 
@@ -117,12 +117,14 @@ class TakeOut(Strict):
     id: UUID
     player_id: UUID
     player_name: str
-    direction: Direction
-    horizon_days: Horizon
-    conviction: int
+    espn_id: str | None  # for his photo
+    direction: Direction | None
+    horizon_days: Horizon | None  # null: for the rest of the season
+    conviction: int | None
     text: str
     created_at: UtcDatetime
-    window_end: UtcDatetime  # when the horizon is up and the take can be graded
+    # When the take is up and can be graded. Null if the season's schedule isn't loaded.
+    window_end: UtcDatetime | None
     supersedes_id: UUID | None
     superseded_by_id: UUID | None  # None while this is what the user thinks now
 
@@ -131,3 +133,47 @@ class TakesOut(Strict):
     """All the user's takes, newest first, the replaced ones included."""
 
     takes: list[TakeOut]
+
+
+class PlayerOut(Strict):
+    id: UUID
+    name: str
+    team: str | None  # none: a free agent in the NBA
+    positions: list[str]
+    espn_id: str | None  # for his photo
+
+
+class PerGameOut(Strict):
+    minutes: float
+    points: float
+    rebounds: float
+    assists: float
+    steals: float
+    blocks: float
+    threes: float
+
+
+class FantasyPointsOut(Strict):
+    """Per game, in one league's scoring."""
+
+    so_far: float | None
+    expected: float | None
+
+
+class PlayerNumbersOut(Strict):
+    """What a take about him argues with."""
+
+    games: int  # played this season
+    so_far: PerGameOut | None  # his average. Null before his first game
+    expected: PerGameOut | None  # what the app expects from here on. Null with nothing to go on
+    # What `expected` adds to his own games: ESPN's projection, or for a player it doesn't
+    # project, the average of its lowest ones.
+    projection: Literal["espn", "stand_in"] | None
+    # In the league asked about. Null without one, or in a categories league.
+    fantasy_points: FantasyPointsOut | None
+
+
+class PlayersOut(Strict):
+    """The players a search found, best match first."""
+
+    players: list[PlayerOut]

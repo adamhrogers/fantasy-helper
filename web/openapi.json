@@ -249,6 +249,7 @@
         "type": "string"
       },
       "Direction": {
+        "description": "Against what the app expects of him from here on (`facts.player_numbers`).",
         "enum": [
           "beat",
           "trail"
@@ -371,6 +372,40 @@
         "title": "FactMatchup",
         "type": "object"
       },
+      "FantasyPointsOut": {
+        "additionalProperties": false,
+        "description": "Per game, in one league's scoring.",
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected"
+          },
+          "so_far": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "So Far"
+          }
+        },
+        "required": [
+          "so_far",
+          "expected"
+        ],
+        "title": "FantasyPointsOut",
+        "type": "object"
+      },
       "GameDay": {
         "additionalProperties": false,
         "description": "The NBA schedule for one date, the same for every league: how many games, and when the\nfirst tips. The phone shows it once at the top of a day's reports.",
@@ -480,6 +515,7 @@
         "type": "object"
       },
       "Horizon": {
+        "description": "A take that holds for some days. One for the rest of the season names the season instead.",
         "enum": [
           7,
           14,
@@ -1142,6 +1178,50 @@
         "title": "MoveSource",
         "type": "string"
       },
+      "PerGameOut": {
+        "additionalProperties": false,
+        "properties": {
+          "assists": {
+            "title": "Assists",
+            "type": "number"
+          },
+          "blocks": {
+            "title": "Blocks",
+            "type": "number"
+          },
+          "minutes": {
+            "title": "Minutes",
+            "type": "number"
+          },
+          "points": {
+            "title": "Points",
+            "type": "number"
+          },
+          "rebounds": {
+            "title": "Rebounds",
+            "type": "number"
+          },
+          "steals": {
+            "title": "Steals",
+            "type": "number"
+          },
+          "threes": {
+            "title": "Threes",
+            "type": "number"
+          }
+        },
+        "required": [
+          "minutes",
+          "points",
+          "rebounds",
+          "assists",
+          "steals",
+          "blocks",
+          "threes"
+        ],
+        "title": "PerGameOut",
+        "type": "object"
+      },
       "PlayerNight": {
         "additionalProperties": false,
         "description": "What one player did last night, in the league's own value, against what was expected.",
@@ -1301,6 +1381,140 @@
           "name"
         ],
         "title": "PlayerNight",
+        "type": "object"
+      },
+      "PlayerNumbersOut": {
+        "additionalProperties": false,
+        "description": "What a take about him argues with.",
+        "properties": {
+          "expected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PerGameOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fantasy_points": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FantasyPointsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "games": {
+            "title": "Games",
+            "type": "integer"
+          },
+          "projection": {
+            "anyOf": [
+              {
+                "enum": [
+                  "espn",
+                  "stand_in"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projection"
+          },
+          "so_far": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PerGameOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "games",
+          "so_far",
+          "expected",
+          "projection",
+          "fantasy_points"
+        ],
+        "title": "PlayerNumbersOut",
+        "type": "object"
+      },
+      "PlayerOut": {
+        "additionalProperties": false,
+        "properties": {
+          "espn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espn Id"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "positions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "team",
+          "positions",
+          "espn_id"
+        ],
+        "title": "PlayerOut",
+        "type": "object"
+      },
+      "PlayersOut": {
+        "additionalProperties": false,
+        "description": "The players a search found, best match first.",
+        "properties": {
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/PlayerOut"
+            },
+            "title": "Players",
+            "type": "array"
+          }
+        },
+        "required": [
+          "players"
+        ],
+        "title": "PlayersOut",
         "type": "object"
       },
       "PushKey": {
@@ -1907,16 +2121,37 @@
         "description": "An opinion about a player (ADR 0013). `supersedes_id` names the earlier take it replaces.",
         "properties": {
           "conviction": {
-            "maximum": 5.0,
-            "minimum": 1.0,
-            "title": "Conviction",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conviction"
           },
           "direction": {
-            "$ref": "#/components/schemas/Direction"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "horizon_days": {
-            "$ref": "#/components/schemas/Horizon"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Horizon"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "player_id": {
             "format": "uuid",
@@ -1936,7 +2171,7 @@
             "title": "Supersedes Id"
           },
           "text": {
-            "maxLength": 280,
+            "maxLength": 1000,
             "minLength": 1,
             "title": "Text",
             "type": "string"
@@ -1956,8 +2191,15 @@
         "additionalProperties": false,
         "properties": {
           "conviction": {
-            "title": "Conviction",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conviction"
           },
           "created_at": {
             "format": "date-time",
@@ -1965,10 +2207,35 @@
             "type": "string"
           },
           "direction": {
-            "$ref": "#/components/schemas/Direction"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Direction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "espn_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Espn Id"
           },
           "horizon_days": {
-            "$ref": "#/components/schemas/Horizon"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Horizon"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "format": "uuid",
@@ -2013,15 +2280,23 @@
             "type": "string"
           },
           "window_end": {
-            "format": "date-time",
-            "title": "Window End",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window End"
           }
         },
         "required": [
           "id",
           "player_id",
           "player_name",
+          "espn_id",
           "direction",
           "horizon_days",
           "conviction",
@@ -2327,6 +2602,121 @@
         "summary": "Me",
         "tags": [
           "app"
+        ]
+      }
+    },
+    "/v1/players": {
+      "get": {
+        "description": "Players whose name matches what was typed so far, for picking who a take is about.",
+        "operationId": "search_players_v1_players_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 60,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Search Players",
+        "tags": [
+          "players"
+        ]
+      }
+    },
+    "/v1/players/{player_id}/numbers": {
+      "get": {
+        "description": "His averages so far and what the app expects from here on, to write a take against, with\nhis fantasy points when `league_id` is a points league. A player nobody knows has no numbers,\nlike one who hasn't played.",
+        "operationId": "get_player_numbers_v1_players__player_id__numbers_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "player_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Player Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "league_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "League Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerNumbersOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Player Numbers",
+        "tags": [
+          "players"
         ]
       }
     },
