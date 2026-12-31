@@ -74,7 +74,7 @@ function Reasons({ move, later, start }: { move: ScreenMove; later: boolean; sta
 function Move({ move, later, start, espnIds }: { move: ScreenMove; later: boolean; start: string; espnIds: EspnIds }) {
   const [open, setOpen] = useState(false);
   const claude = move.source === 'claude';
-  const who = claude ? 'Claude’s pick' : 'From the engine';
+  const who = claude ? 'Carter’s pick' : 'From the engine';
   const listed = useListed();
   const said = (player: ScreenMove['add']) => player.name + listedWords(listed(player.player_id));
   return (

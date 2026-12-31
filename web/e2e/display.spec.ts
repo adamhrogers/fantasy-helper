@@ -84,7 +84,7 @@ test('every league and tab: no empty photo, and a range for everyone who played'
     await openLeague(page, league);
     seen.faces += await checkFaces(page, league);
     seen.season += await page.getByRole('region', { name: 'Rest of season' }).count();
-    seen.agent += await page.getByRole('region', { name: 'Claude’s own add' }).count();
+    seen.agent += await page.getByRole('region', { name: 'Carter’s own add' }).count();
     const more = page.getByRole('button', { name: 'More', exact: true });
     if (!(await more.isVisible())) continue;
     await more.click();

@@ -16,6 +16,7 @@ from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
 from fantasy_helper import __version__
+from fantasy_helper.api import chat as carter
 from fantasy_helper.api import schemas
 from fantasy_helper.api.auth import AuthError, TokenVerifier, supabase_verifier
 from fantasy_helper.api.limits import PerUserLimit
@@ -23,17 +24,19 @@ from fantasy_helper.config import Settings
 from fantasy_helper.config.settings import origins
 from fantasy_helper.domain._base import utc_now
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.chat import ABANDONED, NotYoursError
 from fantasy_helper.domain.league import LineupMode, ScoringType
 from fantasy_helper.domain.reports import ReportKind
 from fantasy_helper.domain.stats import Stat
 from fantasy_helper.domain.takes import SavedTake, Take
-from fantasy_helper.domain.users import User
+from fantasy_helper.domain.users import Role, User
 from fantasy_helper.facts import player_numbers
 from fantasy_helper.facts.weekly import TeamWeek
 from fantasy_helper.identity import search
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.storage.db import make_engine
 from fantasy_helper.storage.repositories import (
+    brain_attempts,
     game_locks,
     league_data,
     leagues,
@@ -44,6 +47,7 @@ from fantasy_helper.storage.repositories import (
     takes,
     users,
 )
+from fantasy_helper.storage.repositories import chat as turns
 
 log = get_logger(__name__)
 bearer = HTTPBearer(auto_error=False)
@@ -99,7 +103,7 @@ def livez() -> schemas.Health:
 
 
 @router.get("/v1/me", response_model=schemas.Me, tags=["app"])
-def me(user: CurrentUser, session: DbSession) -> schemas.Me:
+def me(request: Request, user: CurrentUser, session: DbSession) -> schemas.Me:
     mine = leagues.list_for_user(session, user.id)
     formats = league_data.latest_formats(session, [lg.id for lg in mine])
     return schemas.Me(
@@ -111,6 +115,7 @@ def me(user: CurrentUser, session: DbSession) -> schemas.Me:
             )
             for lg in mine
         ],
+        chat=request.app.state.chat is not None and user.role is Role.OWNER,
     )
 
 
@@ -397,6 +402,71 @@ def save_take(
         raise HTTPException(status.HTTP_409_CONFLICT, "that id is already used") from exc
 
 
+def _chat(request: Request, user: User) -> carter.ChatService:
+    """The chat, if it's on and this user may use it (ADR 0072). Otherwise it looks like a route
+    that isn't there."""
+    service: carter.ChatService | None = request.app.state.chat
+    if service is None or user.role is not Role.OWNER:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no chat")
+    return service
+
+
+SHOWN = 20  # messages, and the rest of the subjects they belong to
+
+
+@router.get("/v1/chat", response_model=schemas.ChatOut, tags=["chat"])
+def read_chat(
+    league_id: UUID, request: Request, user: CurrentUser, session: DbSession
+) -> schemas.ChatOut:
+    """The latest talk about one league, and the month's cost. An answer still on its way shows
+    what is saved of it so far, so the app asks again until it's done."""
+    service = _chat(request, user)
+    if leagues.get_for_user(session, user.id, league_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such league")
+    now = utc_now()
+    # Its server may have died, and then nothing else says it is over.
+    turns.close_abandoned(session, user.id, before=now - ABANDONED, now=now)
+    today, month = brain_attempts.chat_spend(
+        session,
+        now.astimezone(NBA_TIMEZONE).date(),
+        [lg.id for lg in leagues.list_for_user(session, user.id)],
+    )
+    return schemas.ChatOut(
+        turns=carter.turns_out(session, turns.recent(session, user.id, league_id, limit=SHOWN)),
+        today_usd=float(today),
+        day_limit_usd=float(service.day_limit_usd),
+        month_usd=float(month),
+        month_limit_usd=float(service.month_limit_usd),
+    )
+
+
+@router.put("/v1/chat/{turn_id}", response_model=schemas.ChatTurnOut, tags=["chat"])
+def say(
+    turn_id: UUID,
+    body: schemas.ChatIn,
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
+) -> schemas.ChatTurnOut:
+    """Send Carter a message and wait for the answer, which can take minutes. The app makes the
+    id, so a retry gets the same answer and pays once. PAID, up to the chat's own limits."""
+    engine: Engine = request.app.state.engine
+    # Not `CurrentUser`: its connection would be held, one of three, until the answer is there.
+    with Session(engine) as session, session.begin():
+        user = current_user(request, credentials, session)
+    service = _chat(request, user)
+    try:
+        turn = service.answer(
+            engine, message=body.message, turn_id=turn_id, user_id=user.id,
+            league_id=body.league_id,
+        )  # fmt: skip
+    except NotYoursError as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such league or message") from exc
+    except turns.BusyError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, "still answering another message") from exc
+    with Session(engine) as session, session.begin():
+        return carter.turn_out(session, turn)
+
+
 def _invalid_request(_request: Request, exc: Exception) -> Response:
     """FastAPI's own 422, without the caller's input repeated in it. Escaped to ASCII, because
     a request can hold half an emoji, which can't be written as UTF-8 (a 500 instead)."""
@@ -414,9 +484,11 @@ def create_app(
     *,
     verifier: TokenVerifier | None = None,
     engine_factory: Callable[[], Engine] | None = None,
+    chat: carter.ChatService | None = None,
 ) -> FastAPI:
     """The app. `verifier` and `engine_factory` are for tests; in production both come from the
-    settings: the Supabase project to trust, and the database URL."""
+    settings: the Supabase project to trust, and the database URL. `chat` reaches Claude, which
+    this layer can't, so `cli` hands it in. None: the chat is off."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -448,6 +520,7 @@ def create_app(
     app.state.verifier = verifier or (
         supabase_verifier(settings.supabase_url) if settings.supabase_url else None
     )
+    app.state.chat = chat
     app.state.recalculations = PerUserLimit(*RECALCULATIONS)
     app.state.vapid_public_key = settings.vapid_public_key
     app.add_middleware(

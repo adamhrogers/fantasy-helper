@@ -8,6 +8,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from fantasy_helper.domain._base import UtcDatetime
+from fantasy_helper.domain.chat import Agreement, ChatMessage, SaidPart, TurnStatus
+from fantasy_helper.domain.drafts import Confidence
 from fantasy_helper.domain.facts import FactMatchup
 from fantasy_helper.domain.league import LeagueFormat
 from fantasy_helper.domain.push import is_push_service
@@ -37,6 +39,7 @@ class Me(Strict):
     name: str
     timezone: str
     leagues: list[LeagueOut]
+    chat: bool  # whether this user can talk with Carter (ADR 0072)
 
 
 class ReportsOut(Strict):
@@ -222,3 +225,76 @@ class PlayersOut(Strict):
     """The players a search found, best match first."""
 
     players: list[PlayerOut]
+
+
+class ChatIn(Strict):
+    league_id: UUID
+    message: ChatMessage
+
+
+class ChatPersonOut(Strict):
+    id: UUID
+    name: str
+    espn_id: str | None  # for his photo
+
+
+class ChatCallOut(Strict):
+    """A choice Carter made: what to do, and with whom."""
+
+    does: Literal["add", "drop", "start", "trade", "stay"]
+    words: str  # the same in words, such as "Add Joey Embleton, drop Ayo Dosanto"
+    player: ChatPersonOut | None  # None: stand pat
+    drop: ChatPersonOut | None
+
+
+class ChatFirstOut(Strict):
+    """Carter's own call, made and saved before it read the message or the user's takes."""
+
+    call: ChatCallOut | None  # None: there was nothing to choose
+    confidence: Confidence
+    view: SaidPart
+    reasons: tuple[SaidPart, ...]
+    against: SaidPart
+
+
+class ChatTakeOut(Strict):
+    """Something the user said that sounds like a take. Not saved: that is the user's to do."""
+
+    player: ChatPersonOut
+    text: str
+
+
+class ChatReplyOut(Strict):
+    case_for: SaidPart | None
+    case_against: SaidPart | None
+    answer: SaidPart
+    call: ChatCallOut | None
+    confidence: Confidence
+    changed_because: SaidPart | None  # only when it changed its mind
+    agrees: Agreement
+    take: ChatTakeOut | None
+
+
+class ChatTurnOut(Strict):
+    """One message to Carter and what has come of it so far."""
+
+    id: UUID
+    created_at: UtcDatetime
+    message: str
+    status: TurnStatus
+    first: ChatFirstOut | None
+    reply: ChatReplyOut | None
+    note: str | None  # a question back, or why there is no answer
+    facts: tuple[str, ...]  # what was looked up, when no answer held up against it
+    missing: tuple[str, ...]  # what this turn couldn't look up, and why
+
+
+class ChatOut(Strict):
+    """The latest subjects in one league, oldest first, and what the chat has cost in every
+    league, in US dollars."""
+
+    turns: list[ChatTurnOut]
+    today_usd: float
+    day_limit_usd: float
+    month_usd: float
+    month_limit_usd: float

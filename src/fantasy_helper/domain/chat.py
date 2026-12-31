@@ -7,17 +7,26 @@ here.
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import AfterValidator, Field, StringConstraints
 
-from fantasy_helper.domain._base import DomainModel, UtcDatetime
+from fantasy_helper.domain._base import DomainModel, UtcDatetime, one_line
 from fantasy_helper.domain.drafts import Confidence
 from fantasy_helper.domain.picks import PickReason
 
 MESSAGE_MAX = 2000  # characters
+ChatMessage = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=MESSAGE_MAX),
+    AfterValidator(one_line),
+]
+
+ABANDONED = timedelta(minutes=6)
+"""An open turn older than this was cut off: no turn can take this long."""
 
 Lookup = Callable[[str, Mapping[str, Any]], dict[str, Any]]
 """One of the read-only tools by name, with its arguments (ADRs 0049 and 0068). Raises
@@ -26,6 +35,10 @@ Lookup = Callable[[str, Mapping[str, Any]], dict[str, Any]]
 
 class LookupRefusedError(Exception):
     """The tool said no. The message is ours and safe to show."""
+
+
+class NotYoursError(ValueError):
+    """The league isn't this user's, or the turn's id is taken by another message."""
 
 
 class ChatKind(StrEnum):

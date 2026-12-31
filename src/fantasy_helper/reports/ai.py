@@ -67,7 +67,7 @@ def ai_report(engine: ReportDocument, words: AiWords, adds: FactAdds | None) -> 
     moves keep their order."""
     moves = [c for c in engine.cards if c.kind is CardKind.MOVE]
     rest = [_with_lock_words(c, words) for c in engine.cards if c.kind is not CardKind.MOVE]
-    cards = [Card(id="ai-summary", kind=CardKind.RECAP, title="Claude's take",
+    cards = [Card(id="ai-summary", kind=CardKind.RECAP, title="Carter's take",
                   body=_clip(words.summary))]  # fmt: skip
     cards += [_pick_card(i, words.picks, adds) for i in range(len(words.picks))]
     left_out = _left_out(moves, words.picks)
@@ -77,7 +77,7 @@ def ai_report(engine: ReportDocument, words: AiWords, adds: FactAdds | None) -> 
         at = next((i for i, c in enumerate(rest) if _is_last_night(c)), len(rest))
         rest.insert(
             at,
-            Card(id="ai-recap", kind=CardKind.RECAP, title="Claude on last night",
+            Card(id="ai-recap", kind=CardKind.RECAP, title="Carter on last night",
                  body=_clip(words.recap)),
         )  # fmt: skip
     return ReportDocument.model_validate(
@@ -149,7 +149,7 @@ def _with_lock_words(card: Card, words: AiWords) -> Card:
     text = next((t for pid, t in words.locks.items() if card.id == f"lock-{pid}"), None)
     if text is None:
         return card
-    return card.model_copy(update={"body": _clip(f"{card.body} Claude: {text}")})
+    return card.model_copy(update={"body": _clip(f"{card.body} Carter: {text}")})
 
 
 def _pick_card(index: int, picks: Sequence[AiPick], adds: FactAdds | None) -> Card:

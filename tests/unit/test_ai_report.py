@@ -70,7 +70,7 @@ def test_a_lock_in_report_keeps_every_card_and_adds_words_only() -> None:
         "ai-summary", lock.id, other.id, "lock-in-recap", "head-to-head", "ai-recap",
         "daily-matchup", "daily-my-team",
     ]  # fmt: skip
-    assert out.cards[1] == lock.model_copy(update={"body": "As made. Claude: Strong."})
+    assert out.cards[1] == lock.model_copy(update={"body": "As made. Carter: Strong."})
     assert out.cards[2] == other
     assert not out.engine_only
     assert out.id == engine.id

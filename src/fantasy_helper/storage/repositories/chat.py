@@ -111,6 +111,24 @@ def latest_topic(
     return turns if turns[0].created_at >= since else []
 
 
+def recent(session: Session, user_id: UUID, league_id: UUID, *, limit: int) -> list[ChatTurn]:
+    """The subjects of the last `limit` messages in this league, whole, oldest first."""
+    mine = (ChatTurnRow.user_id == user_id, ChatTurnRow.league_id == league_id)
+    last = (
+        select(ChatTurnRow.topic_id)
+        .where(*mine)
+        .order_by(ChatTurnRow.created_at.desc())
+        .limit(limit)
+        .subquery()
+    )
+    rows = session.scalars(
+        select(ChatTurnRow)
+        .where(*mine, ChatTurnRow.topic_id.in_(select(last.c.topic_id)))
+        .order_by(ChatTurnRow.created_at, ChatTurnRow.id)
+    )
+    return [_to_domain(row) for row in rows]
+
+
 def latest_question(session: Session, user_id: UUID, topic_id: UUID) -> ChatQuestion | None:
     """The question of a subject as it stands, with every player brought in since."""
     row = session.scalar(

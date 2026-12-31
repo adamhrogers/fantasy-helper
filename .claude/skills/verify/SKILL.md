@@ -118,7 +118,8 @@ Open `http://localhost:5183` in whichever browser tool you have:
 3. Open a move, the yellow line, a lock card, a category, and each tab under **More**.
 4. In the lock-in league, tap a lock, reload, check it's still locked, and undo it. Tap one for the opponent.
 5. Whatever you changed, at phone width (375) too.
-6. Check the console for errors, then sign out.
+6. Tap **Carter** and send a message. The answer comes from a pretend Carter (`demo_chat.py`), so it's free; one with "broken" in it finds no answer that holds up.
+7. Check the console for errors, then sign out.
 
 No browser tool? Say the app wasn't clicked through. Don't call it verified.
 

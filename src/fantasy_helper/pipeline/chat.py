@@ -26,12 +26,14 @@ from fantasy_helper.brain.graph import RunsRequests
 from fantasy_helper.domain.brain_attempts import AttemptPurpose
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
 from fantasy_helper.domain.chat import (
+    ABANDONED,
     ChatKind,
     ChatQuestion,
     ChatReading,
     ChatReply,
     ChatTurn,
     Lookup,
+    NotYoursError,
     OwnCall,
     OwnCallAnswer,
     ReplyAnswer,
@@ -67,8 +69,7 @@ from fantasy_helper.storage.repositories import chat as turns
 log = get_logger(__name__)
 
 SUBJECT_LASTS = timedelta(hours=6)  # then its facts are too old to go on from
-TURN_SECONDS = 240.0  # the caller's gateway stops here
-ABANDONED = timedelta(minutes=6)  # longer than any turn can take
+TURN_SECONDS = 240.0  # the caller's gateway stops here: well before `ABANDONED`
 TRIES = 2  # an answer that fails the checks is asked for once more
 EARLIER = 6  # messages back in a subject that the reply sees
 
@@ -103,10 +104,6 @@ class Carter:
     effort: str
     limits: ChatLimits
     make_gateway: Callable[[Decimal], RunsRequests]
-
-
-class NotYoursError(ValueError):
-    """The league isn't this user's, or the turn's id is taken by another message."""
 
 
 class _EndTurn(Exception):  # noqa: N818 (an early end, not an error)

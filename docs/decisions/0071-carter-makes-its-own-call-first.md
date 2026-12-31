@@ -1,6 +1,6 @@
 # ADR 0071: In the chat, Carter makes its own call before it reads what you think
 
-**Status:** Accepted · 2026-12-31 · builds on ADR 0068 (what the chat can look up), ADR 0067 (Claude's own add, made the same way), ADR 0047 (the attempt log) and ADR 0013 (takes); step 2 of the chat (M4b). Nothing in the app reaches it yet
+**Status:** Accepted · 2026-12-31 · builds on ADR 0068 (what the chat can look up), ADR 0067 (Claude's own add, made the same way), ADR 0047 (the attempt log) and ADR 0013 (takes); step 2 of the chat (M4b).
 
 ## Decision
 
@@ -47,5 +47,5 @@ The message, the takes on the players discussed, and that league's facts (player
 - A new question is three calls to Claude: roughly 5 to 7 cents, an estimate until real ones are measured. A follow-up is 2 to 4.
 - No check sees a wrong claim made in words alone, so each sentence is shown with its facts.
 - It is tested with a pretend Claude only. How good its reasoning is, nobody knows yet.
-- `fh brain chat` is the only way in until the app has a tab. It is paid, asks first, and only Adam runs it.
+- `fh brain chat` is the way in from the Terminal, and ADR 0072 the way in from the app. It is paid, asks first, and only Adam runs it.
 - A chat's calls are not graded yet, like ADR 0067's.
