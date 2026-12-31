@@ -304,6 +304,31 @@ class CategoryBoard(DomainModel):
         return sum(1 for b in self.bars if b.standing is standing)
 
 
+# ----------------------------------------------------------------------- who may not play
+
+
+class PointRange(DomainModel):
+    """A team's final points, 8 times in 10."""
+
+    low: float
+    high: float
+
+
+class Swing(ScreenPlayer):
+    """A player on either team who may miss a game left this week, and what it would change. The
+    projection the screen shows counts his unsure games at `chance`."""
+
+    mine: bool
+    chance: float = Field(gt=0, lt=1)  # that he plays each one
+    games: int = Field(ge=1)  # the games left that aren't sure
+    # Points his team's final total gains if he plays them all, over sitting them all out. Someone
+    # else takes his slot when he sits, if anyone can.
+    gain: float
+    counted: float  # how much of `gain` the projection counts now
+    win_if_plays: float | None = Field(default=None, ge=0, le=1)  # my chance to win
+    win_if_sits: float | None = Field(default=None, ge=0, le=1)
+
+
 # ----------------------------------------------------------------------- the screen
 
 
@@ -321,6 +346,9 @@ class LeagueScreen(DomainModel):
     odds_call_id: UUID | None = None  # the logged chance to win
     # The week behind the chance to win was saved, so the app can ask for it again (ADR 0064).
     can_recalculate: bool = False
+    my_range: PointRange | None = None  # final points; None without a matchup
+    their_range: PointRange | None = None
+    swings: tuple[Swing, ...] = ()  # both teams' players who may not play, biggest change first
     totals: RunningTotals | None = None  # the graph; daily-lineup points leagues only
     games_left: GamesLeft | None = None
     adds: FactAdds | None = None

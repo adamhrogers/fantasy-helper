@@ -89,6 +89,7 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         opponent = ws.opponent.name
     elif parts.locks is not None and parts.locks.opponent is not None:
         opponent = parts.locks.opponent.name
+    ranges = None if forecast is None else forecast.ranges
     return LeagueScreen(
         mode=mode,
         week=week.week,
@@ -97,6 +98,9 @@ def build_screen(parts: ScreenParts) -> LeagueScreen | None:
         opponent=opponent,
         matchup=_matchup(parts),
         odds_call_id=None if parts.odds is None else parts.odds.id,
+        my_range=None if ranges is None else ranges[0],
+        their_range=None if ranges is None else ranges[1],
+        swings=() if forecast is None else forecast.swings,
         totals=None if forecast is None else forecast.totals,
         games_left=None if ws is None or forecast is None else _games_left(ws, forecast),
         adds=_adds(ws),

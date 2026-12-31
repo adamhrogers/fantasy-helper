@@ -27,6 +27,7 @@ const answer = (chance: number, overrides: Partial<Recalculated> = {}): Recalcul
   before: matchup(224, 211, 0.665),
   after: matchup(186, 211, chance),
   totals: null,
+  swings: [],
   mine: [
     { player_id: MAX, name: 'Tyrell Maxwell', espn_id: null, games: [{ day: DAY, points: 38, chance: 1 }, { day: '2026-11-07', points: 36.5, chance: 0.76 }] },
     { player_id: rostered(2, '').player_id, name: 'Evan Mobleyson', espn_id: null, games: [{ day: DAY, points: 0, chance: 0 }] },

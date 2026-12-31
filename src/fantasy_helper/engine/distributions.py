@@ -11,7 +11,7 @@ him to sit is a 0.
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fantasy_helper.domain.league import ScoringRules
 from fantasy_helper.domain.stats import Stat, StatLine
@@ -45,6 +45,13 @@ class GameDistribution:
     def variance(self) -> float:
         """Of the 0-or-Normal game, the chance he sits included."""
         return self.play_probability * (self.sd**2 + self.mean**2) - self.expected**2
+
+
+def settled(game: GameDistribution, *, plays: bool) -> GameDistribution:
+    """The game once it is known whether he plays. One that was already sure stays as it is."""
+    if not 0 < game.play_probability < 1:
+        return game
+    return replace(game, play_probability=1.0 if plays else 0.0)
 
 
 def out_plays(missed: int) -> float:

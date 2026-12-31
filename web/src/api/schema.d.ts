@@ -538,6 +538,7 @@ export interface components {
              * @default []
              */
             moves: components["schemas"]["ScreenMove"][];
+            my_range?: components["schemas"]["PointRange"] | null;
             night?: components["schemas"]["LastNight"] | null;
             /** Odds Call Id */
             odds_call_id?: string | null;
@@ -553,6 +554,12 @@ export interface components {
             season?: components["schemas"]["SeasonView"] | null;
             /** Summary */
             summary?: string | null;
+            /**
+             * Swings
+             * @default []
+             */
+            swings: components["schemas"]["Swing"][];
+            their_range?: components["schemas"]["PointRange"] | null;
             totals?: components["schemas"]["RunningTotals"] | null;
             /**
              * Warnings
@@ -852,6 +859,16 @@ export interface components {
             /** Players */
             players: components["schemas"]["PlayerOut"][];
         };
+        /**
+         * PointRange
+         * @description A team's final points, 8 times in 10.
+         */
+        PointRange: {
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+        };
         /** PushKey */
         PushKey: {
             /** Public Key */
@@ -887,6 +904,13 @@ export interface components {
             before: components["schemas"]["FactMatchup"];
             /** Mine */
             mine: components["schemas"]["PlayerAhead"][];
+            my_range?: components["schemas"]["PointRange"] | null;
+            /**
+             * Swings
+             * @default []
+             */
+            swings: components["schemas"]["Swing"][];
+            their_range?: components["schemas"]["PointRange"] | null;
             /** Theirs */
             theirs: components["schemas"]["PlayerAhead"][];
             totals: components["schemas"]["RunningTotals"] | null;
@@ -1135,6 +1159,34 @@ export interface components {
         SubscriptionRemove: {
             /** Endpoint */
             endpoint: string;
+        };
+        /**
+         * Swing
+         * @description A player on either team who may miss a game left this week, and what it would change. The
+         *     projection the screen shows counts his unsure games at `chance`.
+         */
+        Swing: {
+            /** Chance */
+            chance: number;
+            /** Counted */
+            counted: number;
+            /** Gain */
+            gain: number;
+            /** Games */
+            games: number;
+            /** Mine */
+            mine: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+            /** Win If Plays */
+            win_if_plays?: number | null;
+            /** Win If Sits */
+            win_if_sits?: number | null;
         };
         /**
          * TakeIn
