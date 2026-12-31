@@ -5,7 +5,9 @@ The world is test_season_adds': the morning of Thursday 2026-11-05, with a break
 (Player I) and Filler 2 out. It is committed, because the tool server opens its own sessions.
 """
 
+import dataclasses
 import json
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime, timedelta
@@ -17,10 +19,13 @@ from mcp.server.fastmcp.exceptions import ToolError
 from sqlalchemy import Engine, event, select
 from sqlalchemy.orm import Session
 
-from fantasy_helper.domain.league import Platform, ScoringRules
+from fantasy_helper.domain.league import League, Platform, ScoringRules
+from fantasy_helper.domain.player import Position
+from fantasy_helper.engine.season_value import Outlook
 from fantasy_helper.facts import season as season_facts
 from fantasy_helper.facts.closer_look import NOTE_CHARS
-from fantasy_helper.facts.weekly import load_weekly
+from fantasy_helper.facts.season import SeasonPlayer
+from fantasy_helper.facts.weekly import WeeklySheet, load_weekly
 from fantasy_helper.mcp_server.scope import load_scope
 from fantasy_helper.mcp_server.server import MAX_OUTLOOKS, MAX_RESULT_CHARS, ToolServer
 from fantasy_helper.storage.repositories import nba
@@ -232,6 +237,59 @@ def test_the_roster_and_free_agents_are_ranked_in_every_kind_of_league(
         "out_or_suspended": 1, "under_3_games": sheet.left_out.few_games, "no_game_in_10_days": 1,
         "not_matched_to_this_platform": sheet.left_out.unmatched,
     }  # fmt: skip
+
+
+def test_a_full_roster_in_nine_categories_loses_free_agents_and_never_my_players(
+    db: Engine,
+) -> None:
+    chat = Chat(db, CATEGORY_RULES)
+    server = chat.server()
+    loaded = server.season(server.league(None))
+    parts = {f"Category {n}": -12.3 for n in range(9)}
+
+    def crowd(what: str, many: int) -> tuple[SeasonPlayer, ...]:
+        return tuple(
+            SeasonPlayer(
+                name=f"{what} with a rather long name {n}",
+                outlook=Outlook(uuid4(), (Position.PG, Position.SG), {**parts, "Category 0": -n}),
+                games=(-10.25, -10.25, -10.25),
+            )
+            for n in range(many)
+        )
+
+    for roster, split in ((13, True), (20, False)):
+        sheet = dataclasses.replace(
+            loaded.sheet, mine=crowd("Mine", roster), free_agents=crowd("Free", 40)
+        )
+        server._seasons[chat.world.league.id] = (
+            time.monotonic(), dataclasses.replace(loaded, sheet=sheet),
+        )  # fmt: skip
+        raw = server.get_rest_of_season(None)
+        out = json.loads(raw)
+        assert len(raw) <= MAX_RESULT_CHARS
+        assert len(out["my_players"]) == roster
+        assert out["my_players"][-1]["name"].endswith(f" {roster - 1}")  # the one to drop
+        assert 5 <= len(out["free_agents"]) <= 12
+        assert out["free_agents_judged"] == 40
+        assert all(("by_category" in p) is split for p in out["my_players"] + out["free_agents"])
+
+
+def test_a_score_that_can_still_be_locked_is_shown_beside_the_drop_flag(chat: Chat) -> None:
+    b = chat.ids["Player B"]
+
+    def lockable(session: Session, league: League, now: datetime) -> WeeklySheet:
+        ws = load_weekly(session, league, now=now)
+        mine = tuple(
+            dataclasses.replace(p, lockable_points=50.0) if p.player_id == b else p
+            for p in ws.mine.players
+        )
+        return dataclasses.replace(ws, mine=dataclasses.replace(ws.mine, players=mine))
+
+    server = ToolServer(chat.engine, chat.server().scope, now=lambda: NOW, load_week=lockable)
+    rows = {p["name"]: p for p in json.loads(server.get_rest_of_season(None))["my_players"]}
+    assert rows["Player B"]["engine_may_drop"]
+    assert rows["Player B"]["score_he_could_lock_now"] == 50.0
+    assert "score_he_could_lock_now" not in rows["Player A"]
 
 
 def test_the_outlook_and_the_ranking_agree_on_a_projected_player(chat: Chat) -> None:

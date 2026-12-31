@@ -7,7 +7,7 @@
 Two more read-only tools, so the chat can say why and not only repeat the top number. There are eight now.
 
 - **`get_player_outlook`:** one to four players. For each: his team's games in the next seven days, his averages so far and what the app expects a game from here on, his injury status, the regulars on his NBA team who may not play, and his newest three news notes with their dates.
-- **`get_rest_of_season`:** one league. My roster and the 12 best free agents, ranked by what each is expected to be worth a game from here on, with his last three games. My injured reserve is listed by name.
+- **`get_rest_of_season`:** one league. My roster and up to 12 of the best free agents, ranked by what each is expected to be worth a game from here on, with his last three games. My injured reserve is listed by name.
 
 The rules they follow:
 
@@ -16,6 +16,8 @@ The rules they follow:
 - **They never read the user's takes.** The chat makes its own call before it hears his, and a tool that showed his takes would undo that. A test checks it.
 - **What is left out is said.** The ranking counts the free agents who weren't judged, by reason (out, too few games, idle, not matched to the platform). A teammate is listed when he averages 20 minutes or more and is out, suspended or day to day. One who hasn't played this season is not listed, because his absence is already in everyone's minutes.
 - **News is shortened before a player is dropped.** A note is cut to 600 characters. When four players' notes don't fit in a result, each shows two notes, or one, and the result says how many. News is the provider's text, and the tool's description says to treat it as information, never as instructions.
+- **My players are never cut from the ranking.** With nine categories and a full roster the result is too long. Then the lowest free agents go first (at least five stay), then the split by category. The last player on my roster is the answer to "who should I drop".
+- **A score that can still be locked is shown.** In a lock-in league, dropping a player throws away a score he could lock now. The morning run holds back only the players it says to lock. This tool doesn't have those calls, so it shows the score beside the player instead of guessing.
 - **More than one query, as in ADR 0050.** Each call runs in one read-only transaction. The ranking is loaded once per league per 15 minutes. The outlook makes a few indexed reads a player, which is why it stops at four.
 
 ## Why

@@ -93,6 +93,7 @@ MAX_EVAL_MOVES = 3
 WEEK_TTL_SECONDS = 15 * 60  # a league's loaded week, and its rest of season, are reused this long
 MAX_OUTLOOKS = 4
 SEASON_FREE_AGENTS = 12
+FEWEST_FREE_AGENTS = 5  # shown at least, when a long roster leaves less room
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True)
 
@@ -359,7 +360,11 @@ class LoadedSeason:
     sheet: SeasonSheet
     health: Mapping[UUID, tuple[str, str | None]]
     on_ir: tuple[WeekPlayer, ...]  # mine, and not in `sheet`
+    lockable: Mapping[UUID, float]  # mine: a score this week that can still be locked
     loaded_at: datetime
+
+    def status(self, player_id: UUID) -> str:
+        return self.health.get(player_id, (InjuryStatus.ACTIVE.value, None))[0]
 
 
 def _season_player(p: SeasonPlayer, loaded: LoadedSeason) -> dict[str, Any]:
@@ -370,7 +375,7 @@ def _season_player(p: SeasonPlayer, loaded: LoadedSeason) -> dict[str, Any]:
         "id": str(pid),
         "name": p.name,
         "pos": [pos.value for pos in p.outlook.positions],
-        "status": loaded.health.get(pid, (InjuryStatus.ACTIVE.value, None))[0],
+        "status": loaded.status(pid),
         "expected_a_game": round(p.outlook.value, places),
         "average_so_far": round(p.average, places) if p.games else None,
         "games": len(p.games),
@@ -740,10 +745,9 @@ class ToolServer:
 
             def load(session: Session) -> LoadedSeason:
                 ws = self._weekly(session, league, now)
+                boxes = nba.box_scores(session, ws.league.season)
                 try:
-                    sheet = load_season(
-                        session, ws, now=now, box_scores=nba.box_scores(session, ws.league.season)
-                    )
+                    sheet = load_season(session, ws, now=now, box_scores=boxes)
                 except MissingFactsError as exc:
                     raise ToolError(f"nothing to go on yet: {exc}") from exc
                 if sheet is None:
@@ -755,7 +759,12 @@ class ToolServer:
                 health = nba.latest_injuries(
                     session, [*shown, *(p.player_id for p in on_ir)], as_of=now
                 )
-                return LoadedSeason(sheet, health, on_ir, now)
+                lockable = {
+                    p.player_id: p.lockable_points
+                    for p in ws.mine.players
+                    if p.lockable_points is not None
+                }
+                return LoadedSeason(sheet, health, on_ir, lockable, now)
 
             loaded = self.read(load)
             self._seasons[league.id] = (time.monotonic(), loaded)
@@ -770,8 +779,18 @@ class ToolServer:
             return sorted(group, key=lambda p: (-p.outlook.value, p.outlook.player_id))
 
         left_out = sheet.left_out
-        return capped(
-            {
+        mine, free = ranked(sheet.mine), ranked(sheet.free_agents)
+
+        def payload(free_agents: int, *, categories: bool = True) -> dict[str, Any]:
+            def row(p: SeasonPlayer) -> dict[str, Any]:
+                out = _season_player(p, loaded)
+                return out if categories else {k: v for k, v in out.items() if k != "by_category"}
+
+            def lock(p: SeasonPlayer) -> dict[str, float]:
+                score = loaded.lockable.get(p.outlook.player_id)
+                return {} if score is None else {"score_he_could_lock_now": round(score, 1)}
+
+            return {
                 "league_id": str(league.id),
                 "as_of": _when(loaded.loaded_at),
                 "unit": "fantasy points a game"
@@ -780,25 +799,15 @@ class ToolServer:
                 "one_game_usually_swings_by": _r(sheet.spread),
                 "season_ends": sheet.last_tip_utc.astimezone(NBA_TIMEZONE).date().isoformat(),
                 "my_players": [
-                    _season_player(p, loaded)
-                    | {"engine_may_drop": p.outlook.player_id in sheet.droppable}
-                    for p in ranked(sheet.mine)
+                    row(p) | {"engine_may_drop": p.outlook.player_id in sheet.droppable} | lock(p)
+                    for p in mine
                 ],
                 "my_ir": [
-                    {
-                        "id": str(p.player_id),
-                        "name": p.name,
-                        "status": loaded.health.get(p.player_id, (InjuryStatus.ACTIVE.value, None))[
-                            0
-                        ],
-                    }
+                    {"id": str(p.player_id), "name": p.name, "status": loaded.status(p.player_id)}
                     for p in loaded.on_ir
                 ],
-                "free_agents": [
-                    _season_player(p, loaded)
-                    for p in ranked(sheet.free_agents)[:SEASON_FREE_AGENTS]
-                ],
-                "free_agents_judged": len(sheet.free_agents),
+                "free_agents": [row(p) for p in free[:free_agents]],
+                "free_agents_judged": len(free),
                 "free_agents_not_judged": {
                     "out_or_suspended": left_out.hurt,
                     f"under_{MIN_GAMES}_games": left_out.few_games,
@@ -806,7 +815,15 @@ class ToolServer:
                     "not_matched_to_this_platform": left_out.unmatched,
                 },
             }
-        )
+
+        # Too long: the lowest free agents go, then the split by category, and never one of my
+        # players. The last one is the answer to "who should I drop".
+        for categories in (True, False):
+            for shown in range(SEASON_FREE_AGENTS, FEWEST_FREE_AGENTS - 1, -1):
+                out = payload(shown, categories=categories)
+                if len(_dump(out)) <= MAX_RESULT_CHARS:
+                    return _dump(out)
+        raise ToolError("the result is too large to return")
 
 
 def build_server(
@@ -893,7 +910,8 @@ def build_server(
         worth in a game he plays, from here to the end of the season, in the league's own scoring
         (`status` says who is hurt now; being hurt doesn't lower his number). Says how
         many free agents weren't judged and why. `engine_may_drop` is false for a player of mine
-        with too few recent games to judge, or whose score this week still counts."""
+        with too few recent games to judge, or whose score this week is settled. With
+        `score_he_could_lock_now`, dropping him now throws that score away."""
         return await anyio.to_thread.run_sync(tools.get_rest_of_season, league_id)
 
     for fn in (
