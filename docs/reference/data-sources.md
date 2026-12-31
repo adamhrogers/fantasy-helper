@@ -21,6 +21,7 @@ Full write-up: `docs/spikes/m1-data-sources.md`.
 
 **Sleeper** (official `/v1` plus undocumented `api.sleeper.com/projections`):
 - `/v1/state/nba` (season "2026", week). `/v1/players/nba`: **at most once a day** (Sleeper's request). **`espn_id`/`yahoo_id` are empty for every NBA player**, but `birth_date` is filled for 1,841 of 1,852 active players.
+- **`/v1/league/<id>/matchups/<week>` can't be trusted in a lock-in league:** `points` and `players_points` use one of each player's games, and which one changes from request to request, even for old weeks. A final is the weekly change in `fpts` in `/rosters` (ADR 0069).
 - **ESPN birth dates** come from ESPN's public sports API, not Fantasy: `https://sports.core.api.espn.com/v3/sports/basketball/nba/athletes?limit=20000&active=true` (757 athletes, 749 with `dateOfBirth`; same IDs as ESPN Fantasy; it covers every projected and every rostered ESPN player). It's the `espn/athletes` morning snapshot.
 - Projections are **RotoWire's**:
   - `projections/nba/2026` holds season **per-game averages** (`gp: 1`)

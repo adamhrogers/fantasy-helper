@@ -52,6 +52,28 @@ def test_other_leagues_scoring_maps_onto_the_same_box_score() -> None:
     assert record.unmapped_scoring == ("plus_minus (+0.5)",)
 
 
+def test_standings_are_saved_only_when_its_clear_which_weeks_they_cover() -> None:
+    league = recorded(f"{LEAGUE}/league.json")  # weeks 1 and 2 scored
+    rosters = recorded(f"{LEAGUE}/rosters.json")
+    records = {r.team_external_id: r for r in mapper.map_standings(league, rosters)}
+    assert len(records) == 10
+    assert {r.week for r in records.values()} == {2}
+    assert (records["1"].points_for, records["1"].points_against) == (806.0, 827.5)
+    assert sum(r.points_for for r in records.values()) == sum(
+        r.points_against for r in records.values()
+    )
+    # Sleeper scored week 3 between the two answers: the totals aren't week 2's.
+    rosters[0]["settings"]["wins"] += 1
+    assert mapper.map_standings(league, rosters) == []
+    # Playing the median too gives two results a week.
+    for roster in rosters:
+        roster["settings"] |= {"wins": 3, "losses": 1, "ties": 0}
+    league["settings"]["league_average_match"] = 1
+    assert len(mapper.map_standings(league, rosters)) == 10
+    league["settings"]["last_scored_leg"] = 0  # before week 1 is scored
+    assert mapper.map_standings(league, rosters) == []
+
+
 def test_rosters_place_every_player_once() -> None:
     league = recorded(f"{LEAGUE}/league.json")
     rosters = recorded(f"{LEAGUE}/rosters.json")

@@ -76,6 +76,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0063](0063-day-to-day-players-are-marked-down.md) | Day to day players are marked down 24% in the week ahead | Accepted · 2026-12-28 |
 | [0064](0064-a-matchup-can-be-recalculated-on-request.md) | A matchup can be recalculated on request, after locks or without games a player will miss | Accepted · 2026-12-31 |
 | [0067](0067-claudes-own-add-of-the-day.md) | Claude's own add of the day, one a league, made before it hears the user's takes and logged beside the numbers' pick. Switched off | Accepted · 2026-12-31 |
+| [0069](0069-a-lock-in-weeks-final-comes-from-the-standings.md) | A lock-in week's final comes from Sleeper's standings, and its score is never shown during the week | Accepted · 2026-12-31 |
 
 ## Template
 

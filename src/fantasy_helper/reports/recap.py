@@ -296,29 +296,29 @@ def _lock_in_matchup(m: MatchupDay, platform: str) -> _Matchup:
     me, them = m.me, m.them
     reason = (
         "In a lock-in league each starter counts one game a week: the one he locked, else his "
-        f"last. {platform} doesn't show locks, so mid-week the app doesn't add games up into a "
-        "score. The game scores are last night's games for the starters in each team's lineup "
+        f"last. {platform} doesn't share locks, and the score it sends apps during the week "
+        "changes from one request to the next, so neither is shown. The game scores are last "
+        "night's games for the starters in each team's lineup "
         "that day, before locks: not a comparable total. On the week's last night the app counts "
-        "the week from the locks tapped in the app, as a check on the final. "
-        f"{platform}'s score is its own number."
+        f"the week from the locks tapped in the app, as a check on {platform}'s final, which "
+        "comes from its standings."
     )
     items = []
     if me.day_points is None or them.day_points is None:
         body = "Last night's lineups weren't saved, so last night's games can't be added up."
     else:
-        body = "These are game scores before locks, not your score: only a locked game counts."
+        body = "Last night's numbers are game scores before locks, not your score: only a locked game counts."
         items.append(
             f"Last night's games, before locks: you {me.day_points:.1f}, "
             f"{them.name} {them.day_points:.1f}"
         )
     if me.reported_week is not None and them.reported_week is not None:
         items.append(
-            f"{platform}'s own score for week {m.week}{'' if m.final else ' so far'}: you "
+            f"{platform}'s final for week {m.week}: you "
             f"{me.reported_week:.1f}, {them.name} {them.reported_week:.1f}"
         )
         title = (
-            f"Week {m.week} vs {them.name}: {platform} shows {me.reported_week:.1f} to "
-            f"{them.reported_week:.1f}"
+            f"Week {m.week} final: you {me.reported_week:.1f}, {them.name} {them.reported_week:.1f}"
         )
     else:
         title = f"Week {m.week} vs {them.name}: last night's games"

@@ -20,10 +20,10 @@ How the matchup is read depends on the league:
   (categories leagues) only check ours.
 - **Lock-in (Sleeper):** each starter counts one game a week, the one he locked, else his last,
   and the matchup response has no lock flags. So mid-week there is no points total of ours to
-  give: last night's games are shown as game scores before locks, next to the platform's own
-  score for the week, which stays the platform's number and is never used to score anything.
-  On the matchup's last night the week is counted from the locks tapped in the app
-  (`_lock_in_week`), only as a check on the platform's final (ADR 0037).
+  give: last night's games are shown as game scores before locks. Sleeper's own score for the
+  week isn't shown either, because it changes from request to request (ADR 0069). After the
+  matchup's last night the platform's final comes from its standings, and the week is counted
+  from the locks tapped in the app (`_lock_in_week`), only as a check on it (ADR 0037).
 """
 
 from collections import defaultdict
@@ -96,8 +96,8 @@ class Side:
     # the lock-in rule counts it from the taps (ADR 0037), as a check on the platform's final.
     day_points: float | None = None
     week_points: float | None = None
-    # What the platform reports (ESPN's daily totals; Sleeper's score for the week so far). A
-    # check on ours, or, for a lock-in league, the only matchup score there is.
+    # What the platform reports: ESPN's daily totals, a check on ours. For a lock-in league, only a
+    # finished week's final, from the standings (ADR 0069): the only matchup score there is.
     reported_day: float | None = None
     reported_week: float | None = None
     # Categories leagues, by category name.
@@ -400,7 +400,8 @@ def _lock_in_matchup(
     game counts, and Sleeper doesn't show locks). The starters are the lineup stored for that day,
     never today's roster; with none stored the figure is unknown, not zero. After the week's last
     night, each team's week as the lock-in rule counts it, checked against the platform's final
-    (ADR 0037): a difference gets its own card, a match says nothing."""
+    (ADR 0037), which comes from the standings (ADR 0069): a difference gets its own card, a
+    match says nothing."""
     scores = {
         r.player_id: value.of(stat_line(r)) for r in rows if r.played and r.game_date == game_day
     }
@@ -416,11 +417,12 @@ def _lock_in_matchup(
         if final
         else None
     )
+    finals = league_data.weekly_finals(session, league.id) if final else {}
     ours: dict[str, float] = {}
     reported: dict[str, float] = {}
 
     def side(team: str, who: str) -> Side:
-        rep_week = league_data.reported_matchup_points(session, league.id, week, team)
+        rep_week = finals.get((week, team))
         week_points = counted.get(team) if counted is not None else None
         if week_points is not None and rep_week is not None:
             ours[f"{who}:week"], reported[f"{who}:week"] = week_points, rep_week
