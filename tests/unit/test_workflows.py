@@ -341,9 +341,9 @@ def test_only_the_daily_job_gets_the_claude_and_langsmith_keys_and_the_switch() 
     assert line.strip().startswith('[ "$1" != daily ] || envs="$envs,FH_DAILY_AI=$DAILY_AI,')
     assert text.count("LANGSMITH_TRACING") == 1
     assert "DAILY_AI: ${{ vars.FH_DAILY_AI || 'true' }}" in text
-    # Claude's own adds are off until Adam turns them on (ADR 0067).
+    # Claude's own adds are on since Adam approved the cost, with their own switch (ADR 0067).
     assert "FH_DAILY_PICKS=$DAILY_PICKS," in line
-    assert "DAILY_PICKS: ${{ vars.FH_DAILY_PICKS || 'false' }}" in text
+    assert "DAILY_PICKS: ${{ vars.FH_DAILY_PICKS || 'true' }}" in text
     setup = SETUP.read_text()
     assert (
         'for secret in "${BRAIN_SECRETS[@]}"; do\n'

@@ -95,8 +95,8 @@ def daily(
         typer.Option(
             "--picks/--no-picks",
             envvar="FH_DAILY_PICKS",
-            help="Let Claude pick its own add of the day in each league. PAID, and off everywhere "
-            "unless asked for. A dry run never calls Claude.",
+            help="Let Claude pick its own add of the day in each league. PAID, so it's off "
+            "unless asked for; the cloud's daily job turns it on. A dry run never calls Claude.",
         ),
     ] = False,
 ) -> None:

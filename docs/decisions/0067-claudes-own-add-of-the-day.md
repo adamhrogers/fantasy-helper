@@ -1,10 +1,10 @@
 # ADR 0067: Claude's own add of the day, graded beside the numbers'
 
-**Status:** Accepted, switched off · 2026-12-31 · builds on ADRs 0004, 0005, 0033, 0052, 0054, 0057 and 0058
+**Status:** Accepted, on in the cloud · 2026-12-31 · builds on ADRs 0004, 0005, 0033, 0052, 0054, 0057 and 0058
 
 ## Decision
 - **One question a league each morning:** of these free agents, who is the one to add today? What counts is the total he scores over the next 7 days, today included. A game he misses counts as 0. It is the question the two paid tests asked.
-- **Off until Adam approves the cost.** `fh run daily --picks` or `FH_DAILY_PICKS` turns it on. It is false by default and in the deploy. `--ai` doesn't bring it along. Turning it on and off: [ai-reports.md](../runbooks/ai-reports.md).
+- **A switch of its own.** `fh run daily --picks` or `FH_DAILY_PICKS` turns it on. It is off by default, and on in the deploy since Adam approved the cost (see the last update). `--ai` doesn't bring it along. Turning it on and off: [ai-reports.md](../runbooks/ai-reports.md).
 - **Who is offered: up to 12.** The 8 with the most projected value over the 7 days, then the best 4 of the rest over the last 7 days (2 games or more). They are listed by name, and nothing tells Claude how the numbers rank them.
 - **Who can't be offered:** a free agent who hasn't played this season, is listed out or suspended, has no game in those days, or has no link to the league's site. The last three are counted on the screen, and the screen says that only players who have played this season count.
 - **What Claude sees for each one:** status, projection by day, season average, last 6 team games, teammates of 20 minutes or more who are out or doubtful, and his 3 newest news notes (600 characters each). Plus four patterns from box scores of past seasons, in words. Every fact has an id.
@@ -51,3 +51,7 @@ It costs about 3.4 cents a pick, so about 10 cents a morning for three leagues, 
 - **It counts everywhere the projection does:** who is offered, the numbers' pick, what the app shows and what is logged. Claude's facts give the lower numbers and say they are already lowered, so it doesn't mark him down twice.
 - **Nothing else moves.** A player listed out or suspended still can't be offered, and is counted on the screen, so the chances for out players (ADR 0065) don't come up. Out and day to day teammates are described as before. The 4 by recent form go by what they scored, so they aren't marked down.
 - **The rules version is now `pick-2`.** No pick was logged under `pick-1` in the cloud, because this has been off there since it was built. The results table above is from the old numbers: against marked down numbers Claude's lead may be smaller, since the free rule that skips day to day players took most of it.
+
+## Update, 2026-12-31: on in the cloud
+- **Adam approved the cost,** about $3 a month, so the deploy now defaults `FH_DAILY_PICKS` to true. The command line still defaults to off.
+- **Why before the scoreboard:** a morning without a logged pick can't be filled in later.
