@@ -192,3 +192,13 @@ test('how a matchup could end: the projection sits inside its range, and the uns
     await checkFaces(page, league);
   }
 });
+
+test('an update during the day says when, and a tap says why', async ({ page }) => {
+  await answerPhotos(page);
+  await signIn(page);
+  await openLeague(page, 'Hardwood Regulars of the Northeast');
+  const line = page.getByRole('button', { name: /^Updated at \d+:\d\d\s[AP]M: Darius Garlander is out/ });
+  await line.click();
+  await expect(page.getByText(/^Vic Wembley joined another team/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

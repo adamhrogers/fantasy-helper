@@ -301,8 +301,9 @@ def test_only_the_daily_job_gets_the_private_push_key_and_the_api_only_the_publi
     deployed = _deploy_calls()
     for job, (account, secrets, *_rest) in deployed.items():
         assert ("$PUSH_SECRETS" in secrets) == (job == "daily"), job
-        assert ("$REPORT_SECRETS" in secrets) == (job in ("daily", "weekly")), job
-        if job in ("daily", "weekly"):
+        assert ("$REPORT_SECRETS" in secrets) == (job in ("daily", "weekly", "watch")), job
+        assert ("$BRAIN_SECRETS" in secrets) == (job == "daily"), job
+        if job in ("daily", "weekly", "watch"):
             assert account == "REPORTS_SA", job
     snapshot_secrets = text.split("SNAPSHOT_SECRETS: >-\n", 1)[1].split("\n", 1)[0]
     database_secrets = text.split("DATABASE_SECRETS: >-\n", 1)[1].split("\n", 1)[0]

@@ -345,6 +345,13 @@ def test_the_calls_flag_lists_each_headline_call(world: tuple[Engine, Path]) -> 
     assert "add Stream Fay" in out
 
 
+def test_the_live_flag_leaves_the_mornings_calls_out(world: tuple[Engine, Path]) -> None:
+    """The world's calls are all the morning's; those made during the day are graded apart."""
+    out = run("--live", "--calls")
+    assert "made during the day" in out
+    assert "lock_or_pass | Grade league" not in out
+
+
 def test_a_write_inside_the_commands_transaction_is_refused(
     world: tuple[Engine, Path], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -358,8 +365,8 @@ def test_a_write_inside_the_commands_transaction_is_refused(
         def record(_c: Any, _cur: Any, statement: str, *_a: Any) -> None:
             seen.append(statement)
 
-    def probing(session: Session, owner_id: UUID, now: datetime) -> Any:
-        report = real_grade(session, owner_id, now)
+    def probing(session: Session, owner_id: UUID, now: datetime, **how: Any) -> Any:
+        report = real_grade(session, owner_id, now, **how)
         for write in ("update users set display_name = 'x'", "delete from nba_games"):
             try:
                 with session.begin_nested():

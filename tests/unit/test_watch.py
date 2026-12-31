@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -19,10 +20,13 @@ from fantasy_helper.cli.main import app
 from fantasy_helper.config import get_settings
 from fantasy_helper.domain._base import new_id
 from fantasy_helper.domain.league import League, Platform
+from fantasy_helper.domain.users import User
+from fantasy_helper.pipeline import live_check
 from fantasy_helper.pipeline.tip_lineups import save_at_tip, saves_on
 from fantasy_helper.pipeline.watch import evening_snapshot_due, lineups_can_change, save_lineups
+from fantasy_helper.storage import crypto
 from fantasy_helper.storage.raw_store import LocalRawStore
-from fantasy_helper.storage.repositories import leagues, nba, users
+from fantasy_helper.storage.repositories import database, leagues, nba, users
 
 EASTERN = ZoneInfo("America/New_York")
 EVENING = (("espn", "season"), ("espn", "players_projections"), ("sleeper", "projections_week"))
@@ -172,6 +176,9 @@ def beat(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[Beat]:
     )
     monkeypatch.setattr(cli_watch, "save_lineups", lambda _c, _s, due, _n: (len(due), []))
     monkeypatch.setattr(cloud_run, "start_job", lambda _r: None)
+    monkeypatch.setenv("FH_ENCRYPTION_KEY", crypto.generate_key())
+    no_reports = live_check.Due(cast(User, None), (), None)
+    monkeypatch.setattr(live_check, "leagues_due", lambda *_a: no_reports)
     yield beat
     get_settings.cache_clear()
 
@@ -226,3 +233,51 @@ def test_neither_part_stops_the_other_and_a_failed_check_doesnt_ping(
     assert runner.invoke(app, ["watch"]).exit_code == 1
     assert len(started) == 1  # the snapshot still started
     assert beat.pings == []
+
+
+def updating(monkeypatch: pytest.MonkeyPatch, checked: live_check.Checked) -> None:
+    """One league to check, and what checking it found."""
+    due = live_check.Due(cast(User, None), (league(),), None)
+    asked = cast(live_check.Asked, None)
+    monkeypatch.setattr(live_check, "leagues_due", lambda *_a: due)
+    monkeypatch.setattr(live_check, "ask", lambda *_a: asked)
+    monkeypatch.setattr(live_check, "apply", lambda *_a: checked)
+    monkeypatch.setattr(live_check, "remember_seen", lambda *_a: None)
+    monkeypatch.setattr(database, "try_lock_pipeline", lambda _s: True)
+
+
+def test_updated_leagues_are_counted_and_what_was_left_out_is_said(
+    beat: Beat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    updating(monkeypatch, live_check.Checked(updated=1, unmatched=4, status_changes=2, held=1))
+    at(monkeypatch, et(16, 1))
+    result = runner.invoke(app, ["watch"])
+    assert result.exit_code == 0, result.output
+    assert "numbers updated in 1 of 1 leagues; 2 status changes" in result.output
+    assert "4 players on the NBA's report match nobody" in result.output
+    assert "1 left as they were" in result.output
+    assert beat.pings == ["success"]
+
+
+def test_a_problem_with_the_numbers_keeps_the_watchdog_quiet_but_the_lineups_saved(
+    beat: Beat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    updating(monkeypatch, live_check.Checked(problems=["ESPN rosters: refused"]))
+    at(monkeypatch, et(16, 1))
+    result = runner.invoke(app, ["watch"])
+    assert result.exit_code == 1
+    assert "lineups saved for 1" in result.output
+    assert "ESPN rosters: refused" in result.output
+    assert beat.pings == []
+
+
+def test_numbers_are_left_to_a_run_that_is_already_going(
+    beat: Beat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    updating(monkeypatch, live_check.Checked(problems=["never reached"]))
+    monkeypatch.setattr(database, "try_lock_pipeline", lambda _s: False)
+    at(monkeypatch, et(16, 1))
+    result = runner.invoke(app, ["watch"])
+    assert result.exit_code == 0, result.output
+    assert "the next check looks again" in result.output
+    assert beat.pings == ["success"]

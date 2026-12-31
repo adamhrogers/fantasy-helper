@@ -41,10 +41,11 @@ function problemOf(error: ApiError): string {
 }
 
 /** The open league's matchup, asked again with what the user changed (ADR 0064). Home holds it, not
- *  the sheet, so closing the sheet keeps the choices. Nothing is saved: another league, or a new
- *  report, starts from the morning's numbers. Null when this report can't be recalculated. */
+ *  the sheet, so closing the sheet keeps the choices. Nothing is saved: another league, a new
+ *  report or an update during the day starts again. Null when this report can't be recalculated. */
 export function useWhatIf(api: Api, report: ReportDocument | null, screen: LeagueScreen | null, locks: LocksOut | null): WhatIf | null {
-  const id = report ? `${report.id} ${report.generated_at}` : '';
+  // New numbers during the day (ADR 0074) keep the report's own id and time.
+  const id = report ? `${report.id} ${report.generated_at} ${screen?.live?.at ?? ''}` : '';
   const [state, setState] = useState<Asked>(nothing(id));
   if (!report?.id || !screen?.can_recalculate) return null;
   const { id: reportId, league_id: league } = report;

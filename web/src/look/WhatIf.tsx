@@ -21,9 +21,10 @@ function RecalculateButton({ whatIf }: { whatIf: WhatIf }) {
 /** What the chance was without the changes. A report built twice in a morning shows the chance logged
  *  first, so its own can differ from what the newer numbers give: then that is said, and the gap
  *  isn't put down to the user's changes. */
-function wasBefore({ before }: WhatIf, reported: number | null | undefined): string {
+function wasBefore({ before }: WhatIf, { matchup, live }: LeagueScreen): string {
+  const reported = matchup?.win_probability;
   if (before === null || typeof reported !== 'number') return '';
-  return percent(before) === percent(reported) ? `It was ${percent(reported)} in the report.` : `Without your changes, the latest numbers give ${percent(before)}.`;
+  return percent(before) === percent(reported) ? `It was ${percent(reported)} ${live?.changes.length ? 'at the last update' : 'in the report'}.` : `Without your changes, the latest numbers give ${percent(before)}.`;
 }
 
 const everyone = ({ players }: WhatIf): PlayerAhead[] => [...(players?.mine ?? []), ...(players?.theirs ?? [])];
@@ -38,7 +39,7 @@ export function Chance({ whatIf, morning, onOpen }: { whatIf: WhatIf; morning: L
       {typeof chance === 'number' && <WinBar chance={chance} />}
       {(whatIf.recalculated || whatIf.behind) && (
         <p className="lk-muted" role="status">
-          {[wasBefore(whatIf, morning.matchup?.win_probability), without, whatIf.behind && 'Your latest changes aren’t counted yet.'].filter(Boolean).join(' ')}
+          {[wasBefore(whatIf, morning), without, whatIf.behind && 'Your latest changes aren’t counted yet.'].filter(Boolean).join(' ')}
         </p>
       )}
       {whatIf.problem && (

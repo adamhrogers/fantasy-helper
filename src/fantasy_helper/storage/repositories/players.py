@@ -171,6 +171,16 @@ def on_teams(
     )
 
 
+def by_name_and_team(session: Session) -> list[tuple[UUID, str, str]]:
+    """(player, full name, NBA team) of everyone on a team, for a source without player IDs."""
+    rows = session.execute(
+        select(PlayerRow.id, PlayerRow.full_name, PlayerRow.nba_team).where(
+            PlayerRow.nba_team.is_not(None)
+        )
+    )
+    return [(pid, name, team) for pid, name, team in rows if team is not None]
+
+
 def with_external_id(session: Session, source: str) -> set[UUID]:
     """Every canonical player that platform knows (its player pool)."""
     return set(

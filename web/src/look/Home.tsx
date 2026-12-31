@@ -26,6 +26,7 @@ import { HowItCouldEnd } from './HowItCouldEnd';
 import { LEAGUE_KEY, remember, remembered, type Theme } from './device';
 import { GamesLeft } from './GamesLeft';
 import { Icon } from './icons';
+import { Live } from './Live';
 import { LockIn } from './LockIn';
 import { ListedContext } from './Listed';
 import { MoreSheet } from './MoreSheet';
@@ -372,6 +373,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
             )}
           </header>
           <Warnings key={entry?.id} lines={warningsOf(daily, state, entries, report, me.timezone, now, refreshing)} report={report} />
+          {screen?.live && <Live key={`live ${entry?.id}`} live={screen.live} opponent={opponent} when={loadedWhen(new Date(screen.live.at), me.timezone, now)} timeZone={me.timezone} />}
           <main className="lk-main">
             {!installDismissed && <InstallHelp onDismiss={() => setInstallDismissed(true)} />}
             {!reports ? (

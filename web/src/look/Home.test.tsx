@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LeagueScreen, ReportDocument, ReportsOut } from '../api/types';
+import type { LeagueScreen, LiveUpdate, ReportDocument, ReportsOut } from '../api/types';
 import { App } from '../App';
 import { agentPick, card, fail, fakeApi, fakeAuth, LEAGUE_A, LEAGUE_B, ME, move, night, ok, pointsScreen, report, reports, seasonView } from '../test-fixtures';
 
@@ -510,5 +510,42 @@ describe('when there is no screen to draw', () => {
 
     render(<App auth={fakeAuth(true)} api={fakeApi({ me: vi.fn(async () => ok({ ...ME, leagues: [] })), reports: vi.fn(async () => ok(reports(DAY, []))) })} codeSignIn={false} />);
     expect(await screen.findByText('No leagues are set up yet.')).toBeInTheDocument();
+  });
+});
+
+describe('an update during the day', () => {
+  const who = (n: number, name: string) => ({ player_id: `00000000-0000-4000-8000-00000000000${n}`, name, espn_id: null });
+  const live: LiveUpdate = {
+    at: '2026-11-05T21:16:00Z',
+    changes: [
+      { ...who(1, 'Tyrell Maxwell'), kind: 'ruled_out', mine: true, at: '2026-11-05T21:16:00Z' },
+      { ...who(2, 'Evan Mobleyson'), kind: 'added', mine: false, at: '2026-11-05T18:01:00Z' },
+      { ...who(3, 'Donovan Mitchum'), kind: 'dropped', mine: null, at: '2026-11-05T17:46:00Z' },
+    ],
+    ruled_out: {},
+    joined_late: [],
+  };
+
+  it('says when, and the newest change; a tap shows them all with their times', async () => {
+    const { user } = await open({ live, opponent: 'Rivals' });
+    const line = screen.getByRole('button', { name: /^Updated at 4:16\sPM: Tyrell Maxwell is ruled out of a game\s*\+2$/ });
+    await user.click(line);
+    const all = within(line.parentElement as HTMLElement).getAllByRole('listitem');
+    expect(all.map((item) => item.textContent?.replace(/\s/g, ' '))).toEqual([
+      'Tyrell Maxwell is ruled out of a game · 4:16 PM',
+      'Evan Mobleyson joined Rivals · 1:01 PM',
+      'Donovan Mitchum was dropped · 12:46 PM',
+    ]);
+  });
+
+  it('marks Carter’s words as the morning’s', async () => {
+    const { user } = await open({ live, summary: 'Hold tight.' });
+    expect(within(await openMore(user, 'Carter')).getByText('Written this morning, before today’s updates.')).toBeInTheDocument();
+  });
+
+  it('says nothing when no number changed', async () => {
+    const { user } = await open({ live: { ...live, changes: [] }, summary: 'Hold tight.' });
+    expect(screen.queryByText(/Updated/)).toBeNull();
+    expect(within(await openMore(user, 'Carter')).queryByText(/Written this morning/)).toBeNull();
   });
 });

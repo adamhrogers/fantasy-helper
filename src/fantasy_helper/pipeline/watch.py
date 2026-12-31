@@ -1,8 +1,8 @@
 """The check that runs every 15 minutes from 10 AM to 11 PM Eastern (ADR 0072).
 
 It saves each Sleeper league's rosters as they stand, because Sleeper never shows a past lineup:
-the next morning's ingest reads who started each game from these saves (`tip_lineups.py`). It
-writes nothing to the database.
+the next morning's ingest reads who started each game from these saves (`tip_lineups.py`).
+This part writes nothing to the database; `live_check.py` is the part that does (ADR 0074).
 
 It also starts the evening snapshot, whose own schedule it took over: Google gives three free ones.
 A failed check must not cost a snapshot (ADR 0014), so every check from 17:16 until 19:00 starts

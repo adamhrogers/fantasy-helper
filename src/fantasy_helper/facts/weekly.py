@@ -16,8 +16,9 @@ per-game rows, RotoWire's numbers), then a per-game season average (Sleeper, the
 scored by this league's rules and given a spread from the player's own box scores.
 """
 
+import hashlib
 from collections import defaultdict
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from uuid import UUID
@@ -43,7 +44,7 @@ from fantasy_helper.engine.distributions import (
 )
 from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.engine.scoring import game_points
-from fantasy_helper.facts.availability import SITTING, chances_to_play, listings
+from fantasy_helper.facts.availability import NO_NEWS, SITTING, GameNews, chances_to_play, listings
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
 from fantasy_helper.facts.widening import measured_widening
@@ -153,6 +154,14 @@ class WeeklySheet:
     # Everyone listed out, suspended or day to day now, on any team or none: also a free agent
     # with no game left this week, who isn't in `free_agents`.
     listed: dict[UUID, InjuryStatus] = field(default_factory=dict)
+    rosters_mark: str | None = None  # `rosters_mark` of every team's, as loaded
+
+
+def rosters_mark(rosters: Sequence[tuple[str, UUID, str]]) -> str:
+    """The same for the same rosters, whatever their order: to see later whether they're still the
+    ones some numbers were worked out from (ADR 0074)."""
+    text = "\n".join(sorted(f"{team} {pid} {slot}" for team, pid, slot in rosters))
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 def load_weekly(
@@ -162,10 +171,13 @@ def load_weekly(
     now: datetime,
     box_scores: Sequence[PlayerGameStatRow] | None = None,
     all_teams: bool = False,
+    news: GameNews = NO_NEWS,
+    joined_late: Set[UUID] = frozenset(),
 ) -> WeeklySheet:
     """`box_scores` lets a run load the season's box scores once for every league. `all_teams`
     also builds every other rostered team (`others`) and what each matchup has banked; their players
-    are already loaded, so it adds one small query, and their games' distributions."""
+    are already loaded, so it adds one small query, and their games' distributions. `joined_late`
+    are the players added today after their game had started."""
     rules_row = league_data.latest_rules(session, league.id)
     calendar = nba.matchup_calendar(session, league.season, league.platform)
     if rules_row is None or calendar is None or league.my_team_external_id is None:
@@ -205,11 +217,13 @@ def load_weekly(
     fa_ids = [pid for pid in candidates if pid in pool and pid not in rostered]
     ids = list(rostered) + fa_ids
     profiles = players.profiles(session, ids)
-    listed = listings(session, ids)
+    listed = listings(session, ids, news=news)
     book = ProjectionBook(
         session, snapshots, ids, {pid for pid, status in listed.items() if status in SITTING}
     )
-    chances = chances_to_play(session, league.season, listed, before=today, box_scores=box_scores)
+    chances = chances_to_play(
+        session, league.season, listed, before=today, box_scores=box_scores, news=news
+    )
     history, prior_cv, by_day, by_game = _scored_history(session, league, rules, box_scores)
     locked_points = _locked_points(
         session, league, lock_in, week_start, today, day_of_game, by_game
@@ -228,10 +242,11 @@ def load_weekly(
         name, team, positions = profiles[pid]
         games = []
         no_projection: list[date] = []
-        plays = chances.get(pid, 1.0)
         for tip, day in sorted(games_by_team.get(team or "", [])):
-            if slot == FREE_AGENT and tip <= now:
-                continue  # a free agent can't be added in time for a game that's started
+            if (slot == FREE_AGENT or pid in joined_late) and tip <= now:
+                continue  # added too late for a game that's started
+            settled = news.chance(pid, day)
+            plays = chances.get(pid, 1.0) if settled is None else settled
             projection = book.for_game(pid, day)
             if projection is None:
                 no_projection.append(day)
@@ -331,7 +346,7 @@ def load_weekly(
             if rules.scoring.weights
             else 1.0
         ),
-        listed=listed,
+        listed=listed, rosters_mark=rosters_mark(rosters),
     )  # fmt: skip
 
 

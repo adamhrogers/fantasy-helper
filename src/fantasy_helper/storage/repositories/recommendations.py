@@ -96,6 +96,11 @@ def calls_for_grading(
     )
 
 
+def by_id(session: Session, call_id: UUID) -> Recommendation | None:
+    row = session.get(RecommendationRow, call_id)
+    return None if row is None else to_domain(row)
+
+
 def by_key(session: Session, league_id: UUID, dedupe_key: str) -> RecommendationRow | None:
     """The saved row under one league and key, or None."""
     return session.scalars(

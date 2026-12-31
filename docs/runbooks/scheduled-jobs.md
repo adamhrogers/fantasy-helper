@@ -8,7 +8,7 @@
 | `snapshot-evening` | `watch`, at 17:16 Eastern (or the next check, if that one fails) | `fh snapshot --set evening` | `snapshot-evening` (17:46) |
 | `daily` | `snapshot-morning`, when **everything** saved and passed | `fh run daily --require-snapshot-today`, with Claude on (`FH_DAILY_AI`, [ai-reports.md](ai-reports.md)) | `daily` (07:45: the late-report alert) |
 | `weekly` | `daily`, when it finishes | `fh run weekly --require-snapshot-today` | `weekly` (08:00) |
-| `watch` | Cloud Scheduler, every 15 minutes from 10:01 to 22:46 Eastern | `fh watch`: saves Sleeper's lineups while games are still to start ([ADR 0072](../decisions/0072-a-check-every-15-minutes-saves-lineups-at-tip-off.md)) | `watch` (45 minutes without a clean check) |
+| `watch` | Cloud Scheduler, every 15 minutes from 10:01 to 22:46 Eastern | `fh watch`: saves Sleeper's lineups while games are still to start ([ADR 0072](../decisions/0072-a-check-every-15-minutes-saves-lineups-at-tip-off.md)), and works a league's numbers out again when something changed ([ADR 0074](../decisions/0074-numbers-are-worked-out-again-when-news-breaks.md)) | `watch` (45 minutes without a clean check) |
 | `backup` | Cloud Scheduler, 09:17 Eastern (on its own clock, not the chain) | `fh backup run` | `backup` (10:17). Runbook: [backups.md](backups.md) |
 | `migrate` | the deploy | `fh migrate` | none: the deploy waits for it |
 

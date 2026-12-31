@@ -49,7 +49,7 @@ A **job** is a small program that Google runs for us, in one of its data centers
 |---|---|
 | `snapshot-morning` | Collects the morning set (06:17). |
 | `snapshot-evening` | Collects the evening set (17:16). |
-| `watch` | Every 15 minutes from 10 AM to 11 PM: saves your Sleeper league's lineups, so the morning report knows who was started when each game began. |
+| `watch` | Every 15 minutes from 10 AM to 11 PM: saves your Sleeper league's lineups, so the morning report knows who was started when each game began. It also reads the NBA's injury report, and when a player or a lineup changed, it works your numbers out again and the app says "Updated at 4:16 PM". |
 | `daily` | Builds the daily report. |
 | `weekly` | Builds the weekly overview. |
 | `migrate` | Updates the database's structure when the code changes. |

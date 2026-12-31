@@ -363,6 +363,42 @@ class Swing(ScreenPlayer):
     win_if_sits: float | None = Field(default=None, ge=0, le=1)
 
 
+# ----------------------------------------------------------------------- since the morning
+
+
+class LiveKind(StrEnum):
+    """What changed about a player."""
+
+    OUT = "out"  # listed out or suspended
+    DAY_TO_DAY = "day_to_day"
+    ACTIVE = "active"  # no longer listed
+    RULED_OUT = "ruled_out"  # listed out before, and now the NBA's report rules him out of a game
+    ADDED = "added"
+    DROPPED = "dropped"  # traded away counts too
+    STARTED = "started"  # moved from the bench or injured reserve to a starting slot
+    BENCHED = "benched"
+    RESERVE = "reserve"  # moved to injured reserve
+
+
+class LiveChange(ScreenPlayer):
+    kind: LiveKind
+    mine: bool | None = None  # on my team, or my opponent's; None: neither
+    at: UtcDatetime  # when the app saw it
+
+
+class LiveUpdate(DomainModel):
+    """The numbers were worked out again after the morning, because of these changes (ADR 0074).
+    Last night and Claude's words are still the morning's."""
+
+    at: UtcDatetime
+    # The day's, newest first. Empty: news came in, and the morning's numbers already counted it.
+    changes: tuple[LiveChange, ...] = ()
+    # The games ahead that both teams' players are ruled out of, as counted in these numbers.
+    ruled_out: dict[UUID, tuple[date, ...]] = Field(default_factory=dict)
+    # Added today after their game had started: these numbers leave that game out.
+    joined_late: tuple[UUID, ...] = ()
+
+
 # ----------------------------------------------------------------------- the screen
 
 
@@ -378,6 +414,8 @@ class LeagueScreen(DomainModel):
     # Points and lock-in leagues: both teams' projected week and my chance to win.
     matchup: FactMatchup | None = None
     odds_call_id: UUID | None = None  # the logged chance to win
+    # Which rosters these numbers were worked out from. Another run can store newer ones since.
+    rosters_mark: str | None = None
     # The week behind the chance to win was saved, so the app can ask for it again (ADR 0064).
     can_recalculate: bool = False
     my_range: PointRange | None = None  # final points; None without a matchup
@@ -399,3 +437,4 @@ class LeagueScreen(DomainModel):
     warnings: tuple[str, ...] = ()  # one short line each: what to treat with care today
     summary: str | None = None  # Claude's, when it wrote today's report
     recap: str | None = None  # Claude on last night
+    live: LiveUpdate | None = None  # None: these are the morning's numbers

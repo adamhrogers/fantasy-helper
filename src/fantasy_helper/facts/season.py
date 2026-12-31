@@ -23,7 +23,7 @@ from fantasy_helper.domain.player import Position
 from fantasy_helper.domain.projections import ProjectionScope, Provider
 from fantasy_helper.engine.recap import GameValue, league_sd
 from fantasy_helper.engine.season_value import Outlook, fringe, rest_of_season
-from fantasy_helper.facts.availability import sitting
+from fantasy_helper.facts.availability import NO_NEWS, GameNews, sitting
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.weekly import BENCHED, IR, WeeklySheet
 from fantasy_helper.storage.repositories import league_data, nba, players
@@ -76,6 +76,7 @@ def load_season(
     now: datetime,
     box_scores: Sequence[PlayerGameStatRow],
     keep: frozenset[UUID] = frozenset(),
+    news: GameNews = NO_NEWS,
 ) -> SeasonSheet | None:
     """None in the season's first `FIRST_DAYS` days, or before the schedule is loaded. `keep` is
     never suggested as a drop: the players this morning's calls say to lock."""
@@ -115,7 +116,7 @@ def load_season(
     if snapshot is None or not projected:
         raise MissingFactsError("no ESPN season projections loaded yet")
     unprojected = fringe(list(projected.values()))
-    hurt = sitting(session, free)
+    hurt = sitting(session, free, news=news)
 
     def enough(pid: UUID) -> bool:
         return len(games.get(pid, ())) >= MIN_GAMES

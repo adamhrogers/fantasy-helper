@@ -747,6 +747,7 @@ export interface components {
             listed?: {
                 [key: string]: components["schemas"]["InjuryStatus"];
             };
+            live?: components["schemas"]["LiveUpdate"] | null;
             locks?: components["schemas"]["LockBoard"] | null;
             matchup?: components["schemas"]["FactMatchup"] | null;
             mode: components["schemas"]["ScreenMode"];
@@ -768,6 +769,8 @@ export interface components {
              * @default []
              */
             roster: components["schemas"]["RosterPlayer"][];
+            /** Rosters Mark */
+            rosters_mark?: string | null;
             season?: components["schemas"]["SeasonView"] | null;
             /** Summary */
             summary?: string | null;
@@ -795,6 +798,56 @@ export interface components {
              * Format: date
              */
             week_start: string;
+        };
+        /** LiveChange */
+        LiveChange: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            kind: components["schemas"]["LiveKind"];
+            /** Mine */
+            mine?: boolean | null;
+            /** Name */
+            name: string;
+            /**
+             * Player Id
+             * Format: uuid
+             */
+            player_id: string;
+        };
+        /**
+         * LiveKind
+         * @description What changed about a player.
+         * @enum {string}
+         */
+        LiveKind: "out" | "day_to_day" | "active" | "ruled_out" | "added" | "dropped" | "started" | "benched" | "reserve";
+        /**
+         * LiveUpdate
+         * @description The numbers were worked out again after the morning, because of these changes (ADR 0074).
+         *     Last night and Claude's words are still the morning's.
+         */
+        LiveUpdate: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Changes
+             * @default []
+             */
+            changes: components["schemas"]["LiveChange"][];
+            /**
+             * Joined Late
+             * @default []
+             */
+            joined_late: string[];
+            /** Ruled Out */
+            ruled_out?: {
+                [key: string]: string[];
+            };
         };
         /**
          * LockAdvice

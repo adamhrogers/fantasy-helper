@@ -133,6 +133,16 @@ class InjuryRecord(DomainModel):
     note: str | None = None
 
 
+class GameStatusRecord(DomainModel):
+    """What the NBA's injury report says about one player for one game. The report has no player ID,
+    so he's known by name and team."""
+
+    name: str = Field(min_length=1)
+    nba_team: str
+    game_date: date
+    status: InjuryStatus
+
+
 class NewsRecord(DomainModel):
     """One note about one player, in the provider's own words: text to quote, never to trust."""
 
