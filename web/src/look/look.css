@@ -730,6 +730,33 @@
   font-size: 20px;
 }
 
+.lk-chance {
+  display: grid;
+  gap: 10px;
+}
+
+.lk-chance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.lk-recalculate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+}
+
+.lk-sit {
+  min-height: 44px;
+  color: var(--me);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 /* Moves */
 .lk-adds {
   display: flex;
@@ -1288,6 +1315,51 @@
 .lk-chip-on {
   background: var(--them);
   color: var(--bg);
+}
+
+.lk-chip-out {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--down);
+}
+
+.lk-chip-out b {
+  text-decoration: line-through;
+}
+
+.lk-chip-sits {
+  background: none;
+  color: var(--mute);
+}
+
+.lk-what-if {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lk-what-if + .lk-sheet-body > .lk-flat {
+  padding-inline: 0;
+}
+
+.lk-what-if-totals {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.lk-what-if-totals > span {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lk-what-if-totals b {
+  color: var(--side);
+  font-size: 22px;
 }
 
 /* ---------------------------------------------------------------- categories leagues */

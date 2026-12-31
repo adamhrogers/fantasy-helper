@@ -511,6 +511,11 @@ class ReportRow(Base):
     # What the league's main screen draws (`domain.screens.LeagueScreen`, ADR 0054): read whole,
     # with the cards. NULL for weekly reports, older ones, and a screen that couldn't be built.
     screen: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    # Daily reports: the week the chance to win was worked out from (`pipeline.what_if`, ADR 0064).
+    # Never sent to the phone, and deferred so that opening the app doesn't read it.
+    saved_week: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB(none_as_null=True), deferred=True
+    )
     # When the push announcing this report was accepted by a device's push service (ADR 0030).
     # Set after the report is committed, once per user, kind and date: a rerun finds it set and
     # stays quiet. A report is replaced on a rerun but this is never reset.

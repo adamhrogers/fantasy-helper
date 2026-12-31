@@ -90,6 +90,7 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
     locks: vi.fn(async () => ok({ locks: [] })),
     lock: vi.fn(async (target: LockTarget) => ok({ ...target, locked_at: '2026-11-16T15:00:00Z' })),
     unlock: vi.fn(async () => ok(null)),
+    recalculate: vi.fn(async () => fail('server')),
     takes: vi.fn(async () => ok({ takes: [] })),
     saveTake: vi.fn(async () => ok(take(1))),
     findPlayers: vi.fn(async () => ok({ players: [] })),
@@ -104,6 +105,7 @@ export function fakeApi(overrides: Partial<Record<keyof Api, Replacement>> = {})
     locks: ReturnType<typeof vi.fn>;
     lock: ReturnType<typeof vi.fn>;
     unlock: ReturnType<typeof vi.fn>;
+    recalculate: ReturnType<typeof vi.fn>;
     takes: ReturnType<typeof vi.fn>;
     saveTake: ReturnType<typeof vi.fn>;
     findPlayers: ReturnType<typeof vi.fn>;
@@ -223,6 +225,7 @@ export function pointsScreen(overrides: Partial<LeagueScreen> = {}): LeagueScree
     week_start: '2026-11-02',
     week_end: '2026-11-08',
     opponent: 'Rivals',
+    can_recalculate: false,
     matchup: { opponent: 'Rivals', my_points: 224, my_sd: 20, their_points: 211, their_sd: 20, my_banked: 150, their_banked: 133, win_probability: 0.665 },
     totals: runningTotals(),
     games_left: {
