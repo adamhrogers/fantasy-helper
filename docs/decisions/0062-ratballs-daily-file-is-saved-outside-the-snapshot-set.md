@@ -10,6 +10,8 @@
 - **Raw only.** The file goes to the private raw store as it came, under `ratball/daily_file`. It's checked first: the columns, at least 300 players a source, no player twice, player IDs and numbers that make sense, and a date from yesterday to tomorrow. Its download has a time and a size limit. A file that fails a check is still saved, and the phone hears.
 - **The accuracy comparison lives in the lab,** a separate private repository that reads the saved files. The app loads RatBall or DARKO only if one proves better than what it uses.
 
+- **ESPN's injury list is saved the same way** since 2026-12-31 (`pipeline/injuries.py`), morning and evening: it holds the date each player is expected back, which nothing else we save does. No report reads it until the dates are tested.
+
 ## Why
 RatBall's owner answered on 2026-12-28: we can use the data, bulk collection shouldn't go through the MCP server, and this file is there for it. It's also simpler and covers free agents.
 

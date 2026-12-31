@@ -245,10 +245,12 @@ Tools are **few, coarse and batched**, because every tool call costs a model rou
 - `get_player_cards([ids], league)` returns the projection, recent form, injury status, league value and roster status in one call.
 - `get_league_context(league)`
 - `get_free_agents(league, slot, limit)`
-- `get_takes`, `get_news`, `get_call_history`
+- `get_call_history`
 - `evaluate_move`
+- `get_player_outlook([ids], league)`: news, teammates who may not play, and what he is worth from here on (ADR 0068)
+- `get_rest_of_season(league)`: my roster and the best free agents, ranked
 
-Each reads the read models (§5.4) with one query and returns compact, ID'd JSON with a size cap. The first five are built (A7, ADR 0049): each call runs in a read-only transaction, and code sets the user and leagues a server answers for. LangGraph agents reach them through `langchain-mcp-adapters`, in-process. **There are no write tools in v1**: the app never acts on a league, and writes to the registry are done by pipeline code after guardrails, not by agents. That keeps "log before outcome" deterministic and limits the damage from prompt injection in news text.
+Each returns compact, ID'd JSON with a size cap. The first five read the read models (§5.4) with one query (ADR 0049); the last three make several reads (ADRs 0050 and 0068). Takes are never a tool: the chat's code hands them over after the agent has made its own call. Each call runs in a read-only transaction, and code sets the user and leagues a server answers for. LangGraph agents reach them through `langchain-mcp-adapters`, in-process. **There are no write tools in v1**: the app never acts on a league, and writes to the registry are done by pipeline code after guardrails, not by agents. That keeps "log before outcome" deterministic and limits the damage from prompt injection in news text.
 
 ---
 
