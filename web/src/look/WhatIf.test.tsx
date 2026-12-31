@@ -53,7 +53,7 @@ const recalculateButton = () => screen.queryByRole('button', { name: 'Recalculat
 
 describe('after tapping locks', () => {
   it('offers to recalculate only while a tap isn’t counted', async () => {
-    const { user, api, id } = await open(LEAGUE_B, lockScreen({ can_recalculate: true }));
+    const { user, api, id } = await open(LEAGUE_B, lockScreen({ can_recalculate: true }), vi.fn(async () => ok(answer(0.42, { before: matchup(200, 180, 0.58) }))));
     expect(recalculateButton()).toBeNull();
     await user.click(screen.getByRole('button', { name: 'I locked Mine High' }));
     await user.click(await screen.findByRole('button', { name: 'Recalculate' }));
@@ -124,6 +124,38 @@ describe('who won’t play', () => {
     await user.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.getByRole('img', { name: '66% chance to win' })).toBeInTheDocument();
     expect(api.recalculate).toHaveBeenCalledTimes(2); // opening it, and the one asked for
+  });
+
+  it('loads the players again when a lock was undone since, though nothing else changed', async () => {
+    const { user, api } = await open(LEAGUE_B, lockScreen({ can_recalculate: true }));
+    await user.click(screen.getByRole('button', { name: 'I locked Mine High' }));
+    await screen.findByRole('button', { name: 'Recalculate' });
+    await user.click(screen.getByRole('button', { name: 'Who won’t play?' }));
+    await screen.findByRole('group', { name: 'Tyrell Maxwell’s games left' });
+    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Mine High, Wed 46.0' }));
+    await user.click(screen.getByRole('button', { name: 'Undo' }));
+    await screen.findByRole('button', { name: 'I locked Mine High' });
+    await user.click(screen.getByRole('button', { name: 'Who won’t play?' }));
+    expect(api.recalculate).toHaveBeenCalledTimes(2);
+  });
+
+  it('can try again from the sheet when the players couldn’t be loaded', async () => {
+    const recalculate = vi.fn(async () => ok(answer(0.42)));
+    recalculate.mockImplementationOnce((async () => fail('network', 'Couldn’t reach the server.')) as never);
+    const { user } = await open(LEAGUE_A, pointsScreen({ can_recalculate: true }), recalculate);
+    await user.click(screen.getByRole('button', { name: 'Who won’t play?' }));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('group', { name: 'Tyrell Maxwell’s games left' })).toBeInTheDocument();
+  });
+
+  it('doesn’t put newer numbers down to the user’s change', async () => {
+    const newer = vi.fn(async () => ok(answer(0.42, { before: matchup(200, 211, 0.45) })));
+    const { user } = await open(LEAGUE_A, pointsScreen({ can_recalculate: true }), newer);
+    await user.click(screen.getByRole('button', { name: 'Who won’t play?' }));
+    await user.click(await screen.findByRole('button', { name: /^Tyrell Maxwell won’t play Thu/ }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Recalculate' }));
+    expect(await screen.findByText('Without your changes, the latest numbers give 45%. Without Maxwell Thu.')).toBeInTheDocument();
   });
 
   it('isn’t offered when the report has no week to work from', async () => {

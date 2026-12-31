@@ -9,11 +9,20 @@ import { useSheet } from './useSheet';
 import { WinBar } from './WinBar';
 
 function RecalculateButton({ whatIf }: { whatIf: WhatIf }) {
+  const failed = !whatIf.players && whatIf.problem !== null; // the sheet has nothing to show yet
   return (
-    <button type="button" className="lk-recalculate" disabled={!whatIf.behind || whatIf.busy} onClick={() => void whatIf.run()}>
-      <Icon name="refresh" size={18} /> {whatIf.busy ? 'Recalculating…' : 'Recalculate'}
+    <button type="button" className="lk-recalculate" disabled={whatIf.busy || !(whatIf.behind || failed)} onClick={() => void whatIf.run()}>
+      <Icon name="refresh" size={18} /> {whatIf.busy ? 'Recalculating…' : failed && !whatIf.behind ? 'Try again' : 'Recalculate'}
     </button>
   );
+}
+
+/** What the chance was without the changes. A report built twice in a morning shows the chance logged
+ *  first, so its own can differ from what the newer numbers give: then that is said, and the gap
+ *  isn't put down to the user's changes. */
+function wasBefore({ before }: WhatIf, reported: number | null | undefined): string {
+  if (before === null || typeof reported !== 'number') return '';
+  return percent(before) === percent(reported) ? `It was ${percent(reported)} in the report.` : `Without your changes, the latest numbers give ${percent(before)}.`;
 }
 
 const everyone = ({ players }: WhatIf): PlayerAhead[] => [...(players?.mine ?? []), ...(players?.theirs ?? [])];
@@ -22,14 +31,13 @@ const everyone = ({ players }: WhatIf): PlayerAhead[] => [...(players?.mine ?? [
  *  is there only while something isn't counted yet, so there is nothing to tap over and over. */
 export function Chance({ whatIf, morning, onOpen }: { whatIf: WhatIf; morning: LeagueScreen; onOpen: () => void }) {
   const chance = whatIf.screen.matchup?.win_probability;
-  const before = morning.matchup?.win_probability;
   const without = withoutWhom(whatIf.missed, everyone(whatIf));
   return (
     <div className="lk-chance">
       {typeof chance === 'number' && <WinBar chance={chance} />}
       {(whatIf.recalculated || whatIf.behind) && (
         <p className="lk-muted" role="status">
-          {[whatIf.recalculated && typeof before === 'number' && `It was ${percent(before)} in the report.`, without, whatIf.behind && 'Your latest changes aren’t counted yet.'].filter(Boolean).join(' ')}
+          {[wasBefore(whatIf, morning.matchup?.win_probability), without, whatIf.behind && 'Your latest changes aren’t counted yet.'].filter(Boolean).join(' ')}
         </p>
       )}
       {whatIf.problem && (
@@ -95,9 +103,9 @@ function Team({ name, players, days, whatIf }: { name: string; players: PlayerAh
  *  to win worked out again without it. */
 export function WhatIfSheet({ whatIf, opponent, onClose }: { whatIf: WhatIf; opponent: string; onClose: () => void }) {
   const sheet = useSheet(onClose);
-  const { players, run, screen, missed } = whatIf;
+  const { players, run, screen, missed, fresh } = whatIf;
   useEffect(() => {
-    if (!players) void run(); // the first time: who has games left
+    if (!fresh) void run(); // who has games left, which a lock tapped or undone since changes
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, as it opens
   }, []);
   const { matchup } = screen;

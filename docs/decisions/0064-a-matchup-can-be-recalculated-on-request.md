@@ -25,5 +25,6 @@ The user can ask for the chance to win again, after tapping locks or without gam
 ## Consequences
 - Tonight's scores and news since the report aren't in a recalculation. They come with the next one.
 - `WeeklySheet`, `WeekPlayer` and what they hold are read back from storage, so a new field needs a default. A week this version can't read is refused, never guessed.
+- When the morning's run repeats, the screen keeps the chance logged first (ADR 0054) but the saved week is the newer one. The app then says what the newer numbers give without the changes. A lock tapped between the two runs is in the saved week, so it doesn't bring up the button by itself.
 - Categories leagues have no chance to win yet, so nothing to recalculate.
 - The limit is kept in memory, so each running copy of the API counts on its own.

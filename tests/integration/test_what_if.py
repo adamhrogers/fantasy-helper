@@ -232,6 +232,22 @@ def test_a_game_that_isnt_there_is_refused(session: Session) -> None:
         recalculate(week, screen.locks, {}, {(uuid4(), THU)})
 
 
+def test_ruled_out_of_his_last_game_a_lock_in_player_keeps_one_he_played(
+    people: tuple[Person, Person],  # noqa: F811
+) -> None:
+    """Mia's window to lock closed (she sat out a game), so with no game left her last one played
+    counts, as it does once the week is over."""
+    week, board, (mia, *_) = hand_built(people[0])
+    players = tuple(
+        replace(p, lockable_points=None) if p.player_id == mia else p for p in week.mine.players
+    )
+    result = recalculate(
+        replace(week, mine=replace(week.mine, players=players)), board, {}, {(mia, SUN)}
+    )
+    assert result.after.matchup is not None
+    assert result.after.matchup.my_points == pytest.approx(45 + 25, abs=1.0)
+
+
 # ------------------------------------------------------------------------- the route
 
 SAT = date(2026, 11, 14)

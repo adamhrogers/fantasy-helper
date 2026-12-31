@@ -10,6 +10,10 @@ export interface WhatIf {
   behind: boolean;
   /** The numbers shown are a recalculation, not the morning's. */
   recalculated: boolean;
+  /** The chance without the user's changes, from the same numbers as the recalculation. */
+  before: number | null;
+  /** The players below were loaded for the choices and locks as they are now. */
+  fresh: boolean;
   missed: MissedGame[];
   /** Both teams' players with games left; null until the server has been asked once. */
   players: Pick<Recalculated, 'mine' | 'theirs'> | null;
@@ -69,6 +73,8 @@ export function useWhatIf(api: Api, report: ReportDocument | null, screen: Leagu
     screen: data ? { ...screen, matchup: data.after, totals: data.totals ?? null } : screen,
     behind: now !== morning && answer?.key !== now,
     recalculated: data !== undefined,
+    before: data?.before.win_probability ?? null,
+    fresh: asked.answer?.key === now,
     missed: asked.missed,
     players: asked.answer?.data ?? null,
     toggle: (game) => setState({ ...asked, missed: toggled(asked.missed, game), problem: null }),

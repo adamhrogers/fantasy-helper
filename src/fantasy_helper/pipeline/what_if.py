@@ -15,6 +15,7 @@ from uuid import UUID
 
 from pydantic import TypeAdapter, ValidationError
 
+from fantasy_helper.domain.league import LineupMode
 from fantasy_helper.domain.locks import first_locked_game
 from fantasy_helper.domain.screens import LeagueScreen, LockBoard, LockStarter
 from fantasy_helper.facts.weekly import TeamWeek, WeeklySheet, WeekPlayer
@@ -114,7 +115,10 @@ def _with_locks(
 
 def _without(ws: WeeklySheet, missed: set[Missed]) -> WeeklySheet:
     """A missed game keeps its place in the week with no chance of playing, exactly like a game a
-    provider expects him to sit, so whoever is next in line gets the slot."""
+    provider expects him to sit, so whoever is next in line gets the slot. In a lock-in league a
+    player with no game left to play is done for the week instead: a game he already played counts,
+    not a 0 for the one he misses."""
+    lock_in = ws.rules.lineup_mode is LineupMode.LOCK_IN
     found: set[Missed] = set()
 
     def player(p: WeekPlayer) -> WeekPlayer:
@@ -126,6 +130,8 @@ def _without(ws: WeeklySheet, missed: set[Missed]) -> WeeklySheet:
             (day, replace(game, play_probability=0.0) if day in out else game)
             for day, game in p.week.games
         )
+        if lock_in and not any(game.play_probability > 0 for _, game in games):
+            games = ()
         return replace(p, week=replace(p.week, games=games))
 
     def team(week: TeamWeek) -> TeamWeek:

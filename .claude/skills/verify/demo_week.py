@@ -71,10 +71,7 @@ def points_week(doc: ReportDocument, league: League, rules: LeagueRules) -> Week
         assert doc.screen is not None
         assert doc.screen.totals is not None
         points = [p for p in doc.screen.totals.teams[line].points if p.actual is not None]
-        return {
-            b.day: round((b.actual or 0) - (a.actual or 0), 1)
-            for a, b in pairwise(points)
-        }
+        return {b.day: round((b.actual or 0) - (a.actual or 0), 1) for a, b in pairwise(points)}
 
     me, them = banked(0), banked(1)
     return sheet(
