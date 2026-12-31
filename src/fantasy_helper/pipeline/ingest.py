@@ -569,7 +569,8 @@ def _store_sleeper(
     _store_roster(session, result, resolver, entries, today)
     standings = sleeper.map_standings(f.data["league"], f.data["rosters"])
     if not store_league.upsert_standings(session, f.league.id, standings):
-        log.info("sleeper_standings_not_saved", league_id=str(f.league.id))
+        # Expected before week 1 is scored. Later, that week's final will be missing.
+        log.warning("sleeper_standings_not_saved", league_id=str(f.league.id))
     result.rostered_sleeper = len({e.player.external_id for e in entries})
     result.rostered_sleeper_linked = sum(
         1 for pid in {e.player.external_id for e in entries}
