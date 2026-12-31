@@ -25,6 +25,7 @@ from fantasy_helper.engine.scoring import projected_points
 from fantasy_helper.facts.availability import SITTING
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
+from fantasy_helper.facts.teammates import may_not_play
 from fantasy_helper.storage.repositories import league_data, nba, news, players
 from fantasy_helper.storage.tables import PlayerGameStatRow, PlayerNewsRow, stat_line
 
@@ -34,8 +35,6 @@ BY_FORM = 4  # then the best of the rest over the last `FORM_DAYS`, with `FORM_G
 FORM_DAYS, FORM_GAMES = 7, 2
 SHOWN_GAMES = 6
 NOTES, NOTE_CHARS = 3, 600
-BIG_MINUTES = 20  # a teammate who plays less isn't worth a line when he's hurt
-NOT_PLAYING = SITTING | {InjuryStatus.DAY_TO_DAY.value}
 ACTIVE = InjuryStatus.ACTIVE.value
 
 
@@ -132,24 +131,11 @@ def load_pick(
     notes = news.newest(session, offered, as_of=now, season=league.season, limit=NOTES)
 
     def missing_teammates(pid: UUID) -> list[str]:
-        lines = []
-        for mate, rows in past.items():
-            if mate == pid or not team(pid) or team(mate) != team(pid):
-                continue
-            minutes = [float(r.minutes or 0) for r in rows if r.played]
-            average = sum(minutes) / len(minutes) if minutes else 0.0
-            if average < BIG_MINUTES or status(mate) not in NOT_PLAYING:
-                continue
-            missed = 0
-            for r in reversed(rows):
-                if r.played:
-                    break
-                missed += 1
-            lines.append(
-                (-average, f"Teammate {profiles[mate][0]}: {_health(health[mate])}, averages "
-                 f"{average:.0f} minutes, team games missed in a row: {missed}.")
-            )  # fmt: skip
-        return [line for _, line in sorted(lines)]
+        return [
+            f"Teammate {m.name}: {_health((m.status, m.note))}, averages {m.minutes:.0f} minutes, "
+            f"team games missed in a row: {m.missed}."
+            for m in may_not_play(pid, team(pid), past=past, profiles=profiles, health=health)
+        ]
 
     unit = "fantasy points" if value.is_points else "category score"
 
