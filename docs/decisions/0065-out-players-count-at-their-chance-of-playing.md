@@ -30,14 +30,14 @@ On 50 mornings, 2026-11-08 to 2026-12-27, Sleeper left 2,584 of 3,549 games of l
 | | Without | With |
 |---|---|---|
 | Typical miss on a team's final, daily league | 88.8 | 84.3 |
-| Typical miss on a team's final, lock-in league | 48.0 | 45.9 |
+| Typical miss on a team's final, lock-in league | 47.5 | 46.3 |
 | Adds suggested | 50 | 49 |
 | Lead over the simple add rule, where they differ | +22.8 [1.9, 50.1], 20 adds | +21.4 [-6.5, 51.0], 19 adds |
 | Add confidence (Brier, lower is better) | 0.200 | 0.204 |
 | Lead of lock or pass over its simple rule, where they differ | +6.6, 15 calls | the same |
 | Chance to win (Brier, 7 matchups) | 0.121 | 0.117 |
 
-The misses are root mean squares over 86 forecasts a league, of only 14 different finals.
+The misses are root mean squares over 86 forecasts a league, of only 14 different finals. The lock-in finals come from the league's standings: the weekly matchup points Sleeper sends show one of each player's games, and not always the one that counted.
 
 ## Rejected
 - **One number, 40%, for everyone.** It passed too, but a player's first morning out and his tenth aren't alike.
