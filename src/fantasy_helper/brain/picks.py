@@ -22,7 +22,8 @@ from fantasy_helper.domain.picks import (
 )
 
 SETUP, ROLE, STEP = "pick", "picker", "add"  # brain/prompts/setups/pick.toml
-RULES_VERSION = "pick-1"  # saved with every attempt: change it when `check` changes
+# Saved with every attempt: change it when `check` changes, or how the projections are counted.
+RULES_VERSION = "pick-2"
 MAX_OUTPUT_TOKENS = 10_000  # as in the paid tests, where answers took about 1,000
 MOST_REASONS = 3
 

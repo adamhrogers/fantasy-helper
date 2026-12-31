@@ -24,6 +24,7 @@ from fantasy_helper.domain.league import League
 from fantasy_helper.domain.picks import PickSheet
 from fantasy_helper.domain.ports import Clock
 from fantasy_helper.domain.recommendations import Action, CallType
+from fantasy_helper.engine.distributions import DAY_TO_DAY_PLAYS
 from fantasy_helper.facts import picks as pick_facts
 from fantasy_helper.facts.picks import load_pick
 from fantasy_helper.pipeline.agent_picks import PickStep, add_agent_picks
@@ -154,7 +155,7 @@ def test_a_pick_is_logged_beside_the_numbers_and_shown_on_the_screen(picks: Pick
 
     (attempt,) = picks.attempts()
     assert attempt.purpose == AttemptPurpose.PICK.value
-    assert (attempt.rejections, attempt.rules_version, attempt.draft) == ({}, "pick-1", None)
+    assert (attempt.rejections, attempt.rules_version, attempt.draft) == ({}, "pick-2", None)
     assert row.detail["attempt_id"] == str(attempt.id)
     assert step.cost == attempt.cost_usd > 0
 
@@ -278,6 +279,51 @@ def test_a_categories_league_is_asked_in_its_own_score_and_says_who_is_left_out(
     assert sheet.numbers_pick.projected > 0
     assert "category score" in sheet.numbers_pick.facts[1].text
     assert "no projection" in sheet.options[0].facts[1].text  # said, not shown as a 0
+
+
+@pytest.mark.parametrize("scoring", [None, CATEGORY_RULES])
+def test_a_day_to_day_players_games_count_at_his_chance_to_play(
+    session: Session, scoring: Any
+) -> None:
+    world = breakout_world(session, **({"scoring": scoring} if scoring else {}))
+    before = {o.name: o for o in sheet_for(session, world.league).options}
+    assert not any("already count" in f.text for o in before.values() for f in o.facts)
+    session.add(InjuryObservationRow(
+        player_id=world.players["I"], provider="sleeper", status="day_to_day", note="Ankle",
+        observed_at=NOW - timedelta(hours=1),
+    ))  # fmt: skip
+    session.flush()
+
+    sheet = sheet_for(session, world.league)
+    after = {o.name: o for o in sheet.options}
+    i = after["Player I"]
+    assert i.projected == pytest.approx(before["Player I"].projected * DAY_TO_DAY_PLAYS)
+    assert i.games == before["Player I"].games
+    line = i.facts[1].text
+    assert f": {i.projected:.1f}, games: 2." in line
+    assert line.endswith(
+        "These numbers already count each game at 76% of its projection, because he is listed day "
+        "to day and may sit."
+    )
+    others = [n for n in after if n != "Player I"]
+    assert [after[n].projected for n in others] == [before[n].projected for n in others]
+    assert not any("already count" in f.text for n in others for f in after[n].facts)
+
+
+def test_the_numbers_pick_and_the_record_count_the_chance_too(picks: Picks) -> None:
+    before = picks.question()
+    first = before.numbers_pick  # tied with another at 60
+    with Session(picks.engine) as session, session.begin():
+        session.add(InjuryObservationRow(
+            player_id=first.player_id, provider="sleeper", status="day_to_day", note="Ankle",
+            observed_at=NOW - timedelta(hours=1),
+        ))  # fmt: skip
+    now = picks.question().numbers_pick
+    assert (now.player_id != first.player_id, now.projected) == (True, first.projected)
+    picks.pick(picks.answer(first.name))
+    (row,) = picks.rows()
+    assert row.expected_value == pytest.approx(60 * DAY_TO_DAY_PLAYS)
+    assert row.baseline_call["moves"][0]["player_id"] == str(now.player_id)
 
 
 def test_what_is_known_about_a_player_is_told_and_nothing_from_later(session: Session) -> None:
