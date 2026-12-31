@@ -6,6 +6,8 @@ knows are Filler 1 (60 points on Thursday), Filler 2 (20) and Player I (30 on bo
 """
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
 from typing import Any
@@ -64,7 +66,7 @@ class Picks(Morning):
 
     def pick(
         self, *script: Any, clock: Clock | None = None, limit: str = "1.00",
-        tracer: FakeTracer | None = None,
+        tracer: FakeTracer | None = None, times: int = 1, transaction: Any = None,
     ) -> tuple[PickStep, FakeExecutor]:  # fmt: skip
         executor = FakeExecutor(*(ok(s) if isinstance(s, dict) else s for s in script))
 
@@ -77,8 +79,9 @@ class Picks(Morning):
             )  # fmt: skip
 
         step = add_agent_picks(
-            DailyResult(ingest=IngestReport(), leagues=[self.out]), run_id=uuid4(), model=MODEL,
-            effort="medium", transaction=self.transaction, make_gateway=gateway,
+            DailyResult(ingest=IngestReport(), leagues=[self.out] * times),
+            run_id=uuid4(), model=MODEL, effort="medium",
+            transaction=transaction or self.transaction, make_gateway=gateway,
             clock=clock or At(),
         )  # fmt: skip
         return step, executor
@@ -222,6 +225,29 @@ def test_nothing_is_logged_once_the_next_game_has_started(picks: Picks) -> None:
 
     step, _ = picks.pick(picks.answer(), clock=Late())
     assert TIP_OFF_PASSED in step.problems()[0]
+    picks.assert_engine_report_stands()
+
+
+def test_a_second_league_of_the_season_uses_the_same_box_scores(picks: Picks) -> None:
+    # The same league twice: its first answer is refused, so the second asks again.
+    step, executor = picks.pick(picks.answer(pick="P9"), picks.answer(), times=2)
+    assert step.missing == {"the answer failed the checks (unknown_player 1)": 1}
+    assert (step.made, len(executor.calls)) == (1, 2)
+
+
+def test_a_pick_that_was_not_saved_is_not_shown(picks: Picks) -> None:
+    @contextmanager
+    def dropped() -> Iterator[Session]:
+        with picks.transaction() as session:
+            yield session
+            if session.scalars(select(RecommendationRow.id).where(
+                RecommendationRow.dedupe_key.like("ai:pick:%")
+            )).first():  # fmt: skip
+                raise ConnectionError("lost at commit")
+
+    step, _ = picks.pick(picks.answer(), transaction=dropped)
+    assert step.missing == {"it broke (ConnectionError)": 1}
+    assert picks.rows() == []
     picks.assert_engine_report_stands()
 
 

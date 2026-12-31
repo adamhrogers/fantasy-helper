@@ -169,6 +169,7 @@ def _one_league(
         if earlier is None:
             if league.season not in box_scores:
                 box_scores[league.season] = nba.box_scores(session, league.season)
+                session.expunge_all()  # the next league reads these after this session is gone
             sheet = load_pick(
                 session, league, now=clock.now(), box_scores=box_scores[league.season],
                 news_complete=news_complete,
@@ -177,7 +178,7 @@ def _one_league(
                 question = _Question(sheet, players.known_names(session).players)
     if earlier is not None:
         with transaction() as session:
-            _show(session, one, earlier)
+            shown = _save_report(session, one, earlier)
         rec = earlier
     elif question is None:
         raise _NoPickError("no free agent to offer, or no game in the next seven days")
@@ -197,7 +198,8 @@ def _one_league(
                 owner=CallOwner(league.user_id, league.platform, rules[1].format),
                 source=source, now=now,
             )  # fmt: skip
-            _show(session, one, rec)
+            shown = _save_report(session, one, rec)
+    one.league.report = shown  # only once it's committed
     step.made += 1
     step.reused += int(earlier is not None)
     step.agreed += int(rec.claim.moves == rec.baseline_call.moves)
@@ -255,9 +257,9 @@ def _ask(
     return verdict.checked, source
 
 
-def _show(session: Session, one: _Due, rec: Recommendation) -> None:
-    """Save the league's report again with the pick on its screen."""
+def _save_report(session: Session, one: _Due, rec: Recommendation) -> ReportDocument:
+    """The league's report, saved again with the pick on its screen."""
     session.execute(text("SET LOCAL lock_timeout = '15s'"))
     screen = one.screen.model_copy(update={"agent": agent_pick(rec)})
     report = one.report.model_copy(update={"screen": screen})
-    one.league.report = report.model_copy(update={"id": saved_reports.save(session, report)})
+    return report.model_copy(update={"id": saved_reports.save(session, report)})
