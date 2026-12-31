@@ -259,3 +259,12 @@ export function categoryGap(bar: CategoryBar): string {
   const feel = size >= 0.7 ? (ahead ? ' A clear lead.' : ' A big gap.') : size < 0.3 ? ' Still close.' : '';
   return `${how}.${feel}`;
 }
+
+/** Where a final total sits on the bar both teams share, from 0 to 100, with a little room left at
+ *  each end. */
+export function endScale(ranges: { low: number; high: number }[]): (value: number) => number {
+  const low = Math.min(...ranges.map((range) => range.low));
+  const high = Math.max(...ranges.map((range) => range.high));
+  const room = Math.max(high - low, 1) * 0.05;
+  return (value) => Math.min(100, Math.max(0, ((value - low + room) / (Math.max(high - low, 1) + 2 * room)) * 100));
+}

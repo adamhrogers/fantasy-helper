@@ -28,6 +28,7 @@ from fantasy_helper.domain.screens import (
     PickedPlayer,
     PickWhy,
     PlayerNight,
+    PointRange,
     RosterDay,
     RosterPlayer,
     ScreenMode,
@@ -38,6 +39,7 @@ from fantasy_helper.domain.screens import (
 )
 from fantasy_helper.domain.totals import RunningTotals, TeamTotals, TotalsPoint
 from fantasy_helper.engine.recap import USUAL_SPREADS
+from fantasy_helper.engine.win_probability import likely_range
 from fantasy_helper.reports.held import held_card
 
 RIVALS = "Rim Protectors United"
@@ -267,13 +269,19 @@ def full_screen(today: date) -> LeagueScreen:
         ),
         listed={
             **dict.fromkeys(map(pid, ("Shay Gilcrest-Alexandrov", "Jabari Smithson Jr.",
-                                      "Devonte Bookman")), InjuryStatus.DAY_TO_DAY),
-            **dict.fromkeys(map(pid, ("Evan Mobleyson", "Tyler Hartley", "Corey Keller")),
-                            InjuryStatus.OUT),
+                                      "Devonte Bookman", "Brandon Millerton")),
+                            InjuryStatus.DAY_TO_DAY),
+            **dict.fromkeys(map(pid, ("Donovan Mitchum", "Evan Mobleyson",
+                                      "Tyler Hartley", "Corey Keller")), InjuryStatus.OUT),
         },
         warnings=("Our totals don't match ESPN's, so treat them with care.",),
         summary=SUMMARY, recap=RECAP,
     )  # fmt: skip
+
+
+def ending(points: float, sd: float) -> PointRange:
+    low, high = likely_range(points, sd)
+    return PointRange(low=round(low, 1), high=round(high, 1))
 
 
 def quiet_screen(today: date) -> LeagueScreen:
@@ -285,6 +293,7 @@ def quiet_screen(today: date) -> LeagueScreen:
         opponent=RIVALS,
         matchup=FactMatchup(opponent=RIVALS, my_points=1548.0, my_sd=80.0, their_points=1600.0,
                             their_sd=82.0, my_banked=0.0, their_banked=0.0, win_probability=0.33),
+        my_range=ending(1548.0, 80.0), their_range=ending(1600.0, 82.0),
         totals=line,
         games_left=games(today, [(6, 0, 7), (8, 0, 8), (6, 0, 6), (9, 0, 9), (8, 0, 8), (6, 0, 7),
                                  (7, 0, 7)]),

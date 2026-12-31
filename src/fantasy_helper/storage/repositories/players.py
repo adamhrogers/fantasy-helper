@@ -1,5 +1,6 @@
 """Canonical players and the identity crosswalk."""
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from uuid import UUID
 
@@ -159,6 +160,15 @@ def profiles(
         )
     )
     return {pid: (name, team, tuple(pos or ())) for pid, name, team, pos in rows}
+
+
+def on_teams(
+    session: Session, teams: Collection[str]
+) -> dict[UUID, tuple[str, str | None, tuple[str, ...]]]:
+    """The same, for everyone on these NBA teams."""
+    return profiles(
+        session, list(session.scalars(select(PlayerRow.id).where(PlayerRow.nba_team.in_(teams))))
+    )
 
 
 def with_external_id(session: Session, source: str) -> set[UUID]:

@@ -900,6 +900,16 @@
             "title": "Moves",
             "type": "array"
           },
+          "my_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "night": {
             "anyOf": [
               {
@@ -972,6 +982,24 @@
               }
             ],
             "title": "Summary"
+          },
+          "swings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Swing"
+            },
+            "title": "Swings",
+            "type": "array"
+          },
+          "their_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "totals": {
             "anyOf": [
@@ -1784,6 +1812,26 @@
         "title": "PlayersOut",
         "type": "object"
       },
+      "PointRange": {
+        "additionalProperties": false,
+        "description": "A team's final points, 8 times in 10.",
+        "properties": {
+          "high": {
+            "title": "High",
+            "type": "number"
+          },
+          "low": {
+            "title": "Low",
+            "type": "number"
+          }
+        },
+        "required": [
+          "low",
+          "high"
+        ],
+        "title": "PointRange",
+        "type": "object"
+      },
       "PushKey": {
         "additionalProperties": false,
         "properties": {
@@ -1861,6 +1909,34 @@
             },
             "title": "Mine",
             "type": "array"
+          },
+          "my_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "swings": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Swing"
+            },
+            "title": "Swings",
+            "type": "array"
+          },
+          "their_range": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PointRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "theirs": {
             "items": {
@@ -2450,6 +2526,82 @@
           "endpoint"
         ],
         "title": "SubscriptionRemove",
+        "type": "object"
+      },
+      "Swing": {
+        "additionalProperties": false,
+        "description": "A player on either team who may miss a game left this week, and what it would change. The\nprojection the screen shows counts his unsure games at `chance`.",
+        "properties": {
+          "chance": {
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Chance",
+            "type": "number"
+          },
+          "counted": {
+            "title": "Counted",
+            "type": "number"
+          },
+          "gain": {
+            "title": "Gain",
+            "type": "number"
+          },
+          "games": {
+            "minimum": 1.0,
+            "title": "Games",
+            "type": "integer"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "player_id": {
+            "format": "uuid",
+            "title": "Player Id",
+            "type": "string"
+          },
+          "win_if_plays": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win If Plays"
+          },
+          "win_if_sits": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Win If Sits"
+          }
+        },
+        "required": [
+          "player_id",
+          "name",
+          "mine",
+          "chance",
+          "games",
+          "gain",
+          "counted"
+        ],
+        "title": "Swing",
         "type": "object"
       },
       "TakeIn": {

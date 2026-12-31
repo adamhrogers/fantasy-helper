@@ -4,7 +4,7 @@ import type { LeagueScreen, LocksOut, MissedGame, Recalculated, ReportDocument }
 import { changesKey, toggled } from './lib/whatIf';
 
 export interface WhatIf {
-  /** The screen to draw: the morning's, or with the last recalculation's totals, graph and chance. */
+  /** The screen to draw: the morning's, or with the last recalculation's totals, graph, ranges and chance. */
   screen: LeagueScreen;
   /** Something changed that the numbers shown don't count yet. */
   behind: boolean;
@@ -70,7 +70,7 @@ export function useWhatIf(api: Api, report: ReportDocument | null, screen: Leagu
   };
 
   return {
-    screen: data ? { ...screen, matchup: data.after, totals: data.totals ?? null } : screen,
+    screen: data ? { ...screen, matchup: data.after, totals: data.totals ?? null, my_range: data.my_range, their_range: data.their_range, swings: data.swings } : screen,
     behind: now !== morning && answer?.key !== now,
     recalculated: data !== undefined,
     before: data?.before.win_probability ?? null,
