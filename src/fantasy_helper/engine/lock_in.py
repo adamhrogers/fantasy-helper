@@ -15,6 +15,7 @@ times under the same policy (a seeded simulation, so it's repeatable).
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 from fantasy_helper.domain.recommendations import Action
 from fantasy_helper.engine.distributions import GameDistribution, normal_cdf, normal_pdf
@@ -137,6 +138,16 @@ def week_value(
     locking, and its variance (from the same seeded simulation). `latest` is a finished game
     he can still lock: then it's E[max(latest, the rest played optimally)]. `last_played` is
     `simulate_waiting`'s."""
+    return _week_value(tuple(games), latest, last_played, seed)
+
+
+@lru_cache(maxsize=2048)  # one forecast asks for the same player many times (ADR 0066)
+def _week_value(
+    games: tuple[GameDistribution, ...],
+    latest: float | None,
+    last_played: float | None,
+    seed: int,
+) -> tuple[float, float]:
     if not games:
         return (latest, 0.0) if latest is not None else (0.0, 0.0)
     outcomes = simulate_waiting(games, seed=seed, last_played=last_played)

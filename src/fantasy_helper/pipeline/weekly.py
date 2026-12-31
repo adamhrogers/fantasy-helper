@@ -48,15 +48,17 @@ from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.recommendations import Recommendation
 from fantasy_helper.domain.reports import ReportDocument
 from fantasy_helper.domain.runs import FailureKind
+from fantasy_helper.domain.screens import PointRange, Swing
 from fantasy_helper.domain.totals import RunningTotals, TeamTotals
 from fantasy_helper.domain.users import User
+from fantasy_helper.engine.distributions import settled
 from fantasy_helper.engine.head_to_head import RankedInput, pair_by_rank
 from fantasy_helper.engine.lock_in import week_value
 from fantasy_helper.engine.recap import DAY_TOLERANCE
 from fantasy_helper.engine.running_totals import running_totals
 from fantasy_helper.engine.schedule import PlayerWeek, WeekProjection, fill_day, project_week
 from fantasy_helper.engine.schedule import starting_slots as expand_slots
-from fantasy_helper.engine.win_probability import win_probability
+from fantasy_helper.engine.win_probability import likely_range, win_probability
 from fantasy_helper.facts.weekly import (
     BENCHED,
     TeamWeek,
@@ -302,6 +304,7 @@ def banked_checks(ws: WeeklySheet) -> tuple[FactTotalCheck, ...]:
 
 
 MAX_LEFT_OUT_PER_DAY = 8
+SMALLEST_SWING = 1.0  # points: a player who changes the total less isn't worth a line
 
 
 def _days(
@@ -354,6 +357,28 @@ class WeekForecast:
     theirs: WeekProjection | None  # None: no opponent stored
     matchup: FactMatchup | None  # my chance to win; None in a categories league too
     totals: RunningTotals | None  # the graph (daily-lineup points leagues)
+    swings: tuple[Swing, ...] = ()  # who may not play, and what it would change (ADR 0065)
+    # (mine, theirs): the final points to expect 8 times in 10, around the matchup's totals
+    ranges: tuple[PointRange, PointRange] | None = None
+
+
+def _ranges(ws: WeeklySheet, m: FactMatchup | None) -> tuple[PointRange, PointRange] | None:
+    """None without a chance to win too: some of the points so far aren't known then, so the
+    totals aren't finals."""
+    if m is None or m.win_probability is None or ws.opponent is None:
+        return None
+    lock_in = ws.rules.lineup_mode is LineupMode.LOCK_IN
+
+    def around(points: float, sd: float, banked: float | None, team: TeamWeek) -> PointRange:
+        if lock_in:  # what is settled is the locked games
+            banked = sum(p.locked_points or 0.0 for p in team.active)
+        low, high = likely_range(points, sd, banked, lock_in=lock_in)
+        return PointRange(low=round(min(low, points), 1), high=round(high, 1))
+
+    return (
+        around(m.my_points, m.my_sd, m.my_banked, ws.mine),
+        around(m.their_points, m.their_sd, m.their_banked, ws.opponent),
+    )
 
 
 def week_forecast(ws: WeeklySheet) -> WeekForecast:
@@ -366,15 +391,61 @@ def week_forecast(ws: WeeklySheet) -> WeekForecast:
     theirs = (
         _project(ws, team_by_player_id(ws.opponent), points, opponent=True) if ws.opponent else None
     )
+    matchup = (
+        _matchup(ws, ws.opponent, mine, theirs)
+        if points and theirs is not None and ws.opponent is not None
+        else None
+    )
+    ranges = _ranges(ws, matchup)
     return WeekForecast(
         mine=mine,
         theirs=theirs,
-        matchup=(
-            _matchup(ws, ws.opponent, mine, theirs)
-            if points and theirs is not None and ws.opponent is not None
-            else None
-        ),
+        matchup=matchup,
         totals=_running_totals(ws, mine, theirs) if points else None,
+        swings=_swings(ws, mine, theirs) if ranges is not None else (),
+        ranges=ranges,
+    )
+
+
+def _swings(
+    ws: WeeklySheet, mine: WeekProjection, theirs: WeekProjection | None
+) -> tuple[Swing, ...]:
+    """Every player on either team with a game he may miss, with the week worked out again as if he
+    plays them all and as if he plays none. Left out: anyone it changes by less than
+    SMALLEST_SWING points, such as a player who wouldn't start."""
+    if theirs is None or ws.opponent is None:
+        return ()
+    found = []
+    for team, now, is_mine in ((ws.mine, mine, True), (ws.opponent, theirs, False)):
+        for p in team.active:
+            unsure = [g.play_probability for _, g in p.week.games if 0 < g.play_probability < 1]
+            if not unsure:
+                continue
+            plays = _project(ws, _once_known(team, p, plays=True), True, opponent=not is_mine)
+            sits = _project(ws, _once_known(team, p, plays=False), True, opponent=not is_mine)
+            if abs(plays.points - sits.points) < SMALLEST_SWING:
+                continue
+            chances = [
+                _matchup(ws, ws.opponent, *((week, theirs) if is_mine else (mine, week)))
+                for week in (plays, sits)
+            ]
+            found.append(Swing(
+                player_id=p.player_id, name=p.name, mine=is_mine,
+                chance=sum(unsure) / len(unsure), games=len(unsure),
+                gain=round(plays.points - sits.points, 1),
+                counted=round(now.points - sits.points, 1),
+                win_if_plays=chances[0].win_probability, win_if_sits=chances[1].win_probability,
+            ))  # fmt: skip
+    found.sort(key=lambda s: (-abs(s.gain), str(s.player_id)))
+    return tuple(found)
+
+
+def _once_known(team: TeamWeek, p: WeekPlayer, *, plays: bool) -> TeamWeek:
+    """The team once it's known that he plays every game he may miss, or none of them."""
+    games = tuple((day, settled(game, plays=plays)) for day, game in p.week.games)
+    known = replace(p, week=replace(p.week, games=games))
+    return team_by_player_id(
+        replace(team, players=tuple(known if q is p else q for q in team.players))
     )
 
 
@@ -405,7 +476,12 @@ def log_odds(
             return None
         call, created = log_call(session, odds[1], key, now=now)
     matchup, totals = logged_forecast(call, forecast.totals)
-    return LoggedOdds(key, call, created, replace(forecast, matchup=matchup, totals=totals))
+    shown = replace(forecast, matchup=matchup, totals=totals)
+    if matchup != forecast.matchup:
+        # An earlier run logged other numbers: the range goes around those, and who may not play
+        # was worked out from a week that isn't the one shown.
+        shown = replace(shown, ranges=_ranges(ws, matchup), swings=())
+    return LoggedOdds(key, call, created, shown)
 
 
 def head_to_head(ws: WeeklySheet) -> FactHeadToHead | None:

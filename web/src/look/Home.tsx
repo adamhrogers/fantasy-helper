@@ -19,6 +19,7 @@ import { useWhatIf } from '../useWhatIf';
 import { usePush, type PushSetup } from '../usePush';
 import { AgentPick } from './AgentPick';
 import { Categories } from './Categories';
+import { HowItCouldEnd } from './HowItCouldEnd';
 import { LEAGUE_KEY, remember, remembered, type Theme } from './device';
 import { GamesLeft } from './GamesLeft';
 import { Icon } from './icons';
@@ -372,6 +373,7 @@ export function Home({ api, me, daily, now, theme, onFlipTheme, lockActions, ref
                 ) : (
                   <WeekGraph screen={whatIf?.screen ?? screen}>{chance}</WeekGraph>
                 )}
+                <HowItCouldEnd screen={whatIf?.screen ?? screen} opponent={opponent} espnIds={espnIds} />
                 {(screen.mode === 'points' || screen.moves.length > 0) && <Moves screen={screen} espnIds={espnIds} />}
                 {screen.agent && <AgentPick pick={screen.agent} adds={screen.adds} espnIds={espnIds} />}
                 {screen.season && <Season view={screen.season} adds={screen.adds} espnIds={espnIds} />}

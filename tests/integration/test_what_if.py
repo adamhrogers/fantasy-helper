@@ -404,15 +404,18 @@ def test_nobody_can_ask_again_and_again(
 
 
 def test_a_recalculation_is_quick(people: tuple[Person, Person]) -> None:  # noqa: F811
-    """Two full lock-in teams, the slowest kind: every starter's week is simulated."""
+    """Two full lock-in teams, the slowest kind: every starter's week is simulated. Four players a
+    team may not play, and each of them is worked out both ways."""
     week, board, _ = hand_built(people[0])
     games = tuple((SUN + timedelta(days=i), GameDistribution(30.0, 9.0)) for i in range(4))
 
     def full(team: TeamWeek) -> TeamWeek:
         ids = [uuid4() for _ in range(14)]
+        unsure = tuple((day, replace(game, play_probability=0.45)) for day, game in games)
         one = team.players[0]
         return replace(team, players=tuple(
-            replace(one, player_id=pid, week=PlayerWeek(pid, one.positions, games)) for pid in ids
+            replace(one, player_id=pid, week=PlayerWeek(pid, one.positions, played))
+            for pid, played in zip(ids, [unsure] * 4 + [games] * 10, strict=True)
         ))  # fmt: skip
 
     assert week.opponent is not None

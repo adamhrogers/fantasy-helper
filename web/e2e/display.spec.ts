@@ -172,3 +172,23 @@ test('a photo that fails once is asked for again', async ({ page }) => {
   await expect(page.locator('.lk-over .photo-face:not(:has(img:not(.photo-waiting)))')).toHaveCount(0);
   await checkFaces(page, 'second try');
 });
+
+test('how a matchup could end: the projection sits inside its range, and the unsure players open', async ({ page }) => {
+  await answerPhotos(page);
+  await signIn(page);
+  for (const [league, player] of [
+    ['Hardwood Regulars of the Northeast', 'Devonte Bookman (day to day)'],
+    ['Lock City Dynasty Association', 'Jaylen Bruntson (day to day)'],
+  ] as const) {
+    await openLeague(page, league);
+    const card = page.getByRole('region', { name: 'How it could end' });
+    for (const row of await card.locator('.lk-end-row').all()) {
+      const bar = await row.locator('.lk-end-likely').boundingBox();
+      const dot = await row.locator('.lk-end-dot').boundingBox();
+      expect(bar && dot && dot.x + dot.width / 2 > bar.x && dot.x + dot.width / 2 < bar.x + bar.width, league).toBe(true);
+    }
+    await card.getByRole('button', { name: /may not play$/ }).click();
+    await expect(card.getByRole('listitem', { name: player })).toContainText('76% to play');
+    await checkFaces(page, league);
+  }
+});
