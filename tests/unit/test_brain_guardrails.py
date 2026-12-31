@@ -203,7 +203,7 @@ def test_a_lock_in_leagues_scores_say_what_they_are() -> None:
     assert night.items[1].text == "Last night: you 200.0, Rival Squad 310.0 before locks."
     week = _recap("Final: {recap.week_final}.", mode="lock_in", final=True).checked
     assert week is not None  # the platform's score, not our count from the taps (500 to 700)
-    assert week.items[1].text == "Final: you 520.0, Rival Squad 510.0 by ESPN's own score."
+    assert week.items[1].text == "Final: you 520.0, Rival Squad 510.0 by ESPN's standings."
 
 
 @pytest.mark.parametrize(

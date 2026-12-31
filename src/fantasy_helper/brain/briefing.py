@@ -302,8 +302,8 @@ def _move_cards(b: _Builder, moves: Sequence[tuple[str, Any]]) -> tuple[MoveCard
 def _scores(b: _Builder, mu: FactRecapMatchup) -> None:
     """The matchup's scores, each one fact that says whose points are whose, so no sentence can
     hand one side's points to the other. A lock-in league's follow its recap card: last night is
-    game scores before locks, and the week is the platform's own score, never our count (which is
-    only a check on it, ADR 0037)."""
+    game scores before locks, and a finished week is the platform's own final, never our count
+    (only a check on it, ADR 0037). During the week there is no score to give (ADR 0069)."""
 
     def score(mine: float | None, theirs: float | None, note: str = "") -> str | None:
         if mine is None or theirs is None:
@@ -314,7 +314,7 @@ def _scores(b: _Builder, mu: FactRecapMatchup) -> None:
     night_note = week_note = ""
     if mu.mode == "lock_in":
         week = (mu.me.platform_week_points, mu.them.platform_week_points)
-        night_note, week_note = " before locks", f" by {mu.platform or 'the platform'}'s own score"
+        night_note, week_note = " before locks", f" by {mu.platform or 'the platform'}'s standings"
     week_key = "recap.week_final" if mu.final else "recap.week_so_far"
     b.fact("recap.last_night", score(*night, night_note), kind=FactKind.SCORE)
     b.fact(week_key, score(*week, week_note), kind=FactKind.SCORE)

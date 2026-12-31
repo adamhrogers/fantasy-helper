@@ -200,7 +200,7 @@ There are two kinds of reads, and they're stored differently:
 | `schedule` | Games per week, plus **startable** games under roster slots and lineup locks | Weekly overview, streaming |
 | `distributions` | Per-player, per-game mean and variance in league scoring, from game logs (shrunk toward the projection) | Lock-in, win probability |
 | `streaming` | Greedy day-by-day add/drop plan within acquisition limits. An ILP (OR-Tools) only if greedy leaves value on the table. | Weekly overview, daily moves |
-| `win_probability` | Normal approximation over the sum of startable-game distributions, with the spread widened by how far the league's finals really land (ADR 0068). Monte Carlo when categories arrive. | Matchup outlook |
+| `win_probability` | Normal approximation over the sum of startable-game distributions, with the spread widened by how far the league's finals really land (ADR 0070). Monte Carlo when categories arrive. | Matchup outlook |
 | `lock_in` | Optimal stopping by backward induction: V(last) = E[X]; V(k) = E[max(Xₖ, V(k+1))]. Lock tonight's score if it ≥ V(remaining). | Sleeper lock/pass cards |
 | `signals` | Watchlist actual vs projected over rolling windows, crossed with take direction → pick up / buy low / your take is wrong | Daily report |
 | `baselines` | Baseline call per call type, computed at call time (top free agent by projection, lock above projection, and so on) | Registry and grading |

@@ -21,7 +21,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import Engine
+from sqlalchemy import Engine, delete
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.league import (
@@ -45,6 +45,7 @@ from fantasy_helper.domain.records import (
     RosterEntryRecord,
     RulesRecord,
     ScheduledGameRecord,
+    StandingsRecord,
     TeamRecord,
     TransactionItem,
     TransactionKind,
@@ -65,6 +66,7 @@ from fantasy_helper.storage.tables import (
     PlayerExternalIdRow,
     PlayerGameStatRow,
     PlayerRow,
+    StandingsRow,
 )
 
 pytestmark = pytest.mark.db
@@ -559,9 +561,11 @@ def test_the_platforms_category_totals_disagreeing_is_reported(session: Session)
 # ------------------------------------------------------------------------- a lock-in league
 
 
-def test_a_lock_in_league_shows_game_scores_and_the_platforms_own_score(session: Session) -> None:
+def test_a_lock_in_league_shows_game_scores_and_never_sleepers_score_mid_week(
+    session: Session,
+) -> None:
     world = build_world(session, platform=Platform.SLEEPER, lock_in=True)
-    # Sleeper's own score for the week so far (it depends on locks the app can't see).
+    # Sleeper's matchup points: one of each player's games, a different one each time (ADR 0069).
     league_data.upsert_matchups(
         session, world.league.id,
         [MatchupRecord(
@@ -577,19 +581,16 @@ def test_a_lock_in_league_shows_game_scores_and_the_platforms_own_score(session:
     # Last night's games before locks: A 54 + B 14; D 22 (E sat out). No total of ours.
     assert (m.me.day_points, m.them.day_points) == (68.0, 22.0)
     assert (m.me.week_points, m.them.week_points) == (None, None)
-    assert (m.me.reported_week, m.them.reported_week) == (123.5, 98.0)
+    assert (m.me.reported_week, m.them.reported_week) == (None, None)
     assert m.checked.total == 0  # nothing of ours to check, and nothing guessed
 
     card = {c.id: c for c in recap_cards(s)}["daily-matchup"]
-    assert card.title == "Week 1 vs Rivals: Sleeper shows 123.5 to 98.0"
+    assert card.title == "Week 1 vs Rivals: last night's games"
     assert card.body == (
-        "These are game scores before locks, not your score: only a locked game counts."
+        "Last night's numbers are game scores before locks, not your score: only a locked game counts."
     )
-    assert card.items == (
-        "Last night's games, before locks: you 68.0, Rivals 22.0",
-        "Sleeper's own score for week 1 so far: you 123.5, Rivals 98.0",
-    )
-    assert "doesn't show locks" in (card.reason or "")
+    assert card.items == ("Last night's games, before locks: you 68.0, Rivals 22.0",)
+    assert "doesn't share locks" in (card.reason or "")
     assert "not a comparable total" in (card.reason or "")
     assert card.data["day_points_are"] == "game scores before locks, not a total"
     # The other blocks are the same as in any league.
@@ -636,7 +637,8 @@ MONDAY_MORNING = datetime(2026, 11, 9, 11, 20, tzinfo=UTC)  # last night: Sunday
 
 def finish_the_week(session: Session, world: World, sleeper: tuple[float, float]) -> None:
     """Every day's lineup stored through Sunday, a Sunday game for A (10, 2, 1: 14 points) and
-    Sleeper's final, `sleeper` (me, opponent)."""
+    Sleeper's final, `sleeper` (me, opponent), in its standings. Its matchup points say something
+    else, as they do for real (ADR 0069)."""
     for day in (date(2026, 11, 5), date(2026, 11, 6), date(2026, 11, 7), SUN):
         league_data.replace_roster(session, world.league.id, day, [
             (RosterEntryRecord(team_external_id=team, player=key(name), slot=slot),
@@ -655,9 +657,42 @@ def finish_the_week(session: Session, world: World, sleeper: tuple[float, float]
     session.flush()
     league_data.upsert_matchups(session, world.league.id, [MatchupRecord(
         external_id="m1", period=1,
-        home=MatchupSide(team_external_id="1", total_points=sleeper[0]),
-        away=MatchupSide(team_external_id="2", total_points=sleeper[1]),
+        home=MatchupSide(team_external_id="1", total_points=999.0),
+        away=MatchupSide(team_external_id="2", total_points=1.0),
     )])  # fmt: skip
+    save_standings(session, world, 1, sleeper)
+
+
+def save_standings(session: Session, world: World, week: int, points: tuple[float, float]) -> None:
+    me, them = points
+    league_data.upsert_standings(session, world.league.id, [
+        StandingsRecord(team_external_id="1", week=week, points_for=me, points_against=them),
+        StandingsRecord(team_external_id="2", week=week, points_for=them, points_against=me),
+    ])  # fmt: skip
+
+
+def test_weekly_finals_are_the_standings_differences(session: Session) -> None:
+    world = build_world(session, platform=Platform.SLEEPER, lock_in=True)
+    save_standings(session, world, 1, (400.5, 390.0))
+    save_standings(session, world, 2, (700.0, 800.0))
+    save_standings(session, world, 2, (750.5, 800.0))  # a later save replaces the week's
+    save_standings(session, world, 4, (1500.0, 1600.0))  # week 3 was never saved
+    save_standings(session, world, 5, (1500.0, 1600.0))  # nothing gained: not a final
+    assert league_data.weekly_finals(session, world.league.id) == {
+        (1, "1"): 400.5, (1, "2"): 390.0, (2, "1"): 350.0, (2, "2"): 410.0,
+    }  # fmt: skip
+
+
+def test_a_lock_in_leagues_final_waits_for_the_standings(session: Session) -> None:
+    world = build_world(session, platform=Platform.SLEEPER, lock_in=True)
+    tap(session, world, "A", TUE)
+    finish_the_week(session, world, sleeper=(52.0, 44.0))
+    session.execute(delete(StandingsRow))
+    s = sheet(session, world, now=MONDAY_MORNING)
+    assert s.matchup is not None
+    assert (s.matchup.final, s.matchup.me.reported_week) == (True, None)
+    assert s.matchup.checked.total == 0
+    assert "daily-mismatch" not in {c.id for c in recap_cards(s)}
 
 
 def tap(session: Session, world: World, name: str, day: date) -> None:
@@ -678,6 +713,8 @@ def test_a_lock_in_leagues_final_matching_sleepers_says_nothing(session: Session
     m = s.matchup
     assert m is not None
     assert (m.mode, m.final) == (MatchupMode.LOCK_IN, True)
+    title = {c.id: c for c in recap_cards(s)}["daily-matchup"].title
+    assert title == "Week 1 final: you 52.0, Rivals 44.0"
     assert (m.me.week_points, m.them.week_points) == (52.0, 44.0)
     assert (m.checked.matched, m.checked.total) == (2, 2)
     assert m.differences == ()
@@ -709,7 +746,7 @@ def test_a_lock_in_leagues_final_isnt_checked_with_a_days_lineup_missing(
     session: Session,
 ) -> None:
     world = build_world(session, platform=Platform.SLEEPER, lock_in=True, lineups_on=(MON, WED))
-    finish_the_week(session, world, sleeper=(0.0, 0.0))
+    finish_the_week(session, world, sleeper=(50.0, 40.0))
     m = sheet(session, world, now=MONDAY_MORNING).matchup
     assert m is not None
     assert (m.me.week_points, m.them.week_points) == (None, None)

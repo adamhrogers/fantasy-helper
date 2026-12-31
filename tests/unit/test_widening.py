@@ -1,4 +1,4 @@
-"""How far finals land from the projection, and what that does to the spread (ADR 0068)."""
+"""How far finals land from the projection, and what that does to the spread (ADR 0070)."""
 
 from datetime import date, timedelta
 from uuid import uuid4

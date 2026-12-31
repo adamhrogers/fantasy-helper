@@ -269,7 +269,7 @@ class FactRecapSide(DomainModel):
     name: str
     day_points: float | None = None  # None: not known (a lineup wasn't saved)
     week_points: float | None = None
-    # Lock-in leagues only: the platform's own score for the week. Never in place of ours.
+    # Lock-in leagues only: the platform's final once the week is over (ADR 0069).
     platform_week_points: float | None = None
 
 

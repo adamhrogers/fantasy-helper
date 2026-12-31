@@ -1,4 +1,4 @@
-"""Every team's projected matchup total each morning, kept to compare with its final (ADR 0068)."""
+"""Every team's projected matchup total each morning, kept to compare with its final (ADR 0070)."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass

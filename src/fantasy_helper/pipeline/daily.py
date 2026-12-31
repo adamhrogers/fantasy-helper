@@ -143,7 +143,7 @@ class LeagueDaily:
     # a retry if a retry can help): the calls, cards and report never depend on them.
     odds: Recommendation | None = None
     odds_failure: FailureKind | None = None
-    # Every matchup's forecast, saved to learn how wide one should be (ADR 0068). Same as above.
+    # Every matchup's forecast, saved to learn how wide one should be (ADR 0070). Same as above.
     forecasts_failure: FailureKind | None = None
     screen_failure: FailureKind | None = None
     # The week the sheet's moves were scored from, sorted by player ID (None in lock-in leagues):
@@ -505,7 +505,7 @@ def _forecast(out: LeagueDaily, ws: WeeklySheet) -> WeekForecast | None:
 
 
 def _save_forecasts(session: Session, out: LeagueDaily, ws: WeeklySheet, now: datetime) -> None:
-    """Every matchup's forecast this morning, to compare with its final later (ADR 0068). A held
+    """Every matchup's forecast this morning, to compare with its final later (ADR 0070). A held
     league saves none: its data is in doubt."""
     try:
         with session.begin_nested():

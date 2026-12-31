@@ -615,7 +615,7 @@ def _matchup(
         starters = len(lineup)
         untold = sum(1 for p in lineup if p.played_points and p.locked_points is None)
     # The games alone make every forecast too sure of itself, so their spread is widened by how far
-    # this league's finals have really landed from the projection (ADR 0068).
+    # this league's finals have really landed from the projection (ADR 0070).
     my_var, their_var = (week.variance * ws.widening**2 for week in (mine, theirs))
     return FactMatchup(
         opponent=opponent.name,

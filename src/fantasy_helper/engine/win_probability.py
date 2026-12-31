@@ -10,7 +10,7 @@ LIKELY_SPREADS = 1.2816  # 8 in 10 of a normal's results are within this many sp
 # The spread of the games alone is too narrow: players counted as sure to play sit, and lineups
 # change during the week. So it is widened by how far finals really land from the projection. These
 # are where every league starts, measured on 35 finished matchups in a league of each kind, and
-# each league's own finished matchups then move it (ADR 0068).
+# each league's own finished matchups then move it (ADR 0070).
 START_WIDENING = 1.3
 LOCK_IN_START_WIDENING = 2.0
 START_MATCHUPS = 35  # how many finished matchups the starting number counts as

@@ -144,7 +144,7 @@ class WeeklySheet:
     # weekly run values every rostered player for the tool server's cards (ADR 0051).
     others: tuple[TeamWeek, ...] = ()
     # Every matchup's two teams this week, and each team's points banked before today (None as
-    # above), loaded with `others`: the daily run saves a forecast of each (ADR 0068).
+    # above), loaded with `others`: the daily run saves a forecast of each (ADR 0070).
     pairings: tuple[tuple[str, str], ...] = ()
     banked_by_team: dict[str, float | None] = field(default_factory=dict)
     # What the matchup's spread is multiplied by: how far finals in this league really land from

@@ -2,6 +2,8 @@
 
 **Status:** Accepted · 2026-11-16
 
+**Update, 2026-12-31 (ADR 0069):** Sleeper's own score is no longer shown during a lock-in week, and the final it is checked against comes from the standings.
+
 **Update, 2026-12-25 (ADR 0056):** the app draws these numbers on one screen per league. The cards show only when a report has no screen, and under More.
 
 ## Decision

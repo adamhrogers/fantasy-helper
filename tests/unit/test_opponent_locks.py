@@ -146,7 +146,7 @@ def test_a_game_played_on_the_bench_never_counts() -> None:
 def weekly(mine: TeamWeek, theirs: TeamWeek | None) -> SimpleNamespace:
     return SimpleNamespace(
         rules=RULES, mine=mine, opponent=theirs, from_day=WED, week_start=MON,
-        my_banked=None, their_banked=None,
+        my_banked=None, their_banked=None, widening=1.0,
     )  # fmt: skip
 
 

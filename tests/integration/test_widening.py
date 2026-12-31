@@ -1,4 +1,4 @@
-"""Every matchup's forecast is saved each morning, and finished weeks widen the next (ADR 0068)."""
+"""Every matchup's forecast is saved each morning, and finished weeks widen the next (ADR 0070)."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -8,13 +8,15 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from fantasy_helper.domain.calendar import NBA_TIMEZONE
+from fantasy_helper.domain.league import Platform
 from fantasy_helper.facts.weekly import load_weekly
+from fantasy_helper.facts.widening import measured_widening
 from fantasy_helper.pipeline.daily import LeagueDaily, _save_forecasts
 from fantasy_helper.pipeline.weekly import every_matchup, week_forecast
 from fantasy_helper.pipeline.what_if import dump_week, load_week
 from fantasy_helper.storage.repositories import team_forecasts
 from fantasy_helper.storage.repositories.team_forecasts import TeamForecast
-from fantasy_helper.storage.tables import MatchupRow, TeamForecastRow
+from fantasy_helper.storage.tables import MatchupRow, StandingsRow, TeamForecastRow
 from tests.integration.test_daily_recap import NOW, build_world
 from tests.integration.test_weekly_chart import add_thursday_and_friday
 
@@ -105,3 +107,23 @@ def test_a_recalculation_uses_the_mornings_widening(session: Session) -> None:
     old = load_week(saved)
     assert old is not None
     assert old.widening == 1.0
+
+
+def test_a_sleeper_league_learns_from_its_standings_not_its_matchups(session: Session) -> None:
+    world = build_world(session, lock_in=True)
+    league = world.league.model_copy(update={"platform": Platform.SLEEPER})
+    before = load_weekly(session, world.league, now=NOW)
+    past = before.week - 1
+    for week, mine, theirs in ((past - 1, 1000.0, 1000.0), (past, 1420.0, 1380.0)):
+        for team, points in (("1", mine), ("2", theirs)):
+            session.add(StandingsRow(
+                league_id=world.league.id, week=week, team_external_id=team, points_for=points,
+                points_against=0.0,
+            ))  # fmt: skip
+    team_forecasts.replace_day(
+        session, world.league.id, TODAY - timedelta(days=7), past,
+        [TeamForecast("1", "2", 400.0, 200.0), TeamForecast("2", "1", 400.0, 200.0)],
+    )  # fmt: skip
+    # The standings say 420 to 380: 40 off, squared, over a variance of 400.
+    after = measured_widening(session, league, before.week, TODAY, lock_in=True)
+    assert after == pytest.approx(((35 * 2.0**2 + 4) / 36) ** 0.5)

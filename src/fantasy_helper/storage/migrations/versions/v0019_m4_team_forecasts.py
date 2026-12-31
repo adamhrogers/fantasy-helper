@@ -1,4 +1,4 @@
-"""m4: every matchup's forecast each morning, to learn how wide one should be (ADR 0068)
+"""m4: every matchup's forecast each morning, to learn how wide one should be (ADR 0070)
 
 Revision ID: 0019
 Revises: 0018

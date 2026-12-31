@@ -1,4 +1,4 @@
-"""How wide a league's matchup forecasts should be, from its own finished weeks (ADR 0068)."""
+"""How wide a league's matchup forecasts should be, from its own finished weeks (ADR 0070)."""
 
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
@@ -20,7 +20,7 @@ def measured_widening(
     """Only mornings before today count, so every run of a day gives the same number."""
     rows = team_forecasts.before(session, league.id, today)
     finals = (
-        SLEEPER_FINALS(session, league.id)
+        league_data.weekly_finals(session, league.id)
         if league.platform is Platform.SLEEPER
         else league_data.platform_finals(session, league.id, period)
     )
