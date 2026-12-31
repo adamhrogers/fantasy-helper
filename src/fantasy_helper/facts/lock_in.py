@@ -39,7 +39,12 @@ from fantasy_helper.engine.distributions import (
     shrunk_sd,
 )
 from fantasy_helper.engine.scoring import game_points
-from fantasy_helper.facts.availability import season_fallback, sitting
+from fantasy_helper.facts.availability import (
+    SITTING,
+    chances_to_play,
+    listings,
+    season_fallback,
+)
 from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
 from fantasy_helper.storage.tables import PlayerGameStatRow, stat_line
 
@@ -167,7 +172,9 @@ def load_lock_in(
     ]
     ids = [pid for pid, _ in lineup]
     names = players.names_and_teams(session, ids)
-    out = sitting(session, ids)
+    listed = listings(session, ids)
+    # A day to day player's games still count in full here (ADR 0063).
+    out = {pid: status for pid, status in listed.items() if status in SITTING}
     sleeper_ids = players.external_ids(session, ids, "sleeper")
     reported = league_data.reported_player_points(
         session, league.id, week, league.my_team_external_id
@@ -175,6 +182,7 @@ def load_lock_in(
 
     # Everyone's played games, scored by this league: the prior spread comes from all of them.
     all_rows = box_scores if box_scores is not None else nba.box_scores(session, league.season)
+    chances = chances_to_play(session, league.season, out, before=today, box_scores=all_rows)
     scored: dict[UUID, list[tuple[PlayerGameStatRow, float]]] = defaultdict(list)
     for row in all_rows:
         scored[row.player_id].append((row, game_points(stat_line(row), rules.scoring)))
@@ -216,8 +224,8 @@ def load_lock_in(
         upcoming, window_closed = _upcoming(
             session, league, team, after, week_end, now,
             projections_by_date=per_game.get(pid, {}),
-            season_projection=season_fallback(season_avg.get(pid, {}).get(None), pid, out),
-            rules=rules, history=history, prior_cv=prior_cv,
+            season_projection=season_fallback(season_avg.get(pid, {}).get(None), pid, set(out)),
+            rules=rules, history=history, prior_cv=prior_cv, plays=chances.get(pid, 1.0),
             stat_history={  # the stats the league's bonuses are on, game by game
                 stat: [stat_line(row).get(stat, 0.0) for row, _ in games if row.played]
                 for stat in {b.stat for b in rules.scoring.bonuses}
@@ -335,6 +343,7 @@ def _upcoming(
     history: list[float],
     prior_cv: float,
     stat_history: dict[Stat, list[float]],
+    plays: float,
 ) -> tuple[tuple[UpcomingGame, ...], bool]:
     """His team's games after `after` this week, and whether the next one has already tipped
     (which closes the window to lock his latest game)."""
@@ -360,7 +369,8 @@ def _upcoming(
                 for stat, values in stat_history.items()
             }
             dist = game_distribution(
-                projection, rules.scoring, history=history, stat_sds=stat_sds, prior_cv=prior_cv
-            )
+                projection, rules.scoring, history=history, stat_sds=stat_sds,
+                prior_cv=prior_cv, play_probability=plays,
+            )  # fmt: skip
         out.append(UpcomingGame(game_id, tip, day, dist, source))
     return tuple(out), False

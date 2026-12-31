@@ -79,6 +79,33 @@ def test_a_starter_with_games_left_is_the_engines_estimate() -> None:
     assert lock_in_value(open_player, untold_spread=True) == expected
 
 
+def out(p: WeekPlayer) -> WeekPlayer:
+    """The same player, expected to miss every game he has left."""
+    games = tuple((d, replace(g, play_probability=0.0)) for d, g in p.week.games)
+    return replace(p, week=replace(p.week, games=games))
+
+
+def test_a_starter_out_for_the_rest_of_the_week_is_done_for_it() -> None:
+    """The game he already played counts, not a 0 for the ones he misses, also once his next game
+    has tipped and nothing can be locked any more."""
+    played = out(player("Out", SAT, played=(20.0, 40.0, 30.0)))
+    for p in (played, replace(played, lockable_points=None)):
+        assert lock_in_value(p) == (30.0, 0.0)
+        points, variance = lock_in_value(p, untold_spread=True)
+        assert points == 30.0
+        assert variance == pytest.approx(statistics.pvariance([20.0, 40.0, 30.0]))
+    assert lock_in_value(out(player("Never played", SAT))) == (0.0, 0.0)
+
+
+def test_an_out_players_game_on_the_bench_never_counts() -> None:
+    starter = player("Starter", played=(20.0, 30.0))
+    benched = out(player("Benched", SAT, slot="BENCH", played=(55.0,)))
+    sheet = SimpleNamespace(rules=RULES)
+    projection = _project(sheet, team("Us", starter, benched), True)  # type: ignore[arg-type]
+    assert projection.points == pytest.approx(30.0)
+    assert benched.player_id not in projection.started
+
+
 def test_a_game_played_on_the_bench_never_counts() -> None:
     starter = player("Starter", played=(20.0, 30.0))
     benched = player("Benched", slot="BENCH", played=(55.0,))

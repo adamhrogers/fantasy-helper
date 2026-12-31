@@ -1,0 +1,37 @@
+# ADR 0065: Players who are out count at their chance of playing
+
+**Status:** Accepted · 2026-12-31 · builds on ADRs 0011 and 0063
+
+## Decision
+- **A game that is projected for a player listed out or suspended counts at the chance that he plays it,** by how many of his team's games in a row he has missed this season:
+
+| Missed in a row | Chance |
+|---|---|
+| None or 1 | 60% |
+| 2 or 3 | 45% |
+| 4 or more, or no box score this season | 20% |
+
+- **A game that isn't projected for him still counts for nothing.** Sleeper projects game by game, and leaves out the games it expects him to miss.
+- **Where:** the weekly sheet (`facts/weekly.py`), so adds, drops, both teams' projected totals, the chance to win and player values, in every league. Also the games left in a lock or pass call (`facts/lock_in.py`).
+- **In a lock-in league, a player with no game left that he may play is done for the week:** his last game counts, as it does for anyone else who is done. Before, the app gave him 0 once his next game had tipped.
+- **Not in** rest of season adds, last night's "expected", or the 24% for day to day players, which stays as it is.
+
+## Why
+Adam asked for it on 2026-12-31: a player who is out shouldn't count as if he plays, and how long he is out should matter.
+
+On 50 mornings, 2026-11-08 to 2026-12-27, Sleeper left 2,584 of 3,549 games of listed out players empty, and they played 4% of those. It projected the other 965, and the app counted them in full. They played 39% of those; healthy players play about 91%.
+
+- **The test was written before looking.** Counting those games at November's 40% cut December's squared error by 60% (95% interval 37% to 82%) in ESPN scoring and 59% (36% to 82%) in Sleeper scoring, on 514 games. It also beat leaving the games out.
+- **The three steps were found after that result.** November gave 59%, 46% and 21%, and December 53%, 30% and 21%. November's steps cut December's error about another 10%, with an interval that starts near zero. Past seasons point the same way: 43%, 20% and 9 to 10%, in both halves. So the order is solid, and the exact numbers less so.
+- **Left out of that test:** 1,209 games of players under 15 minutes a game, 1,761 games of players with no box score this season, and 35 with no result to compare. The 20% for a player with no box score this season is a guess that he is like the other long absences.
+
+REPLAY
+
+## Rejected
+- **One number, 40%, for everyone.** It passed too, but a player's first morning out and his tenth aren't alike.
+- **Leaving out every game of a player who is out.** It throws away the 39% he plays, which is what a star coming back is worth.
+- **ESPN's expected return dates.** The feed is public, but nothing saved them until now, so they can't be tested yet.
+
+## Consequences
+- The model says he plays or he doesn't, and scores as usual when he does. His first games back may be shorter.
+- Games of one player are treated as independent. A player who sits Tuesday is likelier to sit Thursday, so the spread is a little too narrow.
