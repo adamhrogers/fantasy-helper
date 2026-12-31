@@ -19,9 +19,9 @@ Adam asked for it on 2026-12-31: what a player who is out adds if he plays, what
 | Finals inside | 1.28 spreads | The width used |
 |---|---|---|
 | Daily league | 67% | 83% at 1.7 |
-| Lock-in league | 58% | 80% at 2.4 |
+| Lock-in league | 57% | 79% at 2.4 |
 
-Choosing the width on six weeks and checking it on the seventh, each week in turn, held 77% in both. Fourteen finals are few, so the widths should be measured again later in the season.
+Choosing the width on six weeks and checking it on the seventh, each week in turn, held 77% (daily) and 78% (lock-in). Fourteen finals are few, so the widths should be measured again later in the season.
 
 Why it is too narrow: rosters change during the week, a player who misses one game is likelier to miss the next, and in a lock-in league nobody locks as well as the projection assumes. There the opponent finished about one spread under his projection.
 
