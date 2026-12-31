@@ -78,6 +78,7 @@ Git keeps every version of every ADR (`git log -p docs/decisions/0011-*.md`), an
 | [0065](0065-out-players-count-at-their-chance-of-playing.md) | Players who are out count at their chance of playing | Accepted · 2026-12-31 |
 | [0066](0066-who-may-not-play-and-how-it-could-end.md) | The app shows how a matchup could end, and who may not play | Accepted · 2026-12-31 |
 | [0067](0067-claudes-own-add-of-the-day.md) | Claude's own add of the day, one a league, made before it hears the user's takes and logged beside the numbers' pick. Switched off | Accepted · 2026-12-31 |
+| [0072](0072-a-check-every-15-minutes-saves-lineups-at-tip-off.md) | A check every 15 minutes saves Sleeper's lineups at tip-off, and starts the evening snapshot | Accepted · 2026-12-31 |
 
 ## Template
 

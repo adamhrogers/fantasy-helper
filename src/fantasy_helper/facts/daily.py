@@ -74,8 +74,9 @@ from fantasy_helper.storage.tables import PlayerGameStatRow, stat_line
 
 PICKUP_DAYS = 7  # how far back an add still counts as a recent pickup
 # Platforms whose stored roster for a finished day is that day's own lineup (ESPN: ingest fetches
-# each finished day's lineup). Elsewhere (Sleeper) the stored roster for a day is the one ingested
-# that morning, so who had a player at his game is worked out from it and the day's moves.
+# each finished day's lineup). Elsewhere (Sleeper) it is the lineup saved nearest each
+# player's tip-off (ADR 0072), or, when the 15-minute check missed the day, that morning's roster.
+# So who had a player at his game is worked out from it and the day's moves.
 DAY_LINEUP_PLATFORMS = frozenset({Platform.ESPN})
 
 
@@ -314,7 +315,9 @@ def _at_tip(
     tips: dict[UUID, datetime],
 ) -> dict[UUID, tuple[str, str | None]]:
     """Who had each of the night's players when his own game tipped, for a platform whose stored
-    roster for a day is that morning's (Sleeper). Start from the morning's roster, then apply the
+    roster for a day can be that morning's (Sleeper, when no lineup was saved near his tip: ADR
+    0072; one that was already shows these moves, and applying them again changes nothing). Start
+    from the stored roster, then apply the
     game day's moves that take effect when made (free-agent and commissioner adds and drops) in
     order, each player's only up to his tip. So a player added at noon who played that night is
     the adding team's, and one dropped before his game isn't.
@@ -323,7 +326,7 @@ def _at_tip(
     has them. A trade's stored time is when it was proposed, not when it went through, so a trade
     on the game day isn't seen. A move made before the morning ingest is applied again, which
     changes nothing (an add puts him where he already is; a drop only removes him from that
-    team). A player's slot is known only while he's where the morning's roster had him."""
+    team). A player's slot is known only while he's where the stored roster had him."""
     start = datetime.combine(game_day, time(0), NBA_TIMEZONE)
     end = max(tips.values(), default=start)
     moves = league_data.immediate_moves(session, league.id, start, end)

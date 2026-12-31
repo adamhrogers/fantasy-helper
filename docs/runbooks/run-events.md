@@ -83,7 +83,7 @@ There are three layers, from fastest to slowest:
 
 ## What you get today
 
-**Morning and evening snapshots** (Cloud Run jobs at 06:17 and 17:17 Eastern since 2026-11-14, ADR 0025, the only timer since 2026-11-16; before that GitHub's late copy and the Mac's 06:30 and 17:30 jobs ran beside them):
+**Morning and evening snapshots** (Cloud Run jobs at 06:17 and 17:16 Eastern since 2026-11-14, the evening one started by the 15-minute check since ADR 0072, ADR 0025, the only timer since 2026-11-16; before that GitHub's late copy and the Mac's 06:30 and 17:30 jobs ran beside them):
 - `Morning snapshot started` (quiet): "9 datasets to save."
 - `Morning snapshot: retrying (attempt 2 of 3)` (normal), only when needed. An R2 outage while saving counts as retryable ("the raw store (R2) was unreachable").
 - `Morning snapshot succeeded` (quiet): "9/9 datasets saved, 3.9 MB. Took 41 s." A second morning run on the same day (a manual one) adds "1 already saved today by another run": Sleeper's player list is fetched once a day.

@@ -36,6 +36,7 @@ from fantasy_helper.domain.records import (
     InjuryRecord,
     PlayerKey,
     ProjectionRecord,
+    RosterEntryRecord,
     SourcePlayer,
 )
 from fantasy_helper.domain.runs import FailureKind
@@ -45,6 +46,7 @@ from fantasy_helper.identity.crosswalk import CrosswalkReport, Resolver, sync_pl
 from fantasy_helper.observability.events import RunEvents
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline.retry import classify_exception, outcome
+from fantasy_helper.pipeline.tip_lineups import tip_lineups
 from fantasy_helper.storage.raw_store import RawStore, fetched_at_from_key
 from fantasy_helper.storage.repositories import credentials, database, leagues, nba, raw_loads
 from fantasy_helper.storage.repositories import league_data as store_league
@@ -86,9 +88,12 @@ class LeagueResult:
     transactions: int = 0
     unresolved_players: int = 0
     unresolved_by_team: Counter[str] = field(default_factory=Counter)  # by the team's platform ID
-    # (team, day) for each unmatched player who started on a day already played (ESPN only: the
-    # days lineups are fetched for).
+    # (team, day) for each unmatched player who started on a day already played (the
+    # days with a lineup of their own).
     unresolved_starts: set[tuple[str, date]] = field(default_factory=set)
+    # Sleeper: last night's games whose lineups come from over half an hour before the start,
+    # because the 15-minute check missed them (ADR 0072).
+    old_lineups: int = 0
     trades_without_players: int = 0  # ESPN hides other teams' proposals (M1 spike)
     rostered_sleeper: int = 0
     rostered_sleeper_linked: int = 0  # linked to an ESPN player
@@ -209,7 +214,7 @@ def run_ingest(
                 result = (
                     _store_espn(session, f, resolver, now, today)
                     if f.league.platform is Platform.ESPN
-                    else _store_sleeper(session, f, resolver, now, today, sleeper_players)
+                    else _store_sleeper(session, store, f, resolver, now, today, sleeper_players)
                 )
         except Exception as exc:
             kind = classify_exception(exc)
@@ -233,6 +238,11 @@ def run_ingest(
             report.warnings.append(
                 f"{f.league.name!r}: {unlinked} rostered Sleeper players not linked to ESPN "
                 "(add them to identity/overrides.py)"
+            )
+        if result.old_lineups:
+            report.warnings.append(
+                f"{f.league.name!r}: the lineups for {result.old_lineups} of last night's games "
+                "are from over 30 minutes before the start (the 15-minute check missed them)"
             )
     loaded = [lg for lg in report.leagues if lg.failure is None]
     _step(
@@ -270,7 +280,8 @@ def _latest(store: RawStore, source: str, dataset: str) -> str:
     return keys[-1]
 
 
-def _keep(store: RawStore, league: League, response: RawResponse) -> Any:
+def keep(store: RawStore, league: League, response: RawResponse) -> Any:
+    """Save a league's answer as it came, and return it parsed."""
     store.put(
         source=league.platform.value,
         dataset=f"leagues/{league.external_id}/{response.dataset}",
@@ -298,16 +309,16 @@ def _fetch_espn(
     if creds is None:
         raise EspnAccessError("no ESPN cookies saved", 401)  # needs `fh league add`: AUTH
     args = (client, league.season, league.external_id, creds)
-    settings = _keep(store, league, espn_league.fetch_settings(*args))
+    settings = keep(store, league, espn_league.fetch_settings(*args))
     latest_period = espn.league_status(settings).latest_scoring_period
     return _Fetched(
         league,
         {
             "settings": settings,
-            "teams_rosters": _keep(store, league, espn_league.fetch_teams_rosters(*args)),
-            "matchups": _keep(store, league, espn_league.fetch_matchups(*args)),
+            "teams_rosters": keep(store, league, espn_league.fetch_teams_rosters(*args)),
+            "matchups": keep(store, league, espn_league.fetch_matchups(*args)),
             "transactions": [
-                _keep(store, league, espn_league.fetch_transactions(*args, period))
+                keep(store, league, espn_league.fetch_transactions(*args, period))
                 for period in range(1, latest_period + 1)
             ],
             # Each finished day of this matchup week: who was in which slot (for points banked
@@ -330,18 +341,20 @@ def _fetch_lineups(
     out: dict[date, Any] = {}
     for day, period in days:
         try:
-            out[day] = _keep(store, league, espn_league.fetch_lineups(*args, period))
+            out[day] = keep(store, league, espn_league.fetch_lineups(*args, period))
         except (EspnAccessError, httpx.HTTPError) as exc:
             log.warning("lineup_fetch_failed", period=period, error=type(exc).__name__)
     return out
 
 
-def _finished_days(session: Session, season: int, today: date) -> list[tuple[date, int]]:
-    """(day, ESPN scoring period) for each day to fetch a lineup for: every day of ESPN's current
-    matchup before today, and always yesterday. On a Monday that is the Sunday that ended
+def _finished_days(
+    session: Session, season: int, today: date, platform: Platform = Platform.ESPN
+) -> list[tuple[date, int]]:
+    """(day, ESPN scoring period) for each day to get a lineup for: every day of the platform's
+    current matchup before today, and always yesterday. On a Monday that is the Sunday that ended
     the week before, which the daily report is about (what happened last night, in that week's
     matchup) and which no other rule would fetch."""
-    calendar = nba.matchup_calendar(session, season, Platform.ESPN)
+    calendar = nba.matchup_calendar(session, season, platform)
     if calendar is None:  # no schedule yet (the very first ingest)
         return []
     opening = calendar.opening
@@ -356,15 +369,15 @@ def _fetch_sleeper(client: httpx.Client, store: RawStore, league: League, week: 
     return _Fetched(
         league,
         {
-            "league": _keep(store, league, sleeper_league.fetch_league(client, lid)),
-            "users": _keep(store, league, sleeper_league.fetch_users(client, lid)),
-            "rosters": _keep(store, league, sleeper_league.fetch_rosters(client, lid)),
+            "league": keep(store, league, sleeper_league.fetch_league(client, lid)),
+            "users": keep(store, league, sleeper_league.fetch_users(client, lid)),
+            "rosters": keep(store, league, sleeper_league.fetch_rosters(client, lid)),
             "matchups": {
-                wk: _keep(store, league, sleeper_league.fetch_matchups(client, lid, wk))
+                wk: keep(store, league, sleeper_league.fetch_matchups(client, lid, wk))
                 for wk in range(1, week + 1)
             },
             "transactions": {
-                wk: _keep(store, league, sleeper_league.fetch_transactions(client, lid, wk))
+                wk: keep(store, league, sleeper_league.fetch_transactions(client, lid, wk))
                 for wk in range(1, week + 1)
             },
         },
@@ -552,6 +565,7 @@ def _store_espn(
 
 def _store_sleeper(
     session: Session,
+    store: RawStore,
     f: _Fetched,
     resolver: Resolver,
     now: datetime,
@@ -567,6 +581,7 @@ def _store_sleeper(
     teams, entries = sleeper.map_rosters(f.data["league"], f.data["rosters"], f.data["users"])
     result.teams = store_league.upsert_teams(session, f.league.id, teams)
     _store_roster(session, result, resolver, entries, today)
+    _store_tip_lineups(session, store, f, result, resolver, today)
     result.rostered_sleeper = len({e.player.external_id for e in entries})
     result.rostered_sleeper_linked = sum(
         1 for pid in {e.player.external_id for e in entries}
@@ -585,6 +600,30 @@ def _store_sleeper(
     ]
     result.transactions = store_league.upsert_transactions(session, f.league.id, records)
     return result
+
+
+def _store_tip_lineups(
+    session: Session,
+    store: RawStore,
+    f: _Fetched,
+    result: LeagueResult,
+    resolver: Resolver,
+    today: date,
+) -> None:
+    """Each finished day's lineups as they were at tip-off, in place of that morning's (ADR 0072).
+    A day whose saves can't say keeps the roster it has."""
+
+    def entries_of(rosters: Any) -> list[RosterEntryRecord]:
+        return sleeper.map_rosters(f.data["league"], rosters, f.data["users"])[1]
+
+    for day, _ in _finished_days(session, f.league.season, today, Platform.SLEEPER):
+        found = tip_lineups(session, store, f.league, day, resolver, entries_of)
+        if found is None:
+            continue
+        store_league.replace_roster(session, f.league.id, day, found.entries)
+        result.unresolved_starts |= {(team, day) for team in found.unresolved_starters}
+        if day == today - timedelta(days=1):
+            result.old_lineups = found.old_saves
 
 
 def phone_summary(report: IngestReport, attempts: int) -> tuple[str, list[str]]:
@@ -618,6 +657,12 @@ def phone_summary(report: IngestReport, attempts: int) -> tuple[str, list[str]]:
     unlinked = sum(lg.rostered_sleeper - lg.rostered_sleeper_linked for lg in loaded)
     if unlinked:
         problems.append(f"{unlinked} rostered Sleeper players not linked to ESPN (add overrides)")
+    old = [lg for lg in loaded if lg.old_lineups]
+    if old:
+        problems.append(
+            f"{sum(lg.old_lineups for lg in old)} of last night's games have a Sleeper lineup from "
+            "over 30 minutes before the start: the 15-minute check missed them"
+        )
     unmapped = sum(1 for lg in loaded if lg.unmapped_scoring)
     if unmapped:
         problems.append(f"{unmapped} leagues score a setting with no box score stat yet")

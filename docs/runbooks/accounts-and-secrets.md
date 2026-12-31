@@ -16,7 +16,7 @@ Values live in **Bitwarden** and in the places listed below, never in this repo 
 | **Anthropic** | The Claude API, for the app only. Claude Code doesn't use this key (rule 6) | M0 |
 | **Bitwarden** | Holds every value on this page | 2026-11-07 |
 | **Google Cloud** | Project `fantasy-helper` (ID in Bitwarden), region `us-east4`: the Cloud Run jobs and Cloud Scheduler (live since 2026-11-14), Cloud Run for the API (part 3), Artifact Registry, Secret Manager. Billing on the open billing account with a $5 budget. `gcloud` is installed from Google's installer in `~/google-cloud-sdk`, not Homebrew | 2026-11-14 |
-| **Healthchecks.io** | Watches every scheduled run (ADR 0025): each Cloud Run job pings start, then success or fail, since 2026-11-14. Checks: `snapshot-morning`, `snapshot-evening`, and `daily` and `weekly` from their first run. Down alerts go to the prod ntfy topic. Schedules are set only by `scripts/healthchecks-setup.sh`, with a read-write API key that lives in Bitwarden and is typed at its hidden prompt | 2026-11-14 |
+| **Healthchecks.io** | Watches every scheduled run (ADR 0025): each Cloud Run job pings start, then success or fail, since 2026-11-14 (`watch`, every 15 minutes, only success). Checks: `snapshot-morning`, `snapshot-evening`, and `daily` and `weekly` from their first run. Down alerts go to the prod ntfy topic. Schedules are set only by `scripts/healthchecks-setup.sh`, with a read-write API key that lives in Bitwarden and is typed at its hidden prompt | 2026-11-14 |
 
 ## Secrets
 

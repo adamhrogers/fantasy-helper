@@ -23,7 +23,8 @@ TIME_ZONE=America/New_York
 # The jobs, from the table Healthchecks' schedules come from too (scripts/jobs.conf). JOBS has every
 # job; SCHEDULED has the ones Cloud Scheduler starts, as "job:cron" (Eastern time; the scheduler
 # handles daylight saving itself); CHAINED has the ones another job starts, as "job:upstream"
-# (ADR 0028: the morning snapshot starts the daily run, which starts the weekly one).
+# (ADR 0028: the morning snapshot starts the daily run, which starts the weekly one; the 15-minute
+# check starts the evening snapshot, ADR 0072). Google gives three free schedules: a fourth costs.
 JOBS=()
 SCHEDULED=()
 CHAINED=()

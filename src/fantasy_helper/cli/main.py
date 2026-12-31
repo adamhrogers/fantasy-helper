@@ -24,6 +24,7 @@ from fantasy_helper.cli import (
     report_rewrites,
     run,
     serve,
+    watch,
 )
 from fantasy_helper.cli._common import REPORTED_EXIT, alert_crash, fail, watched
 from fantasy_helper.cli._runs import start_next
@@ -78,6 +79,7 @@ app.command("ingest")(ingest_command)
 app.command("serve")(serve.serve)
 app.command("openapi")(serve.openapi)
 app.command("sql")(sql_command)
+app.command("watch")(watch.watch)
 
 _SYMBOLS = {Status.OK: "✓", Status.SKIP: "-", Status.FAIL: "✗"}
 

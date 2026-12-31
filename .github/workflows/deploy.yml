@@ -136,7 +136,8 @@ jobs:
       # NEXT is the job this one starts when it finishes (the morning chain, ADR 0028: the
       # snapshot, then the daily run, then the weekly one), or - for none. It becomes FH_NEXT_JOB.
       # Each job may start only its NEXT (scripts/gcp-setup.sh). Cloud Scheduler starts only the
-      # morning snapshot; nothing else starts the daily or weekly run on a clock.
+      # morning snapshot; nothing else starts the daily or weekly run on a clock. The 15-minute
+      # check starts the evening snapshot when it's due (ADR 0072).
       #
       # The order matters. The snapshot jobs don't touch the database, so they go first. Then the
       # database is migrated and the deploy waits for it: a failed migration stops here, and the
@@ -164,6 +165,14 @@ jobs:
           deploy weekly "$REPORTS_SA" "$REPORT_SECRETS" run,weekly,--require-snapshot-today 30m 1Gi -
           # The backup reads the migrated schema, on its own clock (Cloud Scheduler, 09:17).
           deploy backup "$BACKUP_SA" "$BACKUP_SECRETS" backup,run 15m 1Gi -
+          # The 15-minute check. It reads which leagues to look at, and no league login. The deployer
+          # can't create a job, so until the owner has (gcp-setup.sh infra) it's left out, loudly:
+          # the evening snapshot keeps its own schedule until then.
+          if gcloud run jobs describe watch --project "$PROJECT" --region "$REGION" >/dev/null 2>&1; then
+            deploy watch "$REPORTS_SA" "$SNAPSHOT_SECRETS,DATABASE_URL=fh-database-url:latest" watch 5m 512Mi snapshot-evening
+          else
+            echo "::warning::The watch job doesn't exist yet: run scripts/gcp-setup.sh infra, then this workflow again"
+          fi
 
           # The API moves last, after the migration, so it never runs ahead of its schema. It is
           # public at the platform and checks every token itself (ADR 0029), and that public
