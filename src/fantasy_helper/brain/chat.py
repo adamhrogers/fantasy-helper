@@ -17,7 +17,6 @@ from fantasy_helper.brain.prompts import render
 from fantasy_helper.domain.chat import (
     STAND_PAT,
     ChatFact,
-    ChatKind,
     ChatQuestion,
     ChatReading,
     ChatReply,
@@ -35,17 +34,14 @@ READ_TOKENS = 2_000
 ANSWER_TOKENS = 6_000  # the pick's answers took about 1,000, thinking included
 MOST_REASONS = 3
 CHAT_TIMEOUT_SECONDS = 90.0
-DECIDED = frozenset(
-    {ChatKind.ADD, ChatKind.WHO_TO_ADD, ChatKind.WHO_TO_DROP, ChatKind.START, ChatKind.TRADE}
-)
 
 
 @dataclass(frozen=True)
 class Exchange:
-    """An earlier message on this subject, and what Carter said."""
+    """An earlier message on this subject, and what Carter said, if it got to an answer."""
 
     message: str
-    said: str
+    said: str | None
 
 
 @dataclass(frozen=True)
@@ -55,6 +51,7 @@ class TheirSide:
     message: str
     takes: tuple[str, ...] = ()  # one line each, about the question's players
     earlier: tuple[Exchange, ...] = ()  # oldest first
+    latest: ChatReply | None = None  # Carter's last answer to them on this question
 
     def facts(self) -> tuple[ChatFact, ...]:
         """Their messages and takes as facts, so a sentence can point at "you told me"."""
@@ -143,16 +140,17 @@ def reply_request(
     league: str,
     fix: Sequence[str] = (),
 ) -> BrainRequest:
-    earlier = "".join(f"\nThen you said: {_line(e.said)}" for e in theirs.earlier)
+    said = [(n, e.said) for n, e in enumerate(theirs.earlier, start=1) if e.said is not None]
+    earlier = "".join(f"\nYou answered U{n}: {_line(words)}" for n, words in said)
     return BrainRequest(
         rendered=render(
             SETUP, ROLE, "reply",
             day=_day(day), question=question.text, choices=_choices(question),
-            own_call=_own_call(own),
+            own_call=_own_call(own, theirs.latest),
             said="\n".join(f"{f.id}: {f.text}" for f in theirs.facts()),
             history=f"{earlier}\n" if earlier else "",
             cases="Both are needed."
-            if question.kind in DECIDED
+            if question.kind.decides
             else "Both are null when there is nothing to weigh.",
             missing=_missing(question), patterns=_patterns(),
             facts="\n".join(f"{f.id}: {f.text}" for f in question.facts),
@@ -167,18 +165,24 @@ def _patterns() -> str:
     return "\n".join(f"{k}: {v}" for k, v in PATTERNS.items())
 
 
-def _own_call(own: OwnCall | None) -> str:
+def _own_call(own: OwnCall | None, latest: ChatReply | None) -> str:
     if own is None:
         return "You haven't made a call on this."
     lines = [
         "Your first call, made before you read what they say:",
-        f"- choice: {own.choice or 'none'}{f', drop: {own.drop}' if own.drop else ''}",
+        f"- {_chosen(own)}",
         f"- {own.view.text}",
         *(f"- because: {r.text}" for r in own.reasons),
         f"- against it: {own.against.text}",
         f"- how sure: {own.confidence.value}",
     ]
+    if latest is not None and (latest.choice, latest.drop) != (own.choice, own.drop):
+        lines.append(f"Since then you changed it. Your choice as it stands: {_chosen(latest)}")
     return "\n".join(lines)
+
+
+def _chosen(call: OwnCall | ChatReply) -> str:
+    return f"choice: {call.choice or 'none'}{f', drop: {call.drop}' if call.drop else ''}"
 
 
 def _part(ground: Grounding, reason: PickReason) -> SaidPart:
@@ -235,12 +239,13 @@ def check_reply(
     ground = Grounding(given, facts, known_players=known_players)
     choice, drop = _choice(ground, question, answer.choice, answer.drop)
     both = answer.case_for is not None and answer.case_against is not None
-    if question.kind in DECIDED and not both:
+    if question.kind.decides and not both:
         ground.wrong("one_sided", "Give the case for and the case against.")
-    changed = own is not None and (choice, drop) != (own.choice, own.drop)
+    stands = theirs.latest or own
+    changed = stands is not None and (choice, drop) != (stands.choice, stands.drop)
     if changed and answer.changed_because is None:
         ground.wrong(
-            "silent_change", "Your choice isn't your first one: say in changed_because why."
+            "silent_change", "Your choice isn't the one you last made: say in changed_because why."
         )
     take = answer.take
     if take is not None and question.player(take.player) is None:

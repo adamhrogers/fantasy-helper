@@ -202,24 +202,31 @@ def test_an_argument_keeps_the_question_and_the_first_call(talk: Talk) -> None:
     assert (second.question, second.own_call) == (None, None)  # held by the first
     assert len(talk.prompts) == 2
     assert "Being discussed: Compare adding Player I" in talk.prompts[0]
-    assert "Then you said: The answer." in talk.prompts[1]
+    assert "You answered U1: The answer." in talk.prompts[1]
     assert [c.dedupe_key.rsplit(":", 1)[1] for c in talk.calls()] == ["first", "changed"]
     assert talk.calls()[1].expected_value == 0.0
 
-    # Staying changed isn't a second change of mind.
+    # Staying changed isn't a second change of mind. Going back is, and has to say why.
     third = talk.say(
-        "Sure?", read("add", same=True),
-        reply("stay", None, changed_because=said("Still hurt.", "U2")),
-        at=later + timedelta(minutes=1),
-    )  # fmt: skip
+        "Sure?", read("add", same=True), reply("stay", None), at=later + timedelta(minutes=1)
+    )
     assert third.status is TurnStatus.ANSWERED
     assert len(talk.calls()) == 2
+    fourth = talk.say(
+        "He's fine", read("add", same=True), reply(),
+        reply(changed_because=said("You told me he is fine.", "U4")),
+        at=later + timedelta(minutes=2),
+    )  # fmt: skip
+    assert fourth.status is TurnStatus.ANSWERED
+    assert fourth.reply is not None
+    assert fourth.reply.changed
+    assert len(talk.calls()) == 3
 
 
 def test_a_player_brought_up_later_gets_facts_too(talk: Talk) -> None:
     talk.say("Player I?", read("add", "Player I"), own(), reply())
     turn = talk.say(
-        "What about Player C?", read("add", "Player C", "Zed Nobody", same=True),
+        "Player C is better", read("player", "Player C", "Zed Nobody", same=True),
         reply(), at=NOW + timedelta(minutes=1),
     )  # fmt: skip
     assert turn.status is TurnStatus.ANSWERED
@@ -229,6 +236,50 @@ def test_a_player_brought_up_later_gets_facts_too(talk: Talk) -> None:
     ids = [f.id for f in turn.question.facts]
     assert len(set(ids)) == len(ids)
     assert any(f.text.startswith("Player C, BOS") for f in turn.question.facts)
+    assert turn.question.missing == ("facts about Zed Nobody (the app has no such player)",)
+
+
+def test_talk_that_comes_to_a_decision_gets_a_first_call(talk: Talk) -> None:
+    talk.say("I hear Player I starts now", read("player", "Player I"), own(None, None),
+             reply(None, None))  # fmt: skip
+    turn = talk.say(
+        "So should I add him?", read("add", "Player I", same=True), own(), reply(),
+        at=NOW + timedelta(minutes=1),
+    )  # fmt: skip
+    assert turn.status is TurnStatus.ANSWERED
+    assert turn.topic_id == turn.id
+    assert turn.question is not None
+    assert turn.question.choices == ("P1", "stay")
+    assert "starts now" not in talk.prompts[1]  # the first call still hasn't heard it
+    assert "You said: I hear Player I starts now" in talk.prompts[2]
+    assert len(talk.calls()) == 1
+
+
+def test_a_message_that_got_no_answer_is_heard_the_next_time(talk: Talk) -> None:
+    bad = reply(answer=said("Worth 77 a game."))
+    first = talk.say("His coach says he starts", read("add", "Player I"), own(), bad, bad)
+    assert first.status is TurnStatus.FACTS_ONLY
+    turn = talk.say("Try again", read("add", same=True), reply(), at=NOW + timedelta(minutes=1))
+    assert turn.status is TurnStatus.ANSWERED
+    assert "You said: His coach says he starts" in talk.prompts[1]
+
+
+def test_only_a_player_of_yours_can_go(talk: Talk) -> None:
+    turn = talk.say("I for J?", read("add", "Player I", giving=("Player J",)))
+    assert turn.status is TurnStatus.ASKED_BACK
+    assert turn.note == "I don't see Player J on your team. Who would you give up?"
+
+
+def test_an_add_with_nobody_to_drop_is_not_logged(
+    talk: Talk, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(season_facts, "FIRST_DAYS", 100)  # too young a season to judge
+    turn = talk.say("Player I?", read("add", "Player I"), own(drop=None), reply(drop=None))
+    assert turn.status is TurnStatus.ANSWERED
+    assert turn.question is not None
+    assert turn.question.drops == ()
+    assert "who could be dropped (nobody can be judged yet)" in turn.question.missing
+    assert talk.calls() == []
 
 
 def test_an_old_subject_is_not_picked_up_again(talk: Talk) -> None:
@@ -420,7 +471,14 @@ def test_whatever_breaks_the_turn_is_closed(talk: Talk, monkeypatch: pytest.Monk
     def broken(*_a: Any, **_k: Any) -> Any:
         raise RuntimeError("secret words")
 
-    monkeypatch.setattr("fantasy_helper.pipeline.chat.chat_facts.gather", broken)
+    def interrupted(*_a: Any, **_k: Any) -> Any:
+        raise KeyboardInterrupt
+
+    gather = "fantasy_helper.pipeline.chat.chat_facts.gather"
+    monkeypatch.setattr(gather, interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        talk.say("Player I?", read("add", "Player I"))
+    monkeypatch.setattr(gather, broken)  # and the next message isn't refused as busy
     turn = talk.say("Player I?", read("add", "Player I"))
     assert turn.status is TurnStatus.FAILED
     assert "secret" not in (turn.note or "")

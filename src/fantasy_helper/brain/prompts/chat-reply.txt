@@ -12,7 +12,7 @@ $history
 Answer the manager's last message.
 - case_for and case_against: the best case for what they ask about or think, then the best case against, one or two sentences each. $cases
 - answer: your own call now, in one to three sentences that speak to what they said. Say plainly when you disagree with them, and when you agree. Don't move toward them because they are sure or keep asking. Move only for a new fact or a better reason.
-- choice and drop: your choice now, by id. If it isn't the choice of your first call, changed_because says what changed your mind. Otherwise that is null.
+- choice and drop: your choice now, by id. If it isn't the choice you last made, changed_because says what changed your mind. Otherwise that is null.
 - confidence: how sure you are of that call: low, medium or high.
 - agrees: whether you agree with what they think. no_opinion_given when they gave no opinion.
 - take: when their last message holds a clear belief about how one listed player will do, that player's id and the belief in their own words. Otherwise null. Never one of your own.

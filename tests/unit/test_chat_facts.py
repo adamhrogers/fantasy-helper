@@ -3,6 +3,7 @@ lookups. The real ones are covered against Postgres in tests/integration/test_ch
 
 from collections.abc import Mapping
 from typing import Any
+from uuid import UUID
 
 import pytest
 
@@ -34,13 +35,26 @@ CONTEXT: dict[str, Any] = {
 }
 
 
-def look(tool: str, _args: Mapping[str, Any]) -> dict[str, Any]:
+def person(n: int, name: str, team: str | None = "BOS") -> dict[str, Any]:
+    return {"id": str(UUID(int=n)), "name": name, "team": team, "pos": ["PG"]}
+
+
+PEOPLE = {
+    "Fiction": [person(1, "Al Fiction"), person(2, "Bo Fiction")],
+    "Al Fiction": [person(1, "Al Fiction"), person(3, "Al Fictional")],
+    "Old Name": [person(4, "Old Name", None), person(5, "Old Name")],
+}
+
+
+def look(tool: str, args: Mapping[str, Any]) -> dict[str, Any]:
     if tool == "get_league_context":
         return CONTEXT
     if tool == "get_rest_of_season":
         raise LookupRefusedError("the season is too young to judge")
     if tool == "search_players":
-        return {"results": [{"query": "Zed", "matches": []}]}
+        return {"results": [{"query": n, "matches": PEOPLE.get(n, [])} for n in args["names"]]}
+    if tool in {"get_player_cards", "get_player_outlook"}:
+        return {"players": []}
     raise AssertionError(tool)
 
 
@@ -68,5 +82,25 @@ def test_it_asks_back_instead_of_guessing() -> None:
         gather(reading(ChatKind.PLAYER, "Zed"), look, league_id="l")
     with pytest.raises(WhoIsThatError, match="Which player"):
         gather(reading(ChatKind.PLAYER), look, league_id="l")
+    with pytest.raises(WhoIsThatError, match=r"Al Fiction \(BOS\) or Bo Fiction \(BOS\)"):
+        gather(reading(ChatKind.PLAYER, "Fiction"), look, league_id="l")
+    with pytest.raises(WhoIsThatError, match="4 players at a time"):
+        gather(reading(ChatKind.START, "A", "B", "C", "D", "E"), look, league_id="l")
     with pytest.raises(WhoIsThatError, match="Who would you give up"):
         gather(reading(ChatKind.TRADE), look, league_id="l")
+
+
+def test_an_exact_name_or_the_one_with_a_team_is_not_unclear() -> None:
+    question = gather(reading(ChatKind.PLAYER, "Al Fiction", "Old Name"), look, league_id="l")
+    assert [p.player_id.int for p in question.players] == [1, 5]
+
+
+def test_talk_goes_on_without_a_player_the_app_does_not_know() -> None:
+    names = ("Zed", "Fiction", "Al Fiction", "Old Name", "One Too Many")
+    question = gather(reading(ChatKind.TALK, *names), look, league_id="l")
+    assert [p.name for p in question.players] == ["Al Fiction", "Old Name"]
+    assert question.missing[:3] == (
+        "facts about Zed (the app has no such player)",
+        "facts about Fiction (it could be Al Fiction (BOS) or Bo Fiction (BOS))",
+        "facts about One Too Many (too many players for one message)",
+    )

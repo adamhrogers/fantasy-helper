@@ -73,5 +73,5 @@ why = "Carter's own call before it reads the message or a take (ADR 0071), after
 
 [[chat-reply]]
 version = 1
-sha256 = "0dfdafc371ed3e7f52f0f4047078c46fdf0550d68618a255786c7fdba81bc610"
+sha256 = "b55d21681b935681e8df054fc76dcfb88aa8de84238257a64da4b2b8ea5298a2"
 why = "Carter's reply: the case for, the case against and its own call, with the user's words and takes marked as theirs (ADR 0071)."

@@ -42,6 +42,7 @@ from fantasy_helper.domain.league import League
 from fantasy_helper.domain.ports import Clock, SystemClock
 from fantasy_helper.domain.projections import ProjectionScope, Provider
 from fantasy_helper.domain.takes import SavedTake
+from fantasy_helper.identity.names import normalize_name
 from fantasy_helper.observability.logs import get_logger
 from fantasy_helper.pipeline import chat_facts
 from fantasy_helper.pipeline.brain_report import Transaction
@@ -159,9 +160,11 @@ def ask(
         work.answer(carter_.make_gateway(left))
     except _EndTurn as end:
         work.close(end.status, end.note)
-    except Exception as exc:
+    except BaseException as exc:
         log.error("chat_turn_failed", error_type=type(exc).__name__)
         work.close(TurnStatus.FAILED, STOPPED)
+        if not isinstance(exc, Exception):
+            raise  # Ctrl-C: the turn is closed, so the next message isn't refused as busy
     return work.turn
 
 
@@ -184,6 +187,7 @@ class _Turn:
     look: Lookup
     transaction: Transaction
     clock: Clock
+    talked: list[ChatTurn] = field(default_factory=list)  # what was said before this message
     attempts: int = 0
     names: frozenset[str] = field(default_factory=frozenset)
 
@@ -193,8 +197,12 @@ class _Turn:
         reading = self.read(gateway)
         if reading.kind is ChatKind.OFF_TOPIC:
             raise _EndTurn(TurnStatus.ASKED_BACK, OFF_TOPIC)
-        go_on = reading.same_subject and bool(self.before)
-        if not go_on:
+        if not reading.same_subject:
+            self.before = []
+        self.talked = self.before
+        if self.before and not _still_asks(_question(self.before), reading):
+            # The talk came to a decision, or to another one: a new question and a new first
+            # call, and Carter still hears what was said on the way there.
             self.before = []
         question = self.question(reading)
         own = next((t.own_call for t in self.before if t.own_call is not None), None)
@@ -248,14 +256,16 @@ class _Turn:
         with self.transaction() as session:
             session.execute(text("SET TRANSACTION READ ONLY"))
             held = takes.list_for_user(session, self.turn.user_id)
+        said = [t.reply for t in self.before if t.reply is not None]
+        latest = said[-1] if said else None
         theirs = carter.TheirSide(
             message=self.turn.message,
             takes=_takes(held, question, self.turn.created_at),
             earlier=tuple(
-                carter.Exchange(t.message, t.reply.answer.text)
-                for t in self.before[-EARLIER:]
-                if t.reply is not None
+                carter.Exchange(t.message, None if t.reply is None else t.reply.answer.text)
+                for t in self.talked[-EARLIER:]
             ),
+            latest=latest,
         )
 
         def request(fix: tuple[str, ...]) -> BrainRequest:
@@ -268,11 +278,8 @@ class _Turn:
             )
 
         reply, source = self._checked(gateway, request, check)
-        said = [t.reply for t in self.before if t.reply is not None]
-        latest = said[-1] if said else own
-        moved = latest is not None and (latest.choice, latest.drop) != (reply.choice, reply.drop)
         self._save(
-            _Said("changed", question, reply, source) if moved else None,
+            _Said("changed", question, reply, source) if reply.changed else None,
             reply=reply, status=TurnStatus.ANSWERED,
         )  # fmt: skip
 
@@ -368,6 +375,21 @@ class _Turn:
 
     def close(self, status: TurnStatus, note: str) -> None:
         self._save(status=status, note=note)
+
+
+def _still_asks(question: ChatQuestion, reading: ChatReading) -> bool:
+    """Whether the question at hand covers what this message asks."""
+    if not reading.kind.decides:
+        return True
+    adds = {ChatKind.ADD, ChatKind.WHO_TO_ADD}
+    if reading.kind is not question.kind and not {reading.kind, question.kind} <= adds:
+        return False
+    offered = {
+        normalize_name(p.name)
+        for p in question.players
+        if question.kind is ChatKind.TRADE or p.id in {*question.choices, *question.drops}
+    }
+    return {normalize_name(n) for n in (*reading.players, *reading.giving_up)} <= offered
 
 
 def _question(before: list[ChatTurn]) -> ChatQuestion:

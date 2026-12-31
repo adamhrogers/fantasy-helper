@@ -100,11 +100,15 @@ def chat(
             if len(message) > MESSAGE_MAX:
                 typer.echo(f"That's too long: {MESSAGE_MAX:,} characters at most.")
                 continue
-            turn = ask(
-                message, turn_id=uuid.uuid4(), user_id=owner.id, league_id=mine.id,
-                carter_=Carter(role.model, role.effort, limits, gateway), look=look,
-                transaction=lambda: transaction(url),
-            )  # fmt: skip
+            try:
+                turn = ask(
+                    message, turn_id=uuid.uuid4(), user_id=owner.id, league_id=mine.id,
+                    carter_=Carter(role.model, role.effort, limits, gateway), look=look,
+                    transaction=lambda: transaction(url),
+                )  # fmt: skip
+            except turns.BusyError:
+                typer.echo("Another message of yours is still being answered. Try again soon.")
+                continue
             with Session(engine) as session:
                 now_spent = spend(session, owner.id, datetime.now(UTC))
                 question = _question(session, turn)

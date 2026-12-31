@@ -43,6 +43,13 @@ class ChatKind(StrEnum):
     OFF_TOPIC = "off_topic"
 
     @property
+    def decides(self) -> bool:
+        """Whether it asks for a choice between things to do."""
+        return self in {
+            ChatKind.ADD, ChatKind.WHO_TO_ADD, ChatKind.WHO_TO_DROP, ChatKind.START, ChatKind.TRADE,
+        }  # fmt: skip
+
+    @property
     def own_call_first(self) -> bool:
         """Whether Carter answers before it reads the message. Not where there's nothing the
         user's opinion could sway."""
@@ -134,7 +141,7 @@ class ReplyAnswer(DomainModel):
     drop: str | None
     confidence: Confidence
     changed_because: PickReason | None = Field(
-        description="only if the choice isn't its first one: what changed its mind"
+        description="only if the choice isn't the one it last made: what changed its mind"
     )
     agrees: Agreement
     take: TakeIdea | None
@@ -165,7 +172,7 @@ class ChatReply(DomainModel):
     choice: str | None
     drop: str | None
     confidence: Confidence
-    changed_because: SaidPart | None  # only when the choice isn't the first call's
+    changed_because: SaidPart | None  # only when the choice isn't the one it last made
     agrees: Agreement
     take: TakeIdea | None  # `player` is one of the question's
 

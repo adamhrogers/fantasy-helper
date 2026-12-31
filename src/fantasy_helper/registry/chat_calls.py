@@ -51,6 +51,8 @@ def worth_logging(question: ChatQuestion, basis: CallBasis, now: datetime) -> st
     """Why a call on this question can't be graded, or None when it can."""
     if question.kind not in GRADED or not question.choices:
         return "not an add"
+    if not question.drops:
+        return "nobody to drop is known, so the gain can't be worked out"
     compared = [p for p in question.players if p.id in {*question.choices, *question.drops}]
     if any(p.expected is None for p in compared):
         return "a player's rest of season number isn't known"
@@ -64,15 +66,15 @@ def numbers_choice(question: ChatQuestion) -> tuple[ChatPlayer | None, ChatPlaye
     coming = [p for p in question.players if p.id in question.choices]
     going = [p for p in question.players if p.id in question.drops]
     best = max(coming, key=lambda p: (p.expected or 0, p.id))
-    least = min(going, key=lambda p: (p.expected or 0, p.id), default=None)
+    least = min(going, key=lambda p: (p.expected or 0, p.id))
     return (best, least) if gain(best, least) > 0 else (None, None)
 
 
 def gain(add: ChatPlayer | None, drop: ChatPlayer | None) -> float:
-    """Expected a game from here on. An add with nobody to drop is worth what he brings."""
-    if add is None:
+    """What the swap is worth a game from here on. Standing pat is worth nothing."""
+    if add is None or drop is None:
         return 0.0
-    return (add.expected or 0) - ((drop.expected or 0) if drop is not None else 0)
+    return (add.expected or 0) - (drop.expected or 0)
 
 
 def log_chat_call(

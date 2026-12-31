@@ -1,5 +1,6 @@
 """Carter's requests and the checks of its answers (ADR 0071)."""
 
+from dataclasses import replace
 from datetime import date
 from typing import Any
 from uuid import UUID
@@ -76,7 +77,9 @@ def first_call() -> OwnCall:
     return call
 
 
-def reply(first: OwnCall | None = None, **changes: Any) -> Verdict[ChatReply]:
+def reply(
+    first: OwnCall | None = None, theirs: TheirSide = THEIRS, **changes: Any
+) -> Verdict[ChatReply]:
     given = {
         "case_for": said("31.5 a game."),
         "case_against": said("You told me about the 44.", "U2"),
@@ -89,9 +92,9 @@ def reply(first: OwnCall | None = None, **changes: Any) -> Verdict[ChatReply]:
         "take": None,
     }
     first = first or first_call()
-    prompt = reply_request(QUESTION, first, THEIRS, day=DAY, run_id="r", league="l").prompt
+    prompt = reply_request(QUESTION, first, theirs, day=DAY, run_id="r", league="l").prompt
     answer = ReplyAnswer.model_validate(given | changes)
-    return check_reply(answer, QUESTION, first, THEIRS, prompt, known_players=KNOWN)
+    return check_reply(answer, QUESTION, first, theirs, prompt, known_players=KNOWN)
 
 
 def test_the_first_call_is_asked_for_without_a_word_of_the_users() -> None:
@@ -108,7 +111,7 @@ def test_the_reply_gets_the_message_the_takes_and_the_first_call() -> None:
     assert "U1: You said: Is Ada worth it?" in prompt
     assert "U2: You said: She is a fluke, 44 points once. Drop it." in prompt  # on one line
     assert "T1: Your take on Ada Example from January 2: overrated" in prompt
-    assert "Then you said: I'd add Ada Example." in prompt
+    assert "You answered U1: I'd add Ada Example." in prompt
     assert "- choice: P1, drop: P2" in prompt
 
 
@@ -163,6 +166,26 @@ def test_a_change_of_mind_has_to_say_why() -> None:
     changed = reply(choice="stay", drop=None, changed_because=said("The 44.", "U2")).checked
     assert changed is not None
     assert changed.changed
+
+
+def test_going_back_to_the_first_call_is_a_change_too() -> None:
+    stood_pat = reply(choice="stay", drop=None, changed_because=said("The 44.", "U2")).checked
+    theirs = replace(THEIRS, latest=stood_pat)
+    prompt = reply_request(
+        QUESTION, first_call(), theirs, day=DAY, run_id="r", league="l"
+    ).prompt  # fmt: skip
+    assert "Your choice as it stands: choice: stay" in prompt
+    assert reply(theirs=theirs).problems == {"silent_change": 1}
+    still = reply(theirs=theirs, choice="stay", drop=None).checked
+    assert still is not None
+    assert not still.changed
+
+
+def test_a_message_that_got_no_answer_is_still_heard() -> None:
+    theirs = TheirSide(message="Try again", earlier=(Exchange("He starts now", None),))
+    prompt = reply_request(QUESTION, first_call(), theirs, day=DAY, run_id="r", league="l").prompt
+    assert "U1: You said: He starts now" in prompt
+    assert "You answered" not in prompt
 
 
 def test_a_reason_to_change_without_a_change_is_left_out() -> None:
