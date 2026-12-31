@@ -757,6 +757,116 @@
   font-weight: 600;
 }
 
+/* How it could end */
+.lk-ends,
+.lk-swings {
+  display: grid;
+  gap: 14px;
+}
+
+.lk-swings {
+  gap: 20px;
+}
+
+.lk-end-row {
+  display: grid;
+  gap: 4px;
+}
+
+.lk-end-words {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lk-end-words b {
+  flex: none;
+}
+
+.lk-range > .lk-end-likely {
+  background: color-mix(in srgb, var(--side) 45%, var(--card));
+}
+
+.lk-range > .lk-end-dot {
+  background: var(--side);
+}
+
+.lk-swing {
+  display: grid;
+  gap: 8px;
+}
+
+.lk-swing-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lk-swing-name {
+  display: grid;
+  min-width: 0;
+}
+
+/* The pale part is what he adds if he plays, and the solid part how much of it is counted. */
+.lk-swing-bar {
+  position: relative;
+  display: block;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--line);
+}
+
+.lk-swing-bar span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--side);
+}
+
+.lk-swing-bar span:first-child {
+  background: color-mix(in srgb, var(--side) 45%, var(--card));
+}
+
+.lk-swing-if {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.lk-swing-if div:nth-child(2) {
+  text-align: center;
+}
+
+.lk-swing-if div:nth-child(3) {
+  text-align: right;
+}
+
+.lk-swing-if dt,
+.lk-swing-if dd span {
+  color: var(--mute);
+  font-size: 13px;
+}
+
+.lk-swing-if dd {
+  margin: 0;
+}
+
+.lk-swing-if dd span {
+  display: block;
+}
+
+.lk-swing-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--me);
+  font-size: 15px;
+  font-weight: 600;
+}
+
 /* Moves */
 .lk-adds {
   display: flex;
@@ -1171,6 +1281,10 @@
   min-width: 0;
   min-height: 116px; /* as tall as the photo, for the same reason */
   padding: 10px 6px 10px 14px;
+}
+
+.lk-lock-title {
+  line-height: 1.2;
 }
 
 .lk-lock-name {
@@ -1757,6 +1871,20 @@
   flex: none;
   color: var(--amber);
   font-size: 13px;
+}
+
+/* Its own element, so no rule for a name or a note beside it changes how it looks. */
+.lk-listed {
+  flex: none;
+  white-space: nowrap;
+  color: var(--amber);
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.lk-listed-out {
+  color: var(--down);
 }
 
 .lk-roster-value {

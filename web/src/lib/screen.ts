@@ -210,13 +210,14 @@ export function nightScale(players: PlayerNight[], least = 10): (value: number) 
 // ------------------------------------------------------------------------------------ roster
 
 /** What to know about one of my players for the rest of the week, one short line each. In a lock-in
- *  league a game is missed by sitting on the bench, not for want of a slot. */
-export function weekNotes(player: RosterPlayer, mode: LeagueScreen['mode'] = 'points', start?: string): string[] {
+ *  league a game is missed by sitting on the bench, not for want of a slot. `listed`: he is listed
+ *  out or day to day, so his games aren't sure. */
+export function weekNotes(player: RosterPlayer, mode: LeagueScreen['mode'] = 'points', start?: string, listed = false): string[] {
   const on = (status: string) => player.days.filter((day) => day.status === status).map((day) => day.day);
   const notes = [
-    ['starts', 'Plays'],
+    ['starts', listed ? 'May play' : 'Plays'],
     ['bench', mode === 'lock_in' ? 'On your bench' : 'No open slot'],
-    ['out', 'Out'],
+    ['out', 'Not expected'],
     ['no_projection', 'No projection'],
   ].flatMap(([status = '', words]) => (on(status).length > 0 ? [`${words} ${dayList(on(status), start)}`] : []));
   if (player.days.length === 0) notes.push('No games left this week');
@@ -257,4 +258,13 @@ export function categoryGap(bar: CategoryBar): string {
   const size = Math.abs(bar.lean);
   const feel = size >= 0.7 ? (ahead ? ' A clear lead.' : ' A big gap.') : size < 0.3 ? ' Still close.' : '';
   return `${how}.${feel}`;
+}
+
+/** Where a final total sits on the bar both teams share, from 0 to 100, with a little room left at
+ *  each end. */
+export function endScale(ranges: { low: number; high: number }[]): (value: number) => number {
+  const low = Math.min(...ranges.map((range) => range.low));
+  const high = Math.max(...ranges.map((range) => range.high));
+  const room = Math.max(high - low, 1) * 0.05;
+  return (value) => Math.min(100, Math.max(0, ((value - low + room) / (Math.max(high - low, 1) + 2 * room)) * 100));
 }

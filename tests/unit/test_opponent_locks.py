@@ -79,6 +79,60 @@ def test_a_starter_with_games_left_is_the_engines_estimate() -> None:
     assert lock_in_value(open_player, untold_spread=True) == expected
 
 
+def out(p: WeekPlayer) -> WeekPlayer:
+    """The same player, expected to miss every game he has left."""
+    games = tuple((d, replace(g, play_probability=0.0)) for d, g in p.week.games)
+    return replace(p, week=replace(p.week, games=games))
+
+
+def test_a_starter_out_for_the_rest_of_the_week_is_done_for_it() -> None:
+    """The game he already played counts, not a 0 for the ones he misses, also once his next game
+    has tipped and nothing can be locked any more."""
+    played = out(player("Out", SAT, played=(20.0, 40.0, 30.0)))
+    for p in (played, replace(played, lockable_points=None)):
+        assert lock_in_value(p) == (30.0, 0.0)
+        points, variance = lock_in_value(p, untold_spread=True)
+        assert points == 30.0
+        assert variance == pytest.approx(statistics.pvariance([20.0, 40.0, 30.0]))
+    assert lock_in_value(out(player("Never played", SAT))) == (0.0, 0.0)
+
+
+def test_a_small_chance_to_play_is_never_worth_less_than_none() -> None:
+    """Monday's 55 can't be locked any more, but it still counts if he sits the rest."""
+    p = replace(player("Out", SAT, played=(55.0,)), lockable_points=None)
+    likely = GameDistribution(30.0, 9.0, 0.60)
+    unsure = replace(p, week=replace(p.week, games=((SAT, likely),)))
+    points, variance = lock_in_value(unsure)
+    assert points == pytest.approx(0.60 * 30 + 0.40 * 55, abs=0.6)
+    assert variance > 0
+    benched, _ = lock_in_value(replace(unsure, slot="BENCH"))
+    assert benched == pytest.approx(0.60 * 30, abs=0.6)  # that 55 was never his team's
+
+
+def test_playing_again_can_cost_a_lock_in_player_points() -> None:
+    """Monday's 54 counts if he sits, and can't be locked any more. He is still listed, and a
+    range never starts below what is locked."""
+    star = replace(player("Star", SAT, played=(54.0,)), lockable_points=None)
+    star = replace(star, week=replace(star.week, games=((SAT, GameDistribution(37, 9, 0.45)),)))
+    locked = player("Locked", played=(300.0,), locked=300.0)
+    sheet = weekly(team("Us", star, locked), team("Them", player("O", SAT)))
+    forecast = week_forecast(sheet)  # type: ignore[arg-type]
+    (swing,) = forecast.swings
+    assert swing.gain == pytest.approx(-17, abs=0.7)
+    assert swing.gain < swing.counted < 0
+    assert forecast.ranges is not None
+    assert forecast.ranges[0].low >= 300.0
+
+
+def test_an_out_players_game_on_the_bench_never_counts() -> None:
+    starter = player("Starter", played=(20.0, 30.0))
+    benched = out(player("Benched", SAT, slot="BENCH", played=(55.0,)))
+    sheet = SimpleNamespace(rules=RULES)
+    projection = _project(sheet, team("Us", starter, benched), True)  # type: ignore[arg-type]
+    assert projection.points == pytest.approx(30.0)
+    assert benched.player_id not in projection.started
+
+
 def test_a_game_played_on_the_bench_never_counts() -> None:
     starter = player("Starter", played=(20.0, 30.0))
     benched = player("Benched", slot="BENCH", played=(55.0,))

@@ -64,7 +64,7 @@ describe('the rest of season adds', () => {
 describe('a lock-in league', () => {
   it('leads with the score from the locks tapped here, then decisions, locked players and the opponent', async () => {
     await open(LEAGUE_B, lockScreen());
-    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Score', 'Lock or wait', 'Locked', 'Locked an earlier game?', 'Rivals’ locks']);
+    expect(screen.getAllByRole('region').map((r) => r.getAttribute('aria-label'))).toEqual(['Score', 'Lock or wait', 'Locked', 'Locked an earlier game?', 'Rivals’ locks', 'How it could end']);
     const score = region('Score');
     expect(score).toHaveTextContent('You44.54.5 aheadRivals40.0');
     expect(within(score).getByRole('img', { name: 'You: 1 of 5 locked' })).toBeInTheDocument();

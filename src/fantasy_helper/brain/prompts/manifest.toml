@@ -31,6 +31,11 @@ version = 3
 sha256 = "1484d4f052a66fa1410e87164180e70f8913f093adb0bfcb51353aa7608b43ac"
 why = "Fewer needless rewrites: it now says what the check allows in a card's own item, and that the recap's scores carry their own names."
 
+[[writer-draft]]
+version = 4
+sha256 = "e52d3907e9e68e1c421378f0ce2d55b6f002680b72ea622a4892dec6de46cf2c"
+why = "Its example said a player 'averages' his expected points a game, which a day to day player's marked-down number is not (ADR 0063). It says 'is projected for' now. No rule changed."
+
 [[writer-rewrite]]
 version = 1
 sha256 = "73ade66aba5dbadf0892fc70904ddf868f770b31e9e851dcdc4355ceebeb39b6"
@@ -45,6 +50,11 @@ why = "Follows writer-draft 2: the same reordered text, then the problems, so th
 version = 3
 sha256 = "3517fab3cb27004001f7f6eb69481409a40439396e51fb6d09232762718cfc24"
 why = "Follows writer-draft 3: the same text, then the problems."
+
+[[writer-rewrite]]
+version = 4
+sha256 = "d35e27834241a109f843344decb366b91a31ce00756e13d6a3f129949f64a8c3"
+why = "Follows writer-draft 4: the same text, then the problems."
 
 [[pick-add]]
 version = 1

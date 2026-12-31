@@ -102,7 +102,7 @@ def stream_calls(
     calls: list[tuple[str, Recommendation]] = []
     for move, move_lines in zip(moves, lineups, strict=True):
         added = fa_by_id.get(move.add)
-        sd = math.sqrt(sum(d.sd**2 for _, d in added.week.games)) if added else 0.0
+        sd = math.sqrt(sum(d.variance for _, d in added.week.games)) if added else 0.0
         confidence = normal_cdf(move.gain / sd) if sd > 0 else 1.0
         claim = Claim(
             text=f"Add {move.add_name}, drop {move.drop_name}: +{move.gain:.1f} expected points "

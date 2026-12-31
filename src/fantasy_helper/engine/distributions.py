@@ -11,7 +11,7 @@ him to sit is a 0.
 
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fantasy_helper.domain.league import ScoringRules
 from fantasy_helper.domain.stats import Stat, StatLine
@@ -20,6 +20,11 @@ from fantasy_helper.engine.scoring import projected_points
 PRIOR_GAMES = 5.0  # how many games' worth of weight the prior spread gets
 PROJECTION_GAMES = 10.0  # how many games' worth of evidence a projection is
 DEFAULT_CV = 0.32  # spread / mean of a game's fantasy points, used until there's data
+DAY_TO_DAY_PLAYS = 0.76  # how much of his projection a day to day player is good for (ADR 0063)
+# How often a player still listed out plays a game he is projected for, by how many of his team's
+# games in a row he has missed: up to (this many, this often). ADR 0065.
+OUT_PLAYS = ((1, 0.60), (3, 0.45))
+LONG_OUT_PLAYS = 0.20
 MIN_PRIOR_SAMPLE = 30  # players with 5+ games needed before the league's own prior is trusted
 
 
@@ -35,6 +40,24 @@ class GameDistribution:
     @property
     def expected(self) -> float:
         return self.play_probability * self.mean
+
+    @property
+    def variance(self) -> float:
+        """Of the 0-or-Normal game, the chance he sits included."""
+        return self.play_probability * (self.sd**2 + self.mean**2) - self.expected**2
+
+
+def settled(game: GameDistribution, *, plays: bool) -> GameDistribution:
+    """The game once it is known whether he plays. One that was already sure stays as it is."""
+    if not 0 < game.play_probability < 1:
+        return game
+    return replace(game, play_probability=1.0 if plays else 0.0)
+
+
+def out_plays(missed: int) -> float:
+    """The chance that a player listed out plays a game he is projected for, after `missed` games
+    in a row on the bench. The longer he has been out, the less likely."""
+    return next((plays for most, plays in OUT_PLAYS if missed <= most), LONG_OUT_PLAYS)
 
 
 def normal_cdf(x: float) -> float:
@@ -111,16 +134,19 @@ def game_distribution(
     history: Sequence[float],
     stat_sds: dict[Stat, float],
     prior_cv: float,
+    play_probability: float = 1.0,
 ) -> GameDistribution:
     """One upcoming game. `projection` is the provider's per-game stat line; an empty one means
-    the provider doesn't expect him to play."""
+    the provider doesn't expect him to play. `play_probability` is for a game he may miss."""
     if not projection:
         return GameDistribution(mean=0.0, sd=0.0, play_probability=0.0)
     projected = projected_points(projection, scoring) + expected_bonus(
         projection, scoring, stat_sds
     )
     mean = blended_mean(projected, history)
-    return GameDistribution(mean=mean, sd=shrunk_sd(history, mean, prior_cv))
+    return GameDistribution(
+        mean=mean, sd=shrunk_sd(history, mean, prior_cv), play_probability=play_probability
+    )
 
 
 def blended_mean(projected: float, history: Sequence[float]) -> float:

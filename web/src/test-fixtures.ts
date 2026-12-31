@@ -247,6 +247,9 @@ export function pointsScreen(overrides: Partial<LeagueScreen> = {}): LeagueScree
     opponent: 'Rivals',
     can_recalculate: false,
     matchup: { opponent: 'Rivals', my_points: 224, my_sd: 20, their_points: 211, their_sd: 20, my_banked: 150, their_banked: 133, win_probability: 0.665 },
+    my_range: { low: 198.4, high: 249.6 },
+    their_range: { low: 185.4, high: 236.6 },
+    swings: [],
     totals: runningTotals(),
     games_left: {
       slots: 10,
@@ -286,6 +289,7 @@ export function pointsScreen(overrides: Partial<LeagueScreen> = {}): LeagueScree
       rostered(4, 'Mine Missing', { days: [{ day: '2026-11-05', status: 'out' }] }),
       rostered(5, 'Mine Idle', { days: [{ day: '2026-11-06', status: 'starts' }], over_replacement: -4.2 }),
     ],
+    listed: {},
     warnings: [],
     summary: 'You lead and it is close.',
     recap: 'A good night.',

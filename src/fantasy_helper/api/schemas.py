@@ -12,6 +12,7 @@ from fantasy_helper.domain.facts import FactMatchup
 from fantasy_helper.domain.league import LeagueFormat
 from fantasy_helper.domain.push import is_push_service
 from fantasy_helper.domain.reports import GameDay, ReportDocument
+from fantasy_helper.domain.screens import PointRange, Swing
 from fantasy_helper.domain.takes import Conviction, Direction, Horizon, TakeText
 from fantasy_helper.domain.totals import RunningTotals
 
@@ -138,6 +139,9 @@ class RecalculateOut(Strict):
     before: FactMatchup
     after: FactMatchup
     totals: RunningTotals | None  # `after`'s graph, where the league has one
+    my_range: PointRange | None = None  # `after`'s likely finals, and who may still not play
+    their_range: PointRange | None = None
+    swings: tuple[Swing, ...] = ()
     # Everyone with a game left whose week isn't settled by a lock.
     mine: list[PlayerAhead]
     theirs: list[PlayerAhead]

@@ -259,10 +259,14 @@ def recalculate(
             if p.week.games and p.player_id not in settled
         ]
 
+    ranges = result.after.ranges
     return schemas.RecalculateOut(
         before=before,
         after=after,
         totals=result.after.totals,
+        my_range=ranges[0] if ranges else None,
+        their_range=ranges[1] if ranges else None,
+        swings=result.after.swings,
         mine=ahead(week.mine),
         theirs=ahead(opponent),
     )

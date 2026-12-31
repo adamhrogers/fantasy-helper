@@ -18,7 +18,7 @@ scored by this league's rules and given a spread from the player's own box score
 
 from collections import defaultdict
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from uuid import UUID
 
@@ -35,10 +35,15 @@ from fantasy_helper.domain.league import (
 )
 from fantasy_helper.domain.locks import first_locked_game
 from fantasy_helper.domain.player import Position
-from fantasy_helper.engine.distributions import GameDistribution, game_distribution, league_cv
+from fantasy_helper.domain.projections import InjuryStatus
+from fantasy_helper.engine.distributions import (
+    GameDistribution,
+    game_distribution,
+    league_cv,
+)
 from fantasy_helper.engine.schedule import PlayerWeek
 from fantasy_helper.engine.scoring import game_points
-from fantasy_helper.facts.availability import sitting
+from fantasy_helper.facts.availability import SITTING, chances_to_play, listings
 from fantasy_helper.facts.lock_in import MissingFactsError
 from fantasy_helper.facts.projections import ProjectionBook, snapshots_as_of
 from fantasy_helper.storage.repositories import game_locks, league_data, nba, players
@@ -137,6 +142,9 @@ class WeeklySheet:
     # Every other rostered team (not mine, not the opponent), loaded only when asked for: the
     # weekly run values every rostered player for the tool server's cards (ADR 0051).
     others: tuple[TeamWeek, ...] = ()
+    # Everyone listed out, suspended or day to day now, on any team or none: also a free agent
+    # with no game left this week, who isn't in `free_agents`.
+    listed: dict[UUID, InjuryStatus] = field(default_factory=dict)
 
 
 def load_weekly(
@@ -189,7 +197,11 @@ def load_weekly(
     fa_ids = [pid for pid in candidates if pid in pool and pid not in rostered]
     ids = list(rostered) + fa_ids
     profiles = players.profiles(session, ids)
-    book = ProjectionBook(session, snapshots, ids, sitting(session, ids))
+    listed = listings(session, ids)
+    book = ProjectionBook(
+        session, snapshots, ids, {pid for pid, status in listed.items() if status in SITTING}
+    )
+    chances = chances_to_play(session, league.season, listed, before=today, box_scores=box_scores)
     history, prior_cv, by_day, by_game = _scored_history(session, league, rules, box_scores)
     locked_points = _locked_points(
         session, league, lock_in, week_start, today, day_of_game, by_game
@@ -208,6 +220,7 @@ def load_weekly(
         name, team, positions = profiles[pid]
         games = []
         no_projection: list[date] = []
+        plays = chances.get(pid, 1.0)
         for tip, day in sorted(games_by_team.get(team or "", [])):
             if slot == FREE_AGENT and tip <= now:
                 continue  # a free agent can't be added in time for a game that's started
@@ -216,11 +229,11 @@ def load_weekly(
                 no_projection.append(day)
                 continue
             if not rules.scoring.weights:  # categories: a game counts as a game
-                dist = GameDistribution(1.0, 0.0, 1.0 if projection else 0.0)
+                dist = GameDistribution(1.0, 0.0, plays if projection else 0.0)
             else:
                 dist = game_distribution(
                     projection, rules.scoring, history=history.get(pid, []),
-                    stat_sds={}, prior_cv=prior_cv,
+                    stat_sds={}, prior_cv=prior_cv, play_probability=plays,
                 )  # fmt: skip
             games.append((day, dist))
         pos = tuple(Position(p) for p in positions)
@@ -294,6 +307,7 @@ def load_weekly(
             team(t) for t in sorted({t for t, _, _ in rosters})
             if t not in (league.my_team_external_id, opp_id)
         ) if all_teams else (),
+        listed=listed,
     )  # fmt: skip
 
 

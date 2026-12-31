@@ -121,6 +121,17 @@ test('a player nobody expected to play has a range like everyone else', async ({
   await expect(page.getByText('No game was projected for him, but his usual one is')).toBeVisible();
 });
 
+test('players who are out or day to day are labeled in moves and on the roster', async ({ page }) => {
+  await answerPhotos(page);
+  await signIn(page);
+  await openLeague(page, 'Hardwood Regulars of the Northeast');
+  await expect(page.getByRole('region', { name: 'Moves' }).getByText('Day to day')).toHaveCount(2);
+  await expect(page.getByRole('region', { name: 'Moves' }).getByText('Out', { exact: true })).toHaveCount(1);
+  await roster(page);
+  await expect(page.getByRole('dialog').getByText('Day to day')).toHaveCount(2);
+  await expect(page.getByRole('dialog').getByText('Out', { exact: true })).toHaveCount(3);
+});
+
 test('photos that never come leave initials, never an empty circle', async ({ page }) => {
   await answerPhotos(page, async (route) => {
     const id = Number(/(\d+)\.png/.exec(route.request().url())?.[1] ?? 0);
@@ -160,4 +171,24 @@ test('a photo that fails once is asked for again', async ({ page }) => {
   await roster(page);
   await expect(page.locator('.lk-over .photo-face:not(:has(img:not(.photo-waiting)))')).toHaveCount(0);
   await checkFaces(page, 'second try');
+});
+
+test('how a matchup could end: the projection sits inside its range, and the unsure players open', async ({ page }) => {
+  await answerPhotos(page);
+  await signIn(page);
+  for (const [league, player] of [
+    ['Hardwood Regulars of the Northeast', 'Devonte Bookman (day to day)'],
+    ['Lock City Dynasty Association', 'Jaylen Bruntson (day to day)'],
+  ] as const) {
+    await openLeague(page, league);
+    const card = page.getByRole('region', { name: 'How it could end' });
+    for (const row of await card.locator('.lk-end-row').all()) {
+      const bar = await row.locator('.lk-end-likely').boundingBox();
+      const dot = await row.locator('.lk-end-dot').boundingBox();
+      expect(bar && dot && dot.x + dot.width / 2 > bar.x && dot.x + dot.width / 2 < bar.x + bar.width, league).toBe(true);
+    }
+    await card.getByRole('button', { name: /may not play$/ }).click();
+    await expect(card.getByRole('listitem', { name: player })).toContainText('76% to play');
+    await checkFaces(page, league);
+  }
 });
